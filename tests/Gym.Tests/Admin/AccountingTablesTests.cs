@@ -108,7 +108,7 @@ public sealed class AccountingTablesTests
         ReportDocument[] documents =
         [
             AccountingTables.BoxStatement(await api.GetCashBoxStatementAsync(AccountingIds.CafeteriaBox, from, today), language),
-            AccountingTables.SupplierStatement(await api.GetSupplierStatementAsync(suppliers[0].Id, from, today), language),
+            AccountingTables.SupplierStatement(await api.GetSupplierStatementAsync(suppliers.First(s => s.OpenBills > 0).Id, from, today), language),
             AccountingTables.DebtorStatement(await api.GetDebtorStatementAsync(debtors[0].StaffId, debtors[0].PersonId, from, today), language),
             AccountingTables.Payables(suppliers, today, language),
             AccountingTables.Receivables(debtors, today, language),

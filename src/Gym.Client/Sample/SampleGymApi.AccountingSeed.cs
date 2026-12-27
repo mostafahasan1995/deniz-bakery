@@ -202,9 +202,9 @@ public sealed partial class SampleGymApi
         var created = At(Today.AddDays(-60), 10, 0);
         suppliers.AddRange(
         [
-            new SupplierRow { Id = 1, Name = "شركة الشام للمواد الغذائية", Phone = "0944100001", Note = "التوريد كل أحد", CreatedAt = created, Opening = new CurrencyAmounts(0, 1_200_000m) },
-            new SupplierRow { Id = 2, Name = "مستودع البركة", Phone = "0944100002", CreatedAt = created },
-            new SupplierRow { Id = 3, Name = "Power Supplements", Phone = "0944100003", CreatedAt = created, Opening = new CurrencyAmounts(150m) },
+            new SupplierRow { Id = 1, Name = "شركة الشام للمواد الغذائية", Phone = "0900000001", Note = "التوريد كل أحد", CreatedAt = created, Opening = new CurrencyAmounts(0, 1_200_000m) },
+            new SupplierRow { Id = 2, Name = "مستودع البركة", Phone = "0900000002", CreatedAt = created },
+            new SupplierRow { Id = 3, Name = "Power Supplements", Phone = "0900000003", CreatedAt = created, Opening = new CurrencyAmounts(150m) },
             new SupplierRow { Id = 4, Name = "مورد قديم", IsActive = false, CreatedAt = created },
         ]);
 
@@ -238,8 +238,8 @@ public sealed partial class SampleGymApi
     {
         people.AddRange(
         [
-            new(1, "أبو سامر (محل الجوار)", "0944200001", null, true),
-            new(2, "كابتن رامي (مدرب زائر)", "0944200002", "يدفع آخر الشهر", true),
+            new(1, "أبو سامر (محل الجوار)", "0900000011", null, true),
+            new(2, "كابتن رامي (مدرب زائر)", "0900000012", "يدفع آخر الشهر", true),
         ]);
         OnAccount(6, null, Today.AddDays(-5), [(9, 2), (105, 3)]);
         OnAccount(null, 1, Today.AddDays(-4), [(105, 4), (10, 1)]);
