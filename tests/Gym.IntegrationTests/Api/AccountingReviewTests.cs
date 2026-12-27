@@ -289,7 +289,7 @@ public sealed class AccountingReviewTests(ApiFactory fx) : IClassFixture<ApiFact
         var box = (await admin.CreateCashBoxAsync(new SaveCashBoxRequest("Till L6", "صندوق", SectionId: Cafeteria))).Id;
         await cashier.OpenShiftAsync(new OpenShiftRequest("Till", Opening: new CurrencyAmounts(100m), CashBoxId: box));
         fx.Time.Advance(TimeSpan.FromMinutes(1));
-        await admin.CreateVoucherAsync(new CreateVoucherRequest(VoucherPurpose.Withdrawal, box, Currency.Usd, 77.31m, PartyName: "Private name", Reason: "Private reason"));
+        await admin.CreateVoucherAsync(new CreateVoucherRequest(VoucherPurpose.ManagementWithdrawal, box, Currency.Usd, 77.31m, PartyName: "Private name", Reason: "Private reason"));
 
         var rows = new List<string>();
         for (var (since, more) = (0L, true); more;)
