@@ -87,6 +87,7 @@ public sealed class AccountingExistingPagesTests
         var one = sales.First(s => !s.IsProvisional);
         Assert.Contains(RefundLists.Sales(sales, one.Number.ToString(System.Globalization.CultureInfo.InvariantCulture), language), r => r.SaleId == one.Id);
         Assert.Empty(RefundLists.Sales(sales, "zzz-nobody", language));
+        Assert.Contains(all, r => r.Detail2 == BidiText.Ltr("Cafeteria 1")); // the PC's name is not turned around in Arabic
 
         var refunds = await api.GetRefundsAsync(Today.AddMonths(-3), Today);
         Assert.Equal(refunds.Count, RefundLists.Refunds(refunds, await api.GetCashBoxesAsync(true), language).Count);

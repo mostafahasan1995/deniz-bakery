@@ -91,7 +91,7 @@ public static class AccountingUiText
 
     public static LocalText ColumnBy { get; } = new("By", "الموظف");
 
-    public static LocalText ColumnBalanceAfter { get; } = new("Balance after", "الرصيد بعدها");
+    public static LocalText ColumnBalanceAfter { get; } = new("Balance", "الرصيد");
 
     public static LocalText SearchName { get; } = new("Search by name or phone", "ابحث بالاسم أو الهاتف");
 
