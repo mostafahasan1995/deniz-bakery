@@ -445,8 +445,16 @@
                         </DockPanel>
                         <TextBlock x:Name="DueSypText" Style="{DynamicResource Text.Strong}" FontSize="15" Margin="0,6,0,0" HorizontalAlignment="Right"
                                    Foreground="{DynamicResource Brush.Gold}" Visibility="Collapsed" />
-                        <Button x:Name="ChargeButton" Style="{DynamicResource Button.Gold}" Margin="0,14,0,0" MinHeight="64" FontSize="20"
-                                ui:ThemeAssist.CornerRadius="16" ui:ThemeAssist.Icon="{x:Static ui:UiIcons.Cash}" Click="OnChargeClick" />
+                        <DockPanel Margin="0,14,0,0">
+                            <!-- A1: the customer pays later (staff or another person). -->
+                            <Button x:Name="OnAccountButton" DockPanel.Dock="Right" Style="{DynamicResource Button.Secondary}" Width="92" Margin="10,0,0,0" Padding="6,0"
+                                    MinHeight="64" FontSize="14" ui:ThemeAssist.CornerRadius="16" Click="OnOnAccountClick"
+                                    ToolTip="{ui:Loc {x:Static local:CafeteriaStationText.OnAccountHint}}">
+                                <TextBlock Text="{ui:Loc {x:Static local:CafeteriaStationText.OnAccount}}" TextWrapping="Wrap" TextAlignment="Center" />
+                            </Button>
+                            <Button x:Name="ChargeButton" Style="{DynamicResource Button.Gold}" MinHeight="64" FontSize="20"
+                                    ui:ThemeAssist.CornerRadius="16" ui:ThemeAssist.Icon="{x:Static ui:UiIcons.Cash}" Click="OnChargeClick" />
+                        </DockPanel>
                     </StackPanel>
 
                     <!-- Cart lines (they slide in from the items) or the empty state -->

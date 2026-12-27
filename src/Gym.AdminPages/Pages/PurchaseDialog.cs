@@ -30,6 +30,7 @@ internal static class PurchaseDialog
         var section = Forms.Pick(AccountingUiText.SectionOptional, AccountingUi.SectionChoices(lists.Sections, AccountingText.NoSection, language), null);
         var date = Forms.Date(AdminText.Date, FinanceUi.Today);
         var (currencySegment, syp, usd) = FinanceUi.Segment("Bill" + Guid.NewGuid().ToString("N"), AccountingUiText.Pounds, AccountingUiText.Dollars, firstChecked: true);
+        syp.MinWidth = usd.MinWidth = 84;
         var goods = new GoodsEditor(lists.Products, language, withCost: true);
         var discount = Forms.Text(PurchasesText.Discount, leftToRight: true, placeholder: "0", maxLength: 15);
         var note = Forms.Text(FinanceText.NoteOptional, maxLength: 200);
@@ -144,6 +145,7 @@ internal static class PurchaseDialog
         var section = Forms.Pick(AccountingUiText.SectionOptional, AccountingUi.SectionChoices(lists.Sections, AccountingText.NoSection, language), null);
         var (currencySegment, syp, usd) = FinanceUi.Segment(
             "Return" + Guid.NewGuid().ToString("N"), AccountingUiText.Pounds, AccountingUiText.Dollars, firstChecked: (bill?.Summary.Currency ?? Currency.Syp) == Currency.Syp);
+        syp.MinWidth = usd.MinWidth = 84;
         var note = Forms.Text(FinanceText.NoteOptional, maxLength: 200);
         var total = TotalText();
         var goods = new GoodsEditor(lists.Products, language, withCost: true, canAdd: bill is null);

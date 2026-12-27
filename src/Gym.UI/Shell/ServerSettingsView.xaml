@@ -35,6 +35,11 @@
             <TextBox x:Name="StationBox" MaxLength="{x:Static station:StationSettings.StationNameMaxLength}" />
         </controls:FormField>
 
+        <!-- A1 (Reception, Cafeteria): the section of this PC decides its cash box and its warehouse. -->
+        <controls:FormField x:Name="SectionField" Margin="0,16,0,0" Visibility="Collapsed">
+            <ComboBox x:Name="SectionBox" />
+        </controls:FormField>
+
         <!-- Luxe design: no animations on this PC (also automatic when Windows animations are off). -->
         <controls:FormField x:Name="MotionField" Margin="0,16,0,0">
             <CheckBox x:Name="ReduceMotionBox" />

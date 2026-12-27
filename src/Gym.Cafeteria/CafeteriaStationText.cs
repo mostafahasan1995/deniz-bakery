@@ -8,6 +8,46 @@ namespace Gym.Cafeteria;
 /// </summary>
 public static class CafeteriaStationText
 {
+    // On account (A1): the customer pays later
+
+    public static LocalText OnAccount { get; } = new("On account", "على الحساب");
+
+    public static LocalText OnAccountHint { get; } = new("No cash now: write it on someone's account", "بدون نقد الآن: يُسجَّل على حساب شخص");
+
+    public static LocalText OnAccountTitle { get; } = new("On whose account?", "على حساب مَن؟");
+
+    /// <summary>0 = the amount.</summary>
+    public static LocalText OnAccountMessage { get; } = new("{0} will be written as a debt. No cash enters the box.", "سيُسجَّل {0} دينًا، ولا يدخل نقد إلى الصندوق.");
+
+    public static LocalText OnAccountSearch { get; } = new("Search a name, or type a new one", "ابحث عن اسم، أو اكتب اسمًا جديدًا");
+
+    public static LocalText StaffMember { get; } = new("Staff", "موظف");
+
+    public static LocalText OtherPerson { get; } = new("Other person", "شخص آخر");
+
+    /// <summary>0 = the name typed.</summary>
+    public static LocalText NewPerson { get; } = new("New person: {0}", "شخص جديد: {0}");
+
+    public static LocalText PersonPhone { get; } = new("Phone (optional)", "الهاتف (اختياري)");
+
+    public static LocalText ChooseWho { get; } = new("Choose who takes it.", "اختر الشخص.");
+
+    public static LocalText WriteOnAccount { get; } = new("Write on the account", "تسجيل على الحساب");
+
+    public static LocalText OnAccountOf { get; } = new("On the account of", "على حساب");
+
+    /// <summary>0 = the receipt's number, 1 = the name, 2 = the time.</summary>
+    public static LocalText SaleDetailOnAccount { get; } = new("{0} · on account: {1} · {2}", "{0} · على حساب {1} · {2}");
+
+    /// <summary>0 = the amount.</summary>
+    public static LocalText SoldOnAccount { get; } = new("On account (not in the box): {0}", "على الحساب (ليس في الصندوق): {0}");
+
+    public static LocalText ReportHandedTo { get; } = new("Handed to", "سُلِّم إلى");
+
+    public static LocalText EnterDecimal { get; } = new("Enter a number, e.g. 2.5 (up to 3 decimals).", "أدخل رقمًا، مثل 2.5 (حتى 3 خانات عشرية).");
+
+    public static LocalText Warehouse { get; } = new("Warehouse", "المستودع");
+
     // Stock count
 
     public static LocalText StockCount { get; } = new("Stock count", "جرد المخزون");

@@ -51,6 +51,8 @@ internal static class AccountingEndpoints
                 http.User.StaffId(), ct))
             .RequirePermission(Everyone);
 
+        group.MapGet("/colleagues", (CashBoxService service, CancellationToken ct) => service.ColleaguesAsync(ct)).RequirePermission(Everyone);
+
         group.MapGet("/cash-boxes", (bool? includeInactive, ClaimsPrincipal user, CashBoxService service, CancellationToken ct) =>
             service.BoxesAsync(includeInactive ?? false, user.StaffId(), ct))
             .RequirePermission(BoxReaders);

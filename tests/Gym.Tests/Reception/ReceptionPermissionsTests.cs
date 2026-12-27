@@ -17,6 +17,7 @@ public sealed class ReceptionPermissionsTests
     [InlineData("members", PermissionNames.MembersView)]
     [InlineData("private-trainers", PermissionNames.PrivateTrainers)]
     [InlineData("staff-attendance", PermissionNames.StaffAttendance)]
+    [InlineData("shift", PermissionNames.ReceptionShift)]
     public void Each_page_needs_its_permission(string pageId, string permission) =>
         Assert.Equal(permission, ReceptionPermissions.ForPage(pageId));
 

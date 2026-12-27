@@ -54,6 +54,10 @@ internal static class CafeteriaApp
             new("cashier-paid", "cashier", view => ((CashierPage)view).ChargeForScreenshotAsync()),
             new("cashier-syp", "cashier", view => ((CashierPage)view).PayInSypForScreenshotAsync()),
             new("cashier-paid-syp", "cashier", view => ((CashierPage)view).ChargeInSypForScreenshotAsync()),
+            // A1: a sale written on someone's account (choosing who, then sold), counting the box at the close.
+            new("cashier-on-account", "cashier", view => ((CashierPage)view).ShowOnAccountSampleAsync()),
+            new("cashier-on-account-paid", "cashier", view => ((CashierPage)view).SellOnAccountSampleAsync()),
+            new("shift-close-count", "shift-close", view => ((ShiftClosePage)view).ShowCountSampleAsync()),
             new("stock-adjust", "stock", view => ((StockPage)view).OpenAdjustForScreenshotAsync()),
             new("shift-report", "shift-close", view => ((ShiftClosePage)view).OpenReportForScreenshot()),
             new("receipts-syp", "receipts", view => ((ReceiptsPage)view).ShowSypSaleForScreenshotAsync()),
@@ -76,6 +80,9 @@ internal static class CafeteriaApp
             new("stock-syp-mode", "stock", _ => Task.CompletedTask),
             new("shift-close-syp-mode", "shift-close", _ => Task.CompletedTask),
             new("receipts-syp-mode", "receipts", _ => Task.CompletedTask),
+
+            // A1, last: the shift is closed and the next one opens with the count of the box.
+            new("shift-open", "shift-close", view => ((ShiftClosePage)view).ShowOpenSampleAsync()),
         ],
         SelfTestChecks = CafeteriaSelfTest.Checks,
 

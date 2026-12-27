@@ -21,6 +21,9 @@ public partial interface IGymApi
     /// </summary>
     Task<WorkplaceDto> GetWorkplaceAsync(int? sectionId = null, CancellationToken ct = default);
 
+    /// <summary>The active staff by name (the handover, a sale on account); works offline on a station.</summary>
+    Task<IReadOnlyList<StaffNameDto>> GetColleaguesAsync(CancellationToken ct = default);
+
     /// <summary>Every box with its balance. A login without <c>accounting.boxes</c> gets only the boxes it holds or works on.</summary>
     Task<IReadOnlyList<CashBoxDto>> GetCashBoxesAsync(bool includeInactive = false, CancellationToken ct = default);
 

@@ -12,10 +12,12 @@ public partial class AdjustForm : UserControl
 {
     private readonly AppLanguage language;
     private readonly decimal current;
+    private readonly bool fractions;
 
     public AdjustForm(ProductDto product, AppLanguage language)
     {
         ArgumentNullException.ThrowIfNull(product);
+        fractions = StockForms.TakesFractions(product);
         InitializeComponent();
         this.language = language;
         current = product.Stock;
@@ -30,14 +32,14 @@ public partial class AdjustForm : UserControl
     public string? Reason => ReasonInput.Text;
 
     /// <summary>The change or the counted quantity, or null after showing the errors.</summary>
-    public (int? Delta, int? Counted)? Read()
+    public (decimal? Delta, decimal? Counted)? Read()
     {
         var reasonMissing = string.IsNullOrWhiteSpace(ReasonInput.Text);
         ReasonField.Error = reasonMissing ? CafeteriaText.ReasonRequired.For(language) : null;
-        var value = IsCount ? StockForms.ParseCount(QuantityInput.Text) : StockForms.ParseChange(QuantityInput.Text);
+        var value = IsCount ? StockForms.ParseCount(QuantityInput.Text, fractions) : StockForms.ParseChange(QuantityInput.Text, fractions);
         if (value is null)
         {
-            QuantityField.Error = (IsCount ? CafeteriaText.EnterCount : CafeteriaText.EnterChange).For(language);
+            QuantityField.Error = (fractions ? CafeteriaStationText.EnterDecimal : IsCount ? CafeteriaText.EnterCount : CafeteriaText.EnterChange).For(language);
             return null;
         }
 
@@ -54,7 +56,7 @@ public partial class AdjustForm : UserControl
             return null;
         }
 
-        return IsCount ? (Delta: (int?)null, Counted: value) : (Delta: value, Counted: (int?)null);
+        return IsCount ? (Delta: (decimal?)null, Counted: value) : (Delta: value, Counted: (decimal?)null);
     }
 
     /// <summary>The server refused: the stock would go below zero (another till may have sold meanwhile).</summary>
@@ -94,7 +96,7 @@ public partial class AdjustForm : UserControl
             return;
         }
 
-        var value = IsCount ? StockForms.ParseCount(QuantityInput.Text) : StockForms.ParseChange(QuantityInput.Text);
+        var value = IsCount ? StockForms.ParseCount(QuantityInput.Text, fractions) : StockForms.ParseChange(QuantityInput.Text, fractions);
         var newStock = value is null ? current : IsCount ? value.Value : current + value.Value;
         PreviewLabel.Text = CafeteriaText.NewStock.For(language);
         NewStockText.Text = newStock < 0 ? "‎−" + NumberText.Format(-newStock) : NumberText.Format(newStock);

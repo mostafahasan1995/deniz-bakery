@@ -52,6 +52,7 @@ public sealed class StationSettingsTests : IDisposable
             CameraName = "USB Camera",
             PrinterName = "XP-80C",
             LastUsername = "sara",
+            SectionId = 2,
         };
 
         store.Save(settings);
@@ -96,6 +97,20 @@ public sealed class StationSettingsTests : IDisposable
             ChangeAcl(folder, s => s.RemoveAccessRule(denyDeleteFiles));
             ChangeAcl(new FileInfo(FilePath), s => s.RemoveAccessRule(denyDelete));
         }
+    }
+
+    [Fact]
+    public void A_station_json_without_a_section_keeps_the_apps_own_one()
+    {
+        Directory.CreateDirectory(Path.GetDirectoryName(FilePath)!);
+        File.WriteAllText(FilePath, """{ "serverUrl": "http://localhost:5080", "stationName": "Bar 1" }""");
+        var store = new StationSettingsStore(FilePath);
+        Assert.Null(store.Load().SectionId);
+
+        store.Save(store.Load() with { SectionId = 2 });
+
+        Assert.Contains("\"sectionId\": 2", File.ReadAllText(FilePath), StringComparison.Ordinal);
+        Assert.Equal(2, store.Load().SectionId);
     }
 
     [Fact]

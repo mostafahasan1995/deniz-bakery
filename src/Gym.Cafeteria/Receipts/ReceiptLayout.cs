@@ -2,6 +2,7 @@ using System.Globalization;
 using Gym.Contracts;
 using Gym.Domain;
 using Gym.UI;
+using Gym.UI.Station;
 
 namespace Gym.Cafeteria.Receipts;
 
@@ -54,9 +55,16 @@ public sealed record ReceiptLayout(AppLanguage Language, IReadOnlyList<ReceiptRo
         rows.Add(new(ReceiptRowKind.Total, CafeteriaText.Total.For(language), Money.Format(shown, totalSyp ?? receipt.Total, language)));
         var paidInSyp = receipt.Currency == Currency.Syp;
         rows.Add(new(ReceiptRowKind.Amount, CafeteriaText.ReceiptPayment.For(language),
-            receipt.PaymentMethodId is not null && paymentMethod is { Length: > 0 } method
+            receipt.IsOnAccount
+                ? CafeteriaStationText.OnAccount.For(language)
+                : receipt.PaymentMethodId is not null && paymentMethod is { Length: > 0 } method
                 ? method
                 : (paidInSyp ? CafeteriaText.CashSyp : CafeteriaText.CashUsd).For(language)));
+        if (receipt.DebtorName is { } debtor)
+        {
+            rows.Add(new(ReceiptRowKind.Info, CafeteriaStationText.OnAccountOf.For(language), debtor));
+        }
+
         if (receipt.CashReceived is { } cash)
         {
             if (paidInSyp || totalSyp is not { } due)
@@ -121,15 +129,45 @@ public sealed record ReceiptLayout(AppLanguage Language, IReadOnlyList<ReceiptRo
             new(ReceiptRowKind.Separator),
             new(ReceiptRowKind.Amount, CafeteriaText.SalesCount.For(language), Number(summary.SaleCount)),
             new(ReceiptRowKind.Total, CafeteriaText.SalesTotal.For(language), Money.Format(cash, summary.SalesTotal, language)),
-            new(ReceiptRowKind.Amount, CafeteriaText.OpeningCash.For(language), Money.Format(cash, shift.OpeningCash, language)),
-            new(ReceiptRowKind.Amount, CafeteriaText.ExpectedCash.For(language), Money.Format(cash, summary.ExpectedCash, language)),
-            new(ReceiptRowKind.Amount, CafeteriaText.CountedCash.For(language),
-                shift.ClosingCash is { } counted ? Money.Format(cash, counted, language) : CafeteriaText.NotCounted.For(language)),
         ]);
-
-        if (summary.CashDifference is { } difference)
+        if (summary.OnAccountTotal != 0)
         {
-            rows.Add(new(ReceiptRowKind.Amount, CafeteriaText.CashDifference.For(language), SignedMoney(difference, cash, language)));
+            rows.Add(new(ReceiptRowKind.Amount, CafeteriaStationText.OnAccount.For(language), Money.Format(cash, summary.OnAccountTotal, language)));
+        }
+
+        if (summary.Cash is { } box)
+        {
+            // A1: the box, each currency on its own line.
+            rows.Add(new(ReceiptRowKind.Separator));
+            Pair(ShiftText.Opening, box.Opening);
+            Pair(ShiftText.In, box.In);
+            Pair(ShiftText.Out, box.Out);
+            Pair(ShiftText.ShouldBe, box.Expected);
+            if (box.Counted is { } countedNow)
+            {
+                Pair(ShiftText.Counted, countedNow);
+                Pair(ShiftText.Difference, box.Difference ?? countedNow.Minus(box.Expected), signed: true);
+            }
+            else
+            {
+                rows.Add(new(ReceiptRowKind.Amount, ShiftText.Counted.For(language), ShiftText.NotCounted.For(language)));
+            }
+        }
+        else
+        {
+            rows.Add(new(ReceiptRowKind.Amount, CafeteriaText.OpeningCash.For(language), Money.Format(cash, shift.OpeningCash, language)));
+            rows.Add(new(ReceiptRowKind.Amount, CafeteriaText.ExpectedCash.For(language), Money.Format(cash, summary.ExpectedCash, language)));
+            rows.Add(new(ReceiptRowKind.Amount, CafeteriaText.CountedCash.For(language),
+                shift.ClosingCash is { } counted ? Money.Format(cash, counted, language) : CafeteriaText.NotCounted.For(language)));
+            if (summary.CashDifference is { } difference)
+            {
+                rows.Add(new(ReceiptRowKind.Amount, CafeteriaText.CashDifference.For(language), SignedMoney(difference, cash, language)));
+            }
+        }
+
+        if (shift.HandedTo is { } receiver)
+        {
+            rows.Add(new(ReceiptRowKind.Info, CafeteriaStationText.ReportHandedTo.For(language), receiver));
         }
 
         if (summary.Paid is { } paid && cash == Currency.Usd)
@@ -170,6 +208,19 @@ public sealed record ReceiptLayout(AppLanguage Language, IReadOnlyList<ReceiptRo
         rows.Add(new(ReceiptRowKind.Separator));
         rows.Add(new(ReceiptRowKind.Footer, CafeteriaText.PrintedAt.Format(language, DateText.DateAndTime(printedAtUtc, language))));
         return new ReceiptLayout(language, rows);
+
+        // The pounds, then the dollars under them when there are any; the pounds' line stays when both are zero.
+        void Pair(LocalText label, CurrencyAmounts amounts, bool signed = false)
+        {
+            foreach (var currency in new[] { Currency.Syp, Currency.Usd })
+            {
+                var amount = amounts.In(currency);
+                if (amount != 0 || (currency == Currency.Syp && amounts.IsZero))
+                {
+                    rows.Add(new(ReceiptRowKind.Amount, label.For(language), signed ? SignedMoney(amount, currency, language) : Money.Format(currency, amount, language)));
+                }
+            }
+        }
     }
 
     /// <summary>A short page in both languages to check a printer (Arabic shaping, width, cut).</summary>

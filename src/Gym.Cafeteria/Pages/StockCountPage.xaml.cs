@@ -11,6 +11,7 @@ using Gym.Domain;
 using Gym.UI;
 using Gym.UI.Controls;
 using Gym.UI.Shell;
+using Gym.UI.Station;
 
 namespace Gym.Cafeteria.Pages;
 
@@ -27,6 +28,8 @@ public partial class StockCountPage : PageView
     private readonly BarcodeWedge wedge = new();
     private IReadOnlyList<StockCountSummaryDto> history = [];
     private IReadOnlyList<CategoryDto> categories = [];
+    private IReadOnlyList<WarehouseDto> warehouses = [];
+    private int? ownWarehouse;
     private StockCountDto? count;
     private StockCountLineDto? selected;
     private CountFilter filter = CountFilter.All;
@@ -109,6 +112,8 @@ public partial class StockCountPage : PageView
         try
         {
             categories = await Context.Api.GetCategoriesAsync(ct: ct).ConfigureAwait(true);
+            warehouses = await Context.Api.GetWarehousesAsync(ct: ct).ConfigureAwait(true);
+            ownWarehouse = (await ShiftDesk.PlaceAsync(Context.Api, ct).ConfigureAwait(true))?.Warehouse?.Id;
             var today = DateOnly.FromDateTime(DateTime.Today);
             history = await Context.Api.GetStockCountsAsync(today.AddDays(-HistoryDays), today, ct).ConfigureAwait(true);
             var open = history.FirstOrDefault(c => c.Status == StockCountStatus.Open);
@@ -147,6 +152,16 @@ public partial class StockCountPage : PageView
         }
 
         StartCategory.SelectedItem = StartCategory.Items.OfType<ComboBoxItem>().FirstOrDefault(i => i.Tag as int? == keep) ?? StartCategory.Items[0];
+
+        var keepWarehouse = (StartWarehouse.SelectedItem as ComboBoxItem)?.Tag as int? ?? ownWarehouse;
+        StartWarehouse.Items.Clear();
+        foreach (var warehouse in warehouses)
+        {
+            StartWarehouse.Items.Add(new ComboBoxItem { Content = StationSections.Name(warehouse.NameEn, warehouse.NameAr, language), Tag = warehouse.Id });
+        }
+
+        StartWarehouse.SelectedItem = StartWarehouse.Items.OfType<ComboBoxItem>().FirstOrDefault(i => i.Tag as int? == keepWarehouse);
+        WarehouseField.Visibility = warehouses.Count > 1 ? Visibility.Visible : Visibility.Collapsed;
     }
 
     /// <summary>Shows the open count (with the keypad), the start panel, the past counts or the offline message.</summary>
@@ -172,6 +187,11 @@ public partial class StockCountPage : PageView
                 CafeteriaStationText.CountedOf.Format(language, NumberText.Format(current.CountedLines), NumberText.Format(current.Lines.Count)), language);
             StartedText.Text = BidiText.FixNumbers(
                 CafeteriaStationText.StartedBy.Format(language, DateText.DateAndTime(current.StartedAt, language), current.StartedBy), language);
+            if (warehouses.Count > 1 && warehouses.FirstOrDefault(w => w.Id == current.WarehouseId) is { } counted)
+            {
+                StartedText.Text = StationSections.Name(counted.NameEn, counted.NameAr, language) + " · " + StartedText.Text;
+            }
+
             TotalQuantityText.Text = StockCountSheet.DifferenceText(current.DifferenceQuantity);
             TotalQuantityText.SetResourceReference(TextBlock.ForegroundProperty, current.DifferenceQuantity < 0 ? "Brush.Bad" : current.DifferenceQuantity > 0 ? "Brush.Good" : "Brush.Text");
             TotalValueText.Currency = current.Currency;
@@ -227,6 +247,8 @@ public partial class StockCountPage : PageView
         var language = Context.Language;
         var line = selected;
         Keypad.IsEnabled = line is not null;
+        PointKey.Content = TakesFractions ? "." : "C";
+        PointKey.Tag = TakesFractions ? "point" : "clear";
         if (line is null)
         {
             ItemName.Text = CafeteriaStationText.PickLine.For(language);
@@ -243,6 +265,8 @@ public partial class StockCountPage : PageView
 
         ShowEntry();
     }
+
+    private bool TakesFractions => selected is { Unit: not ProductUnit.Piece };
 
     private void ShowEntry()
     {
@@ -368,6 +392,9 @@ public partial class StockCountPage : PageView
             case "clear":
                 entry.Clear();
                 break;
+            case "point":
+                entry.Point();
+                break;
             case { Length: 1 } digit when char.IsAsciiDigit(digit[0]):
                 entry.Digit(digit[0] - '0');
                 break;
@@ -429,10 +456,11 @@ public partial class StockCountPage : PageView
     private async void OnStartClick(object sender, RoutedEventArgs e)
     {
         var categoryId = (StartCategory.SelectedItem as ComboBoxItem)?.Tag as int?;
+        var warehouseId = (StartWarehouse.SelectedItem as ComboBoxItem)?.Tag as int?;
         var note = StartNote.Text.Trim();
         try
         {
-            count = await Context.Ui.RunBusyAsync(() => Context.Api.StartStockCountAsync(new StartStockCountRequest(categoryId, note.Length == 0 ? null : note)))
+            count = await Context.Ui.RunBusyAsync(() => Context.Api.StartStockCountAsync(new StartStockCountRequest(categoryId, note.Length == 0 ? null : note, warehouseId)))
                 .ConfigureAwait(true);
             StartNote.Text = "";
             selected = null;
@@ -583,6 +611,11 @@ public partial class StockCountPage : PageView
             entry.Digit(c - '0');
         }
 
+        if (e.Text is "." or "," && TakesFractions)
+        {
+            entry.Point();
+        }
+
         e.Handled = true;
         ShowEntry();
     }
@@ -600,7 +633,7 @@ public partial class StockCountPage : PageView
             if (wedge.Complete(e.Timestamp) is { } code && count is not null)
             {
                 // A scanner, not a person: take its digits back off the keypad and pick the scanned item.
-                entry.Set(int.TryParse(entryBeforeBurst, NumberStyles.None, CultureInfo.InvariantCulture, out var before) ? before : null);
+                entry.Set(decimal.TryParse(entryBeforeBurst, NumberStyles.AllowDecimalPoint, CultureInfo.InvariantCulture, out var before) ? before : null);
                 if (StockCountSheet.FindByBarcode(count.Lines, code) is { } line)
                 {
                     Select(line);

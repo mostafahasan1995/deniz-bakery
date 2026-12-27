@@ -59,7 +59,8 @@ public sealed class StockRow : ObservableObject
 
     public decimal Stock => Product.Stock;
 
-    public string StockText => NumberText.Format(Product.Stock);
+    /// <summary>"—" for an item that does not track stock (A1).</summary>
+    public string StockText => Product.TracksStock ? NumberText.Format(Product.Stock) : "—";
 
     public string MinStockText => NumberText.Format(Product.MinStock);
 
@@ -70,7 +71,7 @@ public sealed class StockRow : ObservableObject
 
     public bool IsLow => Product.IsActive && Product.IsLowStock;
 
-    public bool IsOut => Product.IsActive && Product.Stock <= 0;
+    public bool IsOut => Product.IsActive && Product.TracksStock && Product.Stock <= 0;
 
     public bool IsInactive => !Product.IsActive;
 
@@ -279,7 +280,7 @@ public sealed class StockViewModel : ObservableObject
         }
     }
 
-    public async Task<StockLevelDto> StockInAsync(int productId, int quantity, string? note, CancellationToken ct = default)
+    public async Task<StockLevelDto> StockInAsync(int productId, decimal quantity, string? note, CancellationToken ct = default)
     {
         var level = await api.StockInAsync(new StockInRequest(productId, quantity, Clean(note)), ct).ConfigureAwait(true);
         await AfterStockChangeAsync(level, ct).ConfigureAwait(true);
@@ -287,7 +288,7 @@ public sealed class StockViewModel : ObservableObject
     }
 
     /// <summary>A correction by <paramref name="delta"/> or to a <paramref name="counted"/> quantity (give one).</summary>
-    public async Task<StockLevelDto> AdjustAsync(int productId, int? delta, int? counted, string? reason, CancellationToken ct = default)
+    public async Task<StockLevelDto> AdjustAsync(int productId, decimal? delta, decimal? counted, string? reason, CancellationToken ct = default)
     {
         var level = await api.AdjustStockAsync(new StockAdjustmentRequest(productId, delta, counted, Clean(reason)), ct).ConfigureAwait(true);
         await AfterStockChangeAsync(level, ct).ConfigureAwait(true);
@@ -411,16 +412,23 @@ public sealed class StockViewModel : ObservableObject
 /// <summary>Reading the numbers typed in the stock forms (Western or Arabic digits).</summary>
 public static class StockForms
 {
-    public const int MaxQuantity = 1_000_000;
+    public const decimal MaxQuantity = 1_000_000;
 
-    /// <summary>A quantity of 1 or more (stock-in), or null.</summary>
-    public static int? ParseQuantity(string? text) => ParseInt(text) is { } value and >= 1 and <= MaxQuantity ? value : null;
+    /// <summary>A1: pieces are whole; kilograms, litres … take up to 3 decimals.</summary>
+    public static bool TakesFractions(ProductDto product)
+    {
+        ArgumentNullException.ThrowIfNull(product);
+        return product.Unit != ProductUnit.Piece;
+    }
+
+    /// <summary>A quantity above 0 (stock-in), or null.</summary>
+    public static decimal? ParseQuantity(string? text, bool fractions = false) => Parse(text, fractions) is { } value and > 0 and <= MaxQuantity ? value : null;
 
     /// <summary>A count of 0 or more (stocktake, minimum stock), or null.</summary>
-    public static int? ParseCount(string? text) => ParseInt(text) is { } value and >= 0 and <= MaxQuantity ? value : null;
+    public static decimal? ParseCount(string? text, bool fractions = false) => Parse(text, fractions) is { } value and >= 0 and <= MaxQuantity ? value : null;
 
     /// <summary>A change that is not zero, with an optional sign ("-3", "+5", "−2"), or null.</summary>
-    public static int? ParseChange(string? text) => ParseInt(text) is { } value and not 0 and >= -MaxQuantity and <= MaxQuantity ? value : null;
+    public static decimal? ParseChange(string? text, bool fractions = false) => Parse(text, fractions) is { } value and not 0 and >= -MaxQuantity and <= MaxQuantity ? value : null;
 
     /// <summary>"+24", "−2", "0" (a real minus sign; left-to-right marks keep the sign in front in Arabic).</summary>
     public static string Signed(decimal value) => value switch
@@ -430,7 +438,7 @@ public static class StockForms
         _ => "0",
     };
 
-    public static int? ParseInt(string? text)
+    private static decimal? Parse(string? text, bool fractions)
     {
         if (string.IsNullOrWhiteSpace(text))
         {
@@ -442,6 +450,7 @@ public static class StockForms
             .Replace(",", "", StringComparison.Ordinal)
             .Replace("٬", "", StringComparison.Ordinal)
             .Replace(" ", "", StringComparison.Ordinal);
-        return int.TryParse(cleaned, NumberStyles.AllowLeadingSign, CultureInfo.InvariantCulture, out var value) ? value : null;
+        var style = NumberStyles.AllowLeadingSign | (fractions ? NumberStyles.AllowDecimalPoint : NumberStyles.None);
+        return decimal.TryParse(cleaned, style, CultureInfo.InvariantCulture, out var value) && QuantityRules.Round(value) == value ? value : null;
     }
 }

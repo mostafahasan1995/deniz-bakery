@@ -4,6 +4,7 @@ using Gym.Client;
 using Gym.Contracts;
 using Gym.UI;
 using Gym.UI.Controls;
+using Gym.UI.Station;
 
 namespace Gym.Cafeteria.Sales;
 
@@ -98,7 +99,10 @@ public sealed class ShiftViewModel : ObservableObject
         this.language = language;
     }
 
-    /// <summary>The logged-in cashier's open shift, or null.</summary>
+    /// <summary>A1: the section, cash box and warehouse of this PC (null: not known).</summary>
+    public WorkplaceDto? Place { get; private set; }
+
+    /// <summary>The logged-in cashier's open shift on this PC's box, or null.</summary>
     public ShiftSummaryDto? Current
     {
         get => current;
@@ -129,12 +133,10 @@ public sealed class ShiftViewModel : ObservableObject
         }
     }
 
-    /// <summary>Counted minus expected: negative = cash missing, positive = extra cash, null = not counted.</summary>
-    public static decimal? Difference(decimal expectedCash, decimal? countedCash) => countedCash - expectedCash;
-
     public async Task LoadAsync(CancellationToken ct = default)
     {
-        var open = await api.GetCurrentShiftAsync(ct).ConfigureAwait(true);
+        Place = await ShiftDesk.PlaceAsync(api, ct).ConfigureAwait(true);
+        var open = await ShiftDesk.CurrentAsync(api, Place, ct).ConfigureAwait(true);
         Current = open is null ? null : await api.GetShiftSummaryAsync(open.Id, ct).ConfigureAwait(true);
 
         var today = DateOnly.FromDateTime(DateTime.Now);
@@ -158,21 +160,22 @@ public sealed class ShiftViewModel : ObservableObject
         Shown = History.FirstOrDefault(h => h.Id == shiftId)?.Summary ?? await api.GetShiftSummaryAsync(shiftId, ct).ConfigureAwait(true);
     }
 
-    /// <summary>Closes the open shift with the counted cash (optional) and a note. Returns its final summary.</summary>
-    public async Task<ShiftSummaryDto> CloseAsync(decimal? countedCash, string? note, CancellationToken ct = default)
+    /// <summary>Closes the open shift with what was counted per currency (optional), the handover and a note. Returns its final summary.</summary>
+    public async Task<ShiftSummaryDto> CloseAsync(CloseShiftRequest request, CancellationToken ct = default)
     {
+        ArgumentNullException.ThrowIfNull(request);
         var open = Current ?? throw new InvalidOperationException("No shift is open.");
-        var closed = await api.CloseShiftAsync(open.Shift.Id, new CloseShiftRequest(countedCash, string.IsNullOrWhiteSpace(note) ? null : note.Trim()), ct)
-            .ConfigureAwait(true);
+        var closed = await api.CloseShiftAsync(open.Shift.Id, request with { Note = string.IsNullOrWhiteSpace(request.Note) ? null : request.Note.Trim() }, ct).ConfigureAwait(true);
         await LoadAsync(ct).ConfigureAwait(true);
         Shown = closed;
         return closed;
     }
 
-    /// <summary>Opens a shift with the cash already in the drawer (a sale also opens one by itself).</summary>
-    public async Task<ShiftDto> OpenAsync(decimal openingCash, CancellationToken ct = default)
+    /// <summary>Opens a shift on this PC's box with the cash already in it, per currency (a sale also opens one by itself).</summary>
+    public async Task<ShiftDto> OpenAsync(CurrencyAmounts opening, CancellationToken ct = default)
     {
-        var shift = await api.OpenShiftAsync(new OpenShiftRequest(station(), openingCash), ct).ConfigureAwait(true);
+        ArgumentNullException.ThrowIfNull(opening);
+        var shift = await api.OpenShiftAsync(new OpenShiftRequest(station(), 0, opening, Place?.CashBox.Id), ct).ConfigureAwait(true);
         await LoadAsync(ct).ConfigureAwait(true);
         return shift;
     }

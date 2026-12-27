@@ -1,4 +1,5 @@
 using System.Globalization;
+using Gym.Contracts;
 using Gym.Domain;
 
 namespace Gym.UI;
@@ -11,6 +12,26 @@ namespace Gym.UI;
 /// </summary>
 public static class Money
 {
+    /// <summary>
+    /// An amount in each currency (A1): "1,000,000 SYP · $20.00", pounds first; only what is not 0, and "0 SYP" when nothing is.
+    /// </summary>
+    public static string Format(CurrencyAmounts amounts, AppLanguage language)
+    {
+        ArgumentNullException.ThrowIfNull(amounts);
+        var parts = new List<string>();
+        if (amounts.Syp != 0)
+        {
+            parts.Add(FormatSyp(amounts.Syp, language));
+        }
+
+        if (amounts.Usd != 0)
+        {
+            parts.Add(Format(amounts.Usd, language));
+        }
+
+        return parts.Count == 0 ? FormatSyp(0, language) : string.Join(" · ", parts);
+    }
+
     /// <summary>The dollar sign, written before the amount.</summary>
     public const string UsdSign = "$";
 

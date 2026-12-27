@@ -38,9 +38,20 @@ public sealed class KeypadEntry
             Text = "";
         }
 
-        if (Text.Length < MaxDigits)
+        // A1: up to 3 decimals after the point (kilograms, litres).
+        var point = Text.IndexOf('.', StringComparison.Ordinal);
+        if (point < 0 ? Text.Length < MaxDigits : Text.Length - point <= QuantityRules.Decimals)
         {
             Text += (char)('0' + digit);
+        }
+    }
+
+    /// <summary>The decimal point, once; ".5" is typed as "0.5".</summary>
+    public void Point()
+    {
+        if (!Text.Contains('.', StringComparison.Ordinal))
+        {
+            Text = (Text.Length == 0 ? "0" : Text) + ".";
         }
     }
 

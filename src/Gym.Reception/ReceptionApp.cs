@@ -52,6 +52,9 @@ internal static class ReceptionApp
             // H1: the staff attendance kiosk (every employee clocks in and out here, the receptionist too).
             new("staff-attendance", KioskIcons.Fingerprint, KioskText.Title, context => new StaffAttendancePage(context)),
 
+            // A1: the reception's cash box: open, count and hand over the shift, like the tills.
+            new("shift", UiIcons.Cash, ReceptionShiftText.Page, context => new ShiftPage(context)),
+
             // v0.8 part 4 (owner, 2026-12-09): the Admin pages the manager gave this login, in the group إدارة / Management
             // (the Admin app's own pages, order and names; on the server's data; hidden when none is allowed).
             .. Gym.Admin.StationManagement.Pages,
@@ -104,6 +107,12 @@ internal static class ReceptionApp
             new("members-fields", "members", view => ((MembersPage)view).ShowFieldsSampleAsync()),
             new("members-renew-terms", "members", view => ((MembersPage)view).ShowRenewTermsSampleAsync()),
             new("new-member-terms", "new-member", view => ((NewMemberPage)view).ShowTermsSampleAsync()),
+
+            // A1: the reception box: the opening count, a running shift with its payments, the count at the close, a closed shift.
+            new("shift-open", "shift", view => ((ShiftPage)view).ShowOpenSampleAsync()),
+            new("shift-running", "shift", view => ((ShiftPage)view).ShowRunningSampleAsync()),
+            new("shift-count", "shift", view => ((ShiftPage)view).ShowCountSampleAsync()),
+            new("shift-closed", "shift", view => ((ShiftPage)view).ShowClosedSampleAsync()),
 
             // v0.8 part 4: the Management group. The manager gives the sample receptionist the plans, the reports, the weekly
             // report, the expenses and today's exchange rate (her own overrides); the group opened over the check-in; the

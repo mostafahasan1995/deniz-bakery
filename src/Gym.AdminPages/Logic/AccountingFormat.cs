@@ -12,12 +12,7 @@ public static class AccountingFormat
     public static IReadOnlyList<Currency> Currencies { get; } = [Currency.Syp, Currency.Usd];
 
     /// <summary>"1,000,000 SYP · $20.00": only what is not 0; nothing at all is "0 SYP".</summary>
-    public static string Pair(CurrencyAmounts amounts, AppLanguage language)
-    {
-        ArgumentNullException.ThrowIfNull(amounts);
-        var parts = Currencies.Where(c => amounts.In(c) != 0).Select(c => Money.Format(c, amounts.In(c), language)).ToList();
-        return parts.Count == 0 ? Money.Format(Currency.Syp, 0, language) : string.Join(" · ", parts);
-    }
+    public static string Pair(CurrencyAmounts amounts, AppLanguage language) => Money.Format(amounts, language);
 
     /// <summary>Below zero in either currency.</summary>
     public static bool IsBelowZero(CurrencyAmounts amounts)

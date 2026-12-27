@@ -18,6 +18,9 @@ public sealed partial class GymApiClient
     public Task<WorkplaceDto> GetWorkplaceAsync(int? sectionId = null, CancellationToken ct = default) =>
         GetAsync<WorkplaceDto>("api/accounting/workplace" + Query(("sectionId", sectionId)), ct);
 
+    public Task<IReadOnlyList<StaffNameDto>> GetColleaguesAsync(CancellationToken ct = default) =>
+        GetAsync<IReadOnlyList<StaffNameDto>>("api/accounting/colleagues", ct);
+
     public Task<IReadOnlyList<CashBoxDto>> GetCashBoxesAsync(bool includeInactive = false, CancellationToken ct = default) =>
         GetAsync<IReadOnlyList<CashBoxDto>>("api/accounting/cash-boxes" + Query(("includeInactive", includeInactive)), ct);
 

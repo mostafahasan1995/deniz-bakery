@@ -49,6 +49,7 @@ public sealed class StationServices
             // H2: the station finds its server again on the LAN by this id when the address stops answering.
             var local = open(settings);
             local.ServerId = settings.ServerId;
+            local.SectionId = settings.SectionId;
             return local;
         },
         CreateLive = api =>

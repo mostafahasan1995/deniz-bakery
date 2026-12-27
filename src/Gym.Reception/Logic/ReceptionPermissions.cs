@@ -17,6 +17,7 @@ public static class ReceptionPermissions
         "new-member" => PermissionNames.MembersCreate,
         "members" => PermissionNames.MembersView,
         "private-trainers" => PermissionNames.PrivateTrainers,
+        "shift" => PermissionNames.ReceptionShift,
         "staff-attendance" => PermissionNames.StaffAttendance,
         _ => null,
     };

@@ -96,6 +96,8 @@ public partial class CashierPage : PageView
 
         SealRing.StrokeDashArray = new DoubleCollection([RingDash, RingDash]);
         SealCheck.StrokeDashArray = new DoubleCollection([CheckDash, CheckDash]);
+        StationAccess.For(context).Changed += (_, _) => ApplyPermissions();
+        ApplyPermissions();
         Loaded += OnLoaded;
         Unloaded += OnUnloaded;
         UpdateOrder();
@@ -326,6 +328,7 @@ public partial class CashierPage : PageView
         ChargeButton.Content = BidiText.FixNumbers(CafeteriaText.ChargeAmount.Format(language, Money.Format(due.Currency, due.Amount, language)), language);
         ThemeAssist.SetPlaceholder(CashInput, (due.Currency == Currency.Syp ? CafeteriaText.CashPlaceholderSyp : CafeteriaText.CashPlaceholder).For(language));
         ChargeButton.IsEnabled = !cart.IsEmpty;
+        OnAccountButton.IsEnabled = !cart.IsEmpty;
         ClearButton.IsEnabled = !cart.IsEmpty;
         var showPaid = paid is not null && cart.IsEmpty;
         PaidPanel.Visibility = showPaid ? Visibility.Visible : Visibility.Collapsed;
@@ -376,9 +379,10 @@ public partial class CashierPage : PageView
         if (model.Shift is { } summary)
         {
             ShiftTitleText.Text = BidiText.FixNumbers(CafeteriaText.ShiftOpenSince.Format(language, DateText.Time(summary.Shift.OpenedAt)), language);
-            ShiftDetailText.Text = summary.SaleCount == 1
+            var count = summary.SaleCount == 1
                 ? CafeteriaText.OneSale.For(language)
                 : BidiText.FixNumbers(CafeteriaText.SaleCount.Format(language, NumberText.Format(summary.SaleCount)), language);
+            ShiftDetailText.Text = BoxName(language) is { } box ? box + " · " + count : count;
             ShiftTotalText.Currency = summary.Shift.CashCurrency;
             ShiftTotalText.Amount = summary.SalesTotal;
             ShiftTotalText.Visibility = Visibility.Visible;
@@ -394,10 +398,15 @@ public partial class CashierPage : PageView
         else
         {
             ShiftTitleText.Text = CafeteriaText.NoOpenShift.For(language);
-            ShiftDetailText.Text = CafeteriaText.FirstSaleOpensShift.For(language);
+            var opens = CafeteriaText.FirstSaleOpensShift.For(language);
+            ShiftDetailText.Text = BoxName(language) is { } box ? box + " · " + opens : opens;
             ShiftTotalText.Visibility = Visibility.Collapsed;
         }
     }
+
+    /// <summary>A1: the cash box this till works on, for the shift card.</summary>
+    private string? BoxName(AppLanguage language) =>
+        model.Place?.CashBox is { } box ? StationSections.Name(box.NameEn, box.NameAr, language) : null;
 
     private void UpdateLowStock()
     {
@@ -425,7 +434,9 @@ public partial class CashierPage : PageView
         var language = Context.Language;
         var number = SyncText.ReceiptNumber(receipt.Number, receipt.LocalNumber, language);
         PaidDetailText.Text = BidiText.FixNumbers(
-            MethodName(receipt) is { } method
+            receipt.DebtorName is { } debtor
+                ? CafeteriaStationText.SaleDetailOnAccount.Format(language, number, debtor, DateText.Time(receipt.At))
+                : MethodName(receipt) is { } method
                 ? CafeteriaStationText.SaleDetailMethod.Format(language, number, method, DateText.Time(receipt.At))
                 : CafeteriaText.SaleDetail.Format(language, number, DateText.Time(receipt.At)),
             language);
@@ -683,6 +694,56 @@ public partial class CashierPage : PageView
         }
     }
 
+    private void ApplyPermissions() =>
+        OnAccountButton.Visibility = StationAccess.For(Context).Allows(PermissionNames.CafeteriaOnAccount) ? Visibility.Visible : Visibility.Collapsed;
+
+    private async void OnOnAccountClick(object sender, RoutedEventArgs e) => await SellOnAccountAsync().ConfigureAwait(true);
+
+    /// <summary>A1: asks on whose account, then sells the cart without cash.</summary>
+    private async Task SellOnAccountAsync(string? typed = null)
+    {
+        if (model.Cart.IsEmpty)
+        {
+            return;
+        }
+
+        var due = model.AmountDue;
+        if (await OnAccountDialog.AskAsync(Context, Money.Format(due.Currency, due.Amount, Context.Language), typed).ConfigureAwait(true) is { } account)
+        {
+            await SellAsync(null, account).ConfigureAwait(true);
+        }
+    }
+
+    /// <summary>Smoke screenshot "cashier-on-account": the sample cart, choosing on whose account.</summary>
+    internal Task ShowOnAccountSampleAsync()
+    {
+        MethodPicker.Reset();
+        if (paid is not null)
+        {
+            StartNewOrder();
+        }
+
+        if (model.Cart.IsEmpty)
+        {
+            FillSampleCart();
+        }
+
+        _ = SellOnAccountAsync();
+        return Task.CompletedTask;
+    }
+
+    /// <summary>Smoke screenshot "cashier-on-account-paid": the sample cart written on a staff member's account.</summary>
+    internal async Task SellOnAccountSampleAsync()
+    {
+        if (model.Cart.IsEmpty)
+        {
+            FillSampleCart();
+        }
+
+        var colleague = (await Context.Api.GetColleaguesAsync().ConfigureAwait(true)).First(s => s.Id != Context.Session.Staff.Id);
+        await SellAsync(null, new OnAccountRequest(StaffId: colleague.Id)).ConfigureAwait(true);
+    }
+
     private async Task ChargeAsync()
     {
         var due = model.AmountDue;
@@ -699,7 +760,12 @@ public partial class CashierPage : PageView
             }
         }
 
-        var outcome = await Context.Ui.RunBusyAsync(() => model.ChargeAsync(cash), CafeteriaText.Charging).ConfigureAwait(true);
+        await SellAsync(cash, null).ConfigureAwait(true);
+    }
+
+    private async Task SellAsync(decimal? cash, OnAccountRequest? onAccount)
+    {
+        var outcome = await Context.Ui.RunBusyAsync(() => model.ChargeAsync(cash, onAccount), CafeteriaText.Charging).ConfigureAwait(true);
         if (outcome.Receipt is { } receipt)
         {
             paid = receipt;
