@@ -222,13 +222,6 @@ public sealed class SalesService(GymDbContext db, GymClock clock, StockService s
 
         var name = Guard.Optional(account.PersonName, "Name", Person.NameMaxLength) ?? throw new DomainException("debtor_required", "Choose who pays later.");
         var phone = Guard.Optional(PhoneNumber.Normalize(account.PersonPhone), "Phone", Person.PhoneMaxLength);
-        if (Locks.IsPostgres(db))
-        {
-            // Two tills adding the same person at once: the second one waits and finds the first one's.
-            var key = name + "|" + phone;
-            await db.Database.ExecuteSqlAsync($"SELECT pg_advisory_xact_lock(7302, hashtext({key}))", ct);
-        }
-
         var person = await db.People.FirstOrDefaultAsync(p => p.Name == name && p.Phone == phone, ct);
         if (person is null)
         {
