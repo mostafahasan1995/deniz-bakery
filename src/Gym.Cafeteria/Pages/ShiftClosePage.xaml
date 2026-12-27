@@ -1,6 +1,6 @@
 <!--
-    Shift close: the summary of the cashier's shift (sales, totals, expected cash, items sold), closing it with the
-    counted cash, the shift (Z) report on the receipt printer, and the past shifts with their totals.
+    Shift close: the summary of the cashier's shift (sales, totals, the cash per currency, items sold), closing it with the
+    count of the box (ShiftDialogs, A1), the shift (Z) report on the receipt printer, and the past shifts with their totals.
     Logic: Sales/ShiftViewModel.cs.
 -->
 <shell:PageView x:Class="Gym.Cafeteria.Pages.ShiftClosePage"
@@ -9,6 +9,7 @@
                 xmlns:ui="clr-namespace:Gym.UI;assembly=Gym.UI"
                 xmlns:shell="clr-namespace:Gym.UI.Shell;assembly=Gym.UI"
                 xmlns:controls="clr-namespace:Gym.UI.Controls;assembly=Gym.UI"
+                xmlns:station="clr-namespace:Gym.UI.Station;assembly=Gym.UI"
                 xmlns:local="clr-namespace:Gym.Cafeteria"
                 xmlns:sales="clr-namespace:Gym.Cafeteria.Sales">
     <Grid>
@@ -66,19 +67,23 @@
                         </Border>
                         <Border Style="{DynamicResource Card.Inset}" Margin="6,0">
                             <StackPanel>
-                                <TextBlock Style="{DynamicResource Text.Overline}" Text="{ui:Loc {x:Static local:CafeteriaText.OpeningCash}}" />
-                                <Viewbox StretchDirection="DownOnly" HorizontalAlignment="Left" Margin="0,6,0,0" Height="36">
-                                    <controls:MoneyText x:Name="OpeningCashText" FontFamily="{DynamicResource Font.Heading}" FontSize="28"
-                                                        FontWeight="Bold" Foreground="{DynamicResource Brush.Text}" />
+                                <TextBlock Style="{DynamicResource Text.Overline}" Text="{ui:Loc {x:Static station:ShiftText.Opening}}" />
+                                <Viewbox StretchDirection="DownOnly" HorizontalAlignment="Left" Margin="0,4,0,0" Height="38">
+                                    <StackPanel>
+                                        <TextBlock x:Name="OpeningSypText" Style="{DynamicResource Text.Strong}" FontSize="15" FontWeight="Bold" HorizontalAlignment="Left" />
+                                        <TextBlock x:Name="OpeningUsdText" Style="{DynamicResource Text.Strong}" FontSize="15" FontWeight="Bold" HorizontalAlignment="Left" />
+                                    </StackPanel>
                                 </Viewbox>
                             </StackPanel>
                         </Border>
                         <Border Style="{DynamicResource Card.Inset}" Margin="6,0">
                             <StackPanel>
-                                <TextBlock Style="{DynamicResource Text.Overline}" Text="{ui:Loc {x:Static local:CafeteriaText.ExpectedCash}}" />
-                                <Viewbox StretchDirection="DownOnly" HorizontalAlignment="Left" Margin="0,6,0,0" Height="36">
-                                    <controls:MoneyText x:Name="ExpectedCashText" FontFamily="{DynamicResource Font.Heading}" FontSize="28"
-                                                        FontWeight="Bold" Foreground="{DynamicResource Brush.Text}" />
+                                <TextBlock Style="{DynamicResource Text.Overline}" Text="{ui:Loc {x:Static station:ShiftText.ShouldBe}}" />
+                                <Viewbox StretchDirection="DownOnly" HorizontalAlignment="Left" Margin="0,4,0,0" Height="38">
+                                    <StackPanel>
+                                        <TextBlock x:Name="ExpectedSypText" Style="{DynamicResource Text.Strong}" FontSize="15" FontWeight="Bold" HorizontalAlignment="Left" />
+                                        <TextBlock x:Name="ExpectedUsdText" Style="{DynamicResource Text.Strong}" FontSize="15" FontWeight="Bold" HorizontalAlignment="Left" />
+                                    </StackPanel>
                                 </Viewbox>
                             </StackPanel>
                         </Border>
@@ -92,9 +97,10 @@
                     <Border x:Name="CountedBox" DockPanel.Dock="Top" Margin="0,12,0,0" Padding="16,10" CornerRadius="14" BorderThickness="1"
                             Visibility="Collapsed" Background="{DynamicResource Brush.Inset}" BorderBrush="{DynamicResource Brush.InsetLine}">
                         <DockPanel>
-                            <controls:MoneyText x:Name="CountedDifferenceText" DockPanel.Dock="Right" FontFamily="{DynamicResource Font.Heading}" FontSize="17"
-                                                FontWeight="Bold" VerticalAlignment="Center" />
-                            <TextBlock x:Name="CountedText" Style="{DynamicResource Text.Body}" VerticalAlignment="Center" Foreground="{DynamicResource Brush.TextTertiary}" />
+                            <TextBlock x:Name="CountedDifferenceText" DockPanel.Dock="Right" Style="{DynamicResource Text.Strong}" FontSize="15" FontWeight="Bold"
+                                       VerticalAlignment="Center" Margin="12,0,0,0" />
+                            <TextBlock x:Name="CountedText" Style="{DynamicResource Text.Body}" VerticalAlignment="Center" TextWrapping="Wrap"
+                                       Foreground="{DynamicResource Brush.TextTertiary}" />
                         </DockPanel>
                     </Border>
 
@@ -141,24 +147,20 @@
         <DockPanel Grid.Column="2">
             <Border x:Name="CloseCard" DockPanel.Dock="Top" Style="{DynamicResource Card}" Padding="20">
                 <StackPanel>
-                    <TextBlock Style="{DynamicResource Text.H2}" FontWeight="Bold" Text="{ui:Loc {x:Static local:CafeteriaText.CloseShiftTitle}}" />
-                    <controls:FormField x:Name="CountedField" Margin="0,14,0,0" Label="{ui:Loc {x:Static local:CafeteriaText.CountedCash}}"
-                                        Hint="{ui:Loc {x:Static local:CafeteriaText.CountedCashHint}}">
-                        <TextBox x:Name="CountedInput" FlowDirection="LeftToRight" InputScope="Number" TextChanged="OnCountedChanged" />
-                    </controls:FormField>
-                    <DockPanel x:Name="DifferenceRow" Margin="0,10,0,0" Visibility="Collapsed">
-                        <controls:MoneyText x:Name="DifferenceText" DockPanel.Dock="Right" FontFamily="{DynamicResource Font.Heading}" FontSize="17"
-                                            FontWeight="Bold" VerticalAlignment="Center" />
-                        <TextBlock x:Name="DifferenceLabel" Style="{DynamicResource Text.Body}" VerticalAlignment="Center" Foreground="{DynamicResource Brush.TextTertiary}" />
-                    </DockPanel>
-                    <controls:FormField x:Name="NoteField" Margin="0,12,0,0" Label="{ui:Loc {x:Static local:CafeteriaText.ShiftNote}}">
-                        <TextBox x:Name="NoteInput" MaxLength="500" />
-                    </controls:FormField>
+                    <!-- A1: the box this PC works on and what should be in it; the count and the handover are in the dialog. -->
+                    <TextBlock x:Name="CloseBoxText" Style="{DynamicResource Text.H2}" FontWeight="Bold" />
+                    <TextBlock Style="{DynamicResource Text.Caption}" Margin="0,10,0,0" Text="{ui:Loc {x:Static station:ShiftText.Expected}}" />
+                    <TextBlock x:Name="CloseExpectedSyp" Style="{DynamicResource Text.Strong}" FontSize="20" FontWeight="Bold" Margin="0,2,0,0"
+                               HorizontalAlignment="Left" Foreground="{DynamicResource Brush.GoldText}" />
+                    <TextBlock x:Name="CloseExpectedUsd" Style="{DynamicResource Text.Strong}" FontSize="20" FontWeight="Bold"
+                               HorizontalAlignment="Left" Foreground="{DynamicResource Brush.GoldText}" />
+                    <TextBlock x:Name="ProvisionalText" Style="{DynamicResource Text.Caption}" Margin="0,6,0,0" TextWrapping="Wrap" Visibility="Collapsed"
+                               Text="{ui:Loc {x:Static station:ShiftText.Provisional}}" />
                     <!-- Local-first: a shift closes only online with nothing waiting on this PC; the reason shows here. -->
                     <TextBlock x:Name="CloseBlockedText" Style="{DynamicResource Text.Caption}" Margin="0,12,0,0" TextWrapping="Wrap"
                                Foreground="{DynamicResource Brush.Warning}" Visibility="Collapsed" />
-                    <Button x:Name="CloseButton" Style="{DynamicResource Button.Gold}" Margin="0,16,0,0" MinHeight="56" FontSize="16"
-                            ui:ThemeAssist.Icon="{x:Static ui:UiIcons.Lock}" Content="{ui:Loc {x:Static local:CafeteriaText.CloseShift}}" Click="OnCloseClick" />
+                    <Button x:Name="CloseButton" Style="{DynamicResource Button.Gold}" Margin="0,14,0,0" MinHeight="56" FontSize="16"
+                            ui:ThemeAssist.Icon="{x:Static ui:UiIcons.Lock}" Content="{ui:Loc {x:Static station:ShiftText.CountAndClose}}" Click="OnCloseClick" />
                 </StackPanel>
             </Border>
 
@@ -166,9 +168,7 @@
                 <StackPanel>
                     <TextBlock Style="{DynamicResource Text.H2}" FontWeight="Bold" Text="{ui:Loc {x:Static local:CafeteriaText.NoOpenShift}}" />
                     <TextBlock Style="{DynamicResource Text.Caption}" Margin="0,4,0,0" TextWrapping="Wrap" Text="{ui:Loc {x:Static local:CafeteriaText.FirstSaleOpensShift}}" />
-                    <controls:FormField x:Name="OpeningField" Margin="0,14,0,0" Label="{ui:Loc {x:Static local:CafeteriaText.OpeningCash}}">
-                        <TextBox x:Name="OpeningInput" FlowDirection="LeftToRight" InputScope="Number" Text="0" />
-                    </controls:FormField>
+                    <TextBlock x:Name="OpenBoxText" Style="{DynamicResource Text.Strong}" Margin="0,10,0,0" />
                     <Button Margin="0,14,0,0" ui:ThemeAssist.Icon="{x:Static ui:UiIcons.Clock}" Content="{ui:Loc {x:Static local:CafeteriaText.OpenShift}}"
                             Click="OnOpenClick" />
                 </StackPanel>

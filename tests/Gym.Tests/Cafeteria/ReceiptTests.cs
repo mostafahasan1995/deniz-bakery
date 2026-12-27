@@ -178,6 +178,38 @@ public sealed class ReceiptTests
     }
 
     [Fact]
+    public void The_shift_report_counts_each_currency_of_the_box_and_names_who_took_it()
+    {
+        var summary = Shift(counted: 263.50m) with
+        {
+            Shift = Shift(counted: 263.50m).Shift with { HandedToId = 5, HandedTo = "Omar" },
+            Cash = new ShiftCashDto(new(20m, 100_000m), new(180m, 750_000m), new(0m, -50_000m), new(200m, 800_000m), new(200m, 795_000m), new(0m, -5_000m)),
+            OnAccountTotal = 4m,
+        };
+
+        var rows = ReceiptLayout.ForShift(summary, AppLanguage.English, SoldAt).Rows;
+
+        Assert.Contains(new ReceiptRow(ReceiptRowKind.Amount, "At the start", "100,000 SYP"), rows);
+        Assert.Contains(new ReceiptRow(ReceiptRowKind.Amount, "At the start", "$20.00"), rows);
+        Assert.Contains(new ReceiptRow(ReceiptRowKind.Amount, "Should be in the box", "800,000 SYP"), rows);
+        Assert.Contains(new ReceiptRow(ReceiptRowKind.Amount, "Should be in the box", "$200.00"), rows);
+        Assert.Equal("-5,000 SYP", Assert.Single(rows, r => r.Text == "Difference").Value);
+        Assert.Contains(new ReceiptRow(ReceiptRowKind.Amount, "On account", "$4.00"), rows);
+        Assert.Contains(new ReceiptRow(ReceiptRowKind.Info, "Handed to", "Omar"), rows);
+        Assert.DoesNotContain(rows, r => r.Text == "Expected cash");
+    }
+
+    [Fact]
+    public void A_sale_on_account_says_whose_and_shows_no_cash()
+    {
+        var rows = ReceiptLayout.ForSale(Receipt() with { DebtorName = "Coach Sami", CashReceived = null, Change = null }, AppLanguage.English).Rows;
+
+        Assert.Contains(new ReceiptRow(ReceiptRowKind.Amount, "Payment", "On account"), rows);
+        Assert.Contains(new ReceiptRow(ReceiptRowKind.Info, "On the account of", "Coach Sami"), rows);
+        Assert.DoesNotContain(rows, r => r.Text == CafeteriaText.CashReceived.En);
+    }
+
+    [Fact]
     public void An_uncounted_shift_says_so_and_has_no_difference()
     {
         var rows = ReceiptLayout.ForShift(Shift(counted: null), AppLanguage.Arabic, SoldAt).Rows;

@@ -23,6 +23,12 @@ public sealed record StationSettings
     /// <summary>Sent with check-ins, sales and shifts and shown in the sidebar, e.g. "Reception 1". Empty = the app's default.</summary>
     public string? StationName { get; init; }
 
+    /// <summary>
+    /// A1: the section this PC works for (Reception, Bar, Cafeteria or one the manager added): its cash box and warehouse.
+    /// Missing = the app's own section (Reception or Cafeteria), as before.
+    /// </summary>
+    public int? SectionId { get; init; }
+
     /// <summary>UI language at start. The EN / عربي switch saves the last choice here.</summary>
     [JsonConverter(typeof(LanguageCodeConverter))]
     public AppLanguage Language { get; init; } = AppLanguage.English;

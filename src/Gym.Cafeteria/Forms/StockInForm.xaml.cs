@@ -10,12 +10,14 @@ namespace Gym.Cafeteria.Forms;
 public partial class StockInForm : UserControl
 {
     private readonly AppLanguage language;
+    private readonly bool fractions;
 
     public StockInForm(ProductDto product, AppLanguage language)
     {
         ArgumentNullException.ThrowIfNull(product);
         InitializeComponent();
         this.language = language;
+        fractions = StockForms.TakesFractions(product);
         BidiText.SetText(ItemName, ReceiptLayout.ProductName(product.NameEn, product.NameAr, language));
         CurrentText.Text = NumberText.Format(product.Stock);
         Loaded += (_, _) => QuantityInput.Focus();
@@ -24,10 +26,10 @@ public partial class StockInForm : UserControl
     public string? Note => NoteInput.Text;
 
     /// <summary>The quantity, or null after showing the error under the field.</summary>
-    public int? ReadQuantity()
+    public decimal? ReadQuantity()
     {
-        var quantity = StockForms.ParseQuantity(QuantityInput.Text);
-        QuantityField.Error = quantity is null ? CafeteriaText.EnterQuantity.Format(language, NumberText.Format(StockForms.MaxQuantity)) : null;
+        var quantity = StockForms.ParseQuantity(QuantityInput.Text, fractions);
+        QuantityField.Error = quantity is null ? fractions ? CafeteriaStationText.EnterDecimal.For(language) : CafeteriaText.EnterQuantity.Format(language, NumberText.Format(StockForms.MaxQuantity)) : null;
         return quantity;
     }
 

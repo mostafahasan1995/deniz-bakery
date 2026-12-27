@@ -7,6 +7,7 @@ using Gym.Contracts;
 using Gym.UI;
 using Gym.UI.Controls;
 using Gym.UI.Shell;
+using Gym.UI.Station;
 
 namespace Gym.Cafeteria.Pages;
 
@@ -78,16 +79,11 @@ public partial class ShiftClosePage : PageView
             ToolTipService.SetShowOnDisabled(CloseButton, true);
             CloseButton.ToolTip = allowed ? null : CafeteriaStationText.ActionNotAllowed.For(language);
             CloseBlockedText.Visibility = Visibility.Collapsed;
-            CountedField.Visibility = Visibility.Visible;
-            NoteField.Visibility = Visibility.Visible;
             return;
         }
 
         // The cash is counted when the shift can be closed: until then only the reason and the (off) button.
         CloseButton.IsEnabled = false;
-        CountedField.Visibility = Visibility.Collapsed;
-        NoteField.Visibility = Visibility.Collapsed;
-        DifferenceRow.Visibility = Visibility.Collapsed;
         CloseBlockedText.Text = !sync.IsOnline
             ? SyncText.ShiftCloseOffline.For(language)
             : BidiText.FixNumbers(SyncText.ShiftClosePending.Format(language, sync.PendingCount), language);
@@ -107,7 +103,7 @@ public partial class ShiftClosePage : PageView
         syncing = true;
         HistoryList.SelectedItem = shown is null ? null : model.History.FirstOrDefault(h => h.Id == shown.Shift.Id);
         syncing = false;
-        UpdateDifference();
+        UpdateBox();
         UpdateCloseState();
         if (shown is null)
         {
@@ -130,17 +126,15 @@ public partial class ShiftClosePage : PageView
         OfflineCloseText.Text = offlineLine ?? "";
         OfflineCloseRow.Visibility = offlineLine is null ? Visibility.Collapsed : Visibility.Visible;
 
-        // The shift's figures are in its cash currency (a past shift keeps the currency it was recorded in).
+        // The sales are in the shift's cash currency (a past shift keeps the currency it was recorded in); the cash of the
+        // box is per currency (A1).
         var cash = shift.CashCurrency;
         SalesCountText.Text = NumberText.Format(shown.SaleCount);
         SalesTotalText.Currency = cash;
         SalesTotalText.Amount = shown.SalesTotal;
-        OpeningCashText.Currency = cash;
-        OpeningCashText.Amount = shift.OpeningCash;
-        ExpectedCashText.Currency = cash;
-        ExpectedCashText.Amount = shown.ExpectedCash;
-        CountedDifferenceText.Currency = cash;
-        DifferenceText.Currency = cash;
+        var box = ShiftDesk.Cash(shown);
+        ShowPair(OpeningSypText, OpeningUsdText, box.Opening);
+        ShowPair(ExpectedSypText, ExpectedUsdText, box.Expected);
         if (shown.Paid is { } paid && cash == Gym.Domain.Currency.Usd)
         {
             PaidSplitText.Text = BidiText.FixNumbers(
@@ -161,15 +155,26 @@ public partial class ShiftClosePage : PageView
             PaidSplitText.Visibility = Visibility.Collapsed;
         }
 
-        CountedBox.Visibility = !isOpen ? Visibility.Visible : Visibility.Collapsed;
-        if (shift.ClosingCash is { } counted)
+        if (shown.OnAccountTotal != 0)
         {
-            CountedText.Text = BidiText.FixNumbers(CafeteriaText.CountedWas.Format(language, Money.Format(cash, counted, language)), language);
-            ShowDifference(CountedDifferenceText, shown.CashDifference ?? 0);
+            var onAccount = CafeteriaStationText.SoldOnAccount.Format(language, Money.Format(cash, shown.OnAccountTotal, language));
+            PaidSplitText.Text = PaidSplitText.Visibility == Visibility.Visible ? PaidSplitText.Text + " · " + onAccount : onAccount;
+            PaidSplitText.Visibility = Visibility.Visible;
+        }
+
+        CountedBox.Visibility = !isOpen ? Visibility.Visible : Visibility.Collapsed;
+        var handed = shift.HandedTo is { } receiver ? " · " + ShiftText.HandedTo.Format(language, receiver) : "";
+        if (box.Counted is { } counted)
+        {
+            var difference = box.Difference ?? counted.Minus(box.Expected);
+            CountedText.Text = BidiText.FixNumbers(CafeteriaText.CountedWas.Format(language, Money.Format(counted, language)), language) + handed;
+            CountedDifferenceText.Text = ShiftDesk.DifferenceText(difference, language);
+            CountedDifferenceText.SetResourceReference(TextBlock.ForegroundProperty, ShiftDesk.DifferenceBrush(difference));
+            CountedDifferenceText.Visibility = Visibility.Visible;
         }
         else
         {
-            CountedText.Text = CafeteriaText.NotCounted.For(language);
+            CountedText.Text = CafeteriaText.NotCounted.For(language) + handed;
             CountedDifferenceText.Visibility = Visibility.Collapsed;
         }
 
@@ -178,34 +183,26 @@ public partial class ShiftClosePage : PageView
         NoSales.Visibility = items.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
     }
 
-    /// <summary>Counted minus expected, while typing the counted cash.</summary>
-    private void UpdateDifference()
+    /// <summary>A1: the box this PC works on and what should be in it now.</summary>
+    private void UpdateBox()
     {
-        var current = model.Current;
-        var currency = current?.Shift.CashCurrency ?? ExchangeRates.Current.InputCurrency;
-        var counted = Money.Parse(currency, CountedInput.Text);
-        var typed = CountedInput.Text.Trim().Length > 0;
-        CountedField.Error = typed && counted is null or < 0 ? InvalidAmount(currency).For(Context.Language) : null;
-        if (current is null || counted is not { } cash || cash < 0)
+        var language = Context.Language;
+        var name = model.Place?.CashBox is { } box ? StationSections.Name(box.NameEn, box.NameAr, language) : null;
+        CloseBoxText.Text = name ?? CafeteriaText.CloseShiftTitle.For(language);
+        OpenBoxText.Text = name ?? "";
+        OpenBoxText.Visibility = name is null ? Visibility.Collapsed : Visibility.Visible;
+        if (model.Current is { } current)
         {
-            DifferenceRow.Visibility = Visibility.Collapsed;
-            return;
+            var cash = ShiftDesk.Cash(current);
+            ShowPair(CloseExpectedSyp, CloseExpectedUsd, cash.Expected);
+            ProvisionalText.Visibility = cash.IsProvisional ? Visibility.Visible : Visibility.Collapsed;
         }
-
-        var difference = ShiftViewModel.Difference(current.ExpectedCash, cash) ?? 0;
-        DifferenceRow.Visibility = Visibility.Visible;
-        DifferenceLabel.Text = (difference < 0 ? CafeteriaText.CashMissing : difference > 0 ? CafeteriaText.CashExtra : CafeteriaText.CashMatches).For(Context.Language);
-        ShowDifference(DifferenceText, difference);
     }
 
-    private static LocalText InvalidAmount(Gym.Domain.Currency currency) =>
-        currency == Gym.Domain.Currency.Syp ? CafeteriaText.InvalidSypAmount : CafeteriaText.InvalidAmount;
-
-    private static void ShowDifference(MoneyText text, decimal difference)
+    private void ShowPair(TextBlock pounds, TextBlock dollars, CurrencyAmounts amounts)
     {
-        text.Visibility = Visibility.Visible;
-        text.Amount = difference;
-        text.SetResourceReference(TextBlock.ForegroundProperty, difference < 0 ? "Brush.Bad" : difference > 0 ? "Brush.Warning" : "Brush.Good");
+        pounds.Text = Money.FormatSyp(amounts.Syp, Context.Language);
+        dollars.Text = Money.Format(amounts.Usd, Context.Language);
     }
 
     private async Task QuietlyAsync(Func<Task> work)
@@ -240,74 +237,55 @@ public partial class ShiftClosePage : PageView
         }
     }
 
-    private void OnCountedChanged(object sender, TextChangedEventArgs e) => UpdateDifference();
+    private async void OnCloseClick(object sender, RoutedEventArgs e) => await CloseAsync().ConfigureAwait(true);
 
-    private async void OnCloseClick(object sender, RoutedEventArgs e)
+    private async Task CloseAsync(CurrencyAmounts? typed = null)
     {
         if (model.Current is not { } current)
         {
             return;
         }
 
-        var language = Context.Language;
-        decimal? counted = null;
-        if (CountedInput.Text.Trim().Length > 0)
+        // The box may have moved since the page opened (a voucher, another till): the count compares with the figure of now.
+        await QuietlyAsync(() => model.LoadAsync()).ConfigureAwait(true);
+        current = model.Current ?? current;
+        var goods = StationAccess.For(Context).Allows(PermissionNames.CafeteriaStockCount) && Context.Sync is not { IsOnline: false };
+        if (await ShiftDialogs.CloseAsync(Context, current, model.Place, goods, request => model.CloseAsync(request), typed).ConfigureAwait(true) is { } closed)
         {
-            counted = Money.Parse(current.Shift.CashCurrency, CountedInput.Text);
-            if (counted is null or < 0)
-            {
-                UpdateDifference();
-                CountedInput.Focus();
-                return;
-            }
-        }
-
-        var message = BidiText.FixNumbers(
-            counted is { } cash
-                ? CafeteriaText.CloseShiftConfirmCounted.Format(
-                    language, NumberText.Format(current.SaleCount), Money.Format(current.Shift.CashCurrency, current.SalesTotal, language), Money.Format(current.Shift.CashCurrency, cash, language))
-                : CafeteriaText.CloseShiftConfirm.Format(language, NumberText.Format(current.SaleCount), Money.Format(current.Shift.CashCurrency, current.SalesTotal, language)),
-            language);
-        if (!await Context.Ui.ConfirmAsync(CafeteriaText.CloseShiftTitle, new LocalText(message, message), CafeteriaText.CloseShift).ConfigureAwait(true))
-        {
-            return;
-        }
-
-        try
-        {
-            var closed = await Context.Ui.RunBusyAsync(() => model.CloseAsync(counted, NoteInput.Text)).ConfigureAwait(true);
-            CountedInput.Text = "";
-            NoteInput.Text = "";
-            Context.Ui.Toast(CafeteriaText.ShiftClosedToast);
             Print(closed);
         }
-        catch (GymApiException ex)
+        else
         {
-            Context.Ui.ShowError(ex);
             await QuietlyAsync(() => model.LoadAsync()).ConfigureAwait(true);
         }
     }
 
-    private async void OnOpenClick(object sender, RoutedEventArgs e)
+    private async void OnOpenClick(object sender, RoutedEventArgs e) => await OpenAsync().ConfigureAwait(true);
+
+    private Task<bool> OpenAsync(CurrencyAmounts? typed = null) =>
+        ShiftDialogs.OpenAsync(Context, model.Place, opening => model.OpenAsync(opening), typed);
+
+    /// <summary>Smoke screenshot "shift-close-count": counting the box, some pounds short (the screenshot closes the dialog).</summary>
+    internal Task ShowCountSampleAsync()
     {
-        var currency = ExchangeRates.Current.InputCurrency;
-        var opening = Money.Parse(currency, OpeningInput.Text) ?? (OpeningInput.Text.Trim().Length == 0 ? 0 : -1);
-        if (opening < 0)
+        if (model.Current is { } current)
         {
-            OpeningField.Error = InvalidAmount(currency).For(Context.Language);
-            return;
+            var expected = ShiftDesk.Cash(current).Expected;
+            _ = CloseAsync(expected.Minus(new CurrencyAmounts(0, Math.Min(5_000, expected.Syp))));
         }
 
-        OpeningField.Error = null;
-        try
+        return Task.CompletedTask;
+    }
+
+    /// <summary>Smoke screenshot "shift-open": the shift is closed and the opening count asked (last of the page's states).</summary>
+    internal async Task ShowOpenSampleAsync()
+    {
+        if (model.Current is { } current)
         {
-            await Context.Ui.RunBusyAsync(() => model.OpenAsync(opening)).ConfigureAwait(true);
-            Context.Ui.Toast(CafeteriaText.ShiftOpenedToast);
+            await model.CloseAsync(new CloseShiftRequest(Counted: ShiftDesk.Cash(current).Expected)).ConfigureAwait(true);
         }
-        catch (GymApiException ex)
-        {
-            Context.Ui.ShowError(ex);
-        }
+
+        _ = OpenAsync(new CurrencyAmounts(20, 150_000));
     }
 
     private async void OnPrintClick(object sender, RoutedEventArgs e) => await ShowReportAsync().ConfigureAwait(true);

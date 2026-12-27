@@ -258,5 +258,8 @@ public sealed record ProductCostDto(
 /// <summary>The estimated cost of one unit in the input currency (null: none).</summary>
 public sealed record SetProductCostRequest(decimal? Cost);
 
+/// <summary>An active staff member by name (A1): to whom a box is handed over, who buys on account.</summary>
+public sealed record StaffNameDto(int Id, string FullName);
+
 /// <summary>The section a staff member works in (null: General): where his salary counts in the section profit.</summary>
 public sealed record SetStaffSectionRequest(int? SectionId);

@@ -58,6 +58,10 @@ public sealed class CashBoxService(GymDbContext db, GymClock clock)
         return new WorkplaceDto(ToDto(section), (await ToDtosAsync([box], ct))[0], warehouse);
     }
 
+    /// <summary>The active staff by name, for whoever works on a box (the handover, a sale on account).</summary>
+    public async Task<IReadOnlyList<StaffNameDto>> ColleaguesAsync(CancellationToken ct = default) =>
+        await db.Staff.AsNoTracking().Where(s => s.IsActive && s.DeletedAt == null).OrderBy(s => s.FullName).Select(s => new StaffNameDto(s.Id, s.FullName)).ToListAsync(ct);
+
     // Boxes
 
     public async Task<IReadOnlyList<CashBoxDto>> BoxesAsync(bool includeInactive, CancellationToken ct = default) =>

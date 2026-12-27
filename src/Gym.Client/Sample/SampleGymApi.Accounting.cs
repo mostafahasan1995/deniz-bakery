@@ -69,6 +69,9 @@ public sealed partial class SampleGymApi
         return Task.FromResult(new WorkplaceDto(section, ToDto(BoxOf(section.Id)), warehouses.FirstOrDefault(w => w.Id == section.WarehouseId)));
     }
 
+    public async Task<IReadOnlyList<StaffNameDto>> GetColleaguesAsync(CancellationToken ct = default) =>
+        (await GetStaffAsync(null, includeInactive: false, ct).ConfigureAwait(false)).Select(s => new StaffNameDto(s.Id, s.FullName)).OrderBy(s => s.FullName, StringComparer.Ordinal).ToList();
+
     public Task<IReadOnlyList<CashBoxDto>> GetCashBoxesAsync(bool includeInactive = false, CancellationToken ct = default) =>
         ListOf(boxes.Where(b => includeInactive || b.IsActive).OrderBy(b => b.Id).Select(ToDto));
 
@@ -457,7 +460,8 @@ public sealed partial class SampleGymApi
         var boxId = BoxForPayment(payment.PaymentMethodId, cashBoxId ?? BoxOf(SectionOf(AccountingCodes.Reception).Id).Id);
         var type = payment.Kind == SubscriptionKind.PrivateTraining ? CashMovementType.PrivateTraining : CashMovementType.Subscription;
         Link(
-            Move(boxId, LocalDay(payment.CreatedAt), payment.CreatedAt, type, payment.Currency, payment.PaidAmount, members.FirstOrDefault(m => m.Id == payment.MemberId)?.FullName, by),
+            Move(boxId, LocalDay(payment.CreatedAt), payment.CreatedAt, type, payment.Currency, payment.PaidAmount, members.FirstOrDefault(m => m.Id == payment.MemberId)?.FullName, by,
+                shifts.FirstOrDefault(s => s.ClosedAt is null && s.CashierId == by.Id && s.CashBoxId == boxId)?.Id),
             m => m with { SubscriptionId = payment.Id, ExchangeRate = payment.ExchangeRate });
     }
 

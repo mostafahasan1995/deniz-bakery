@@ -16,8 +16,10 @@ public partial class ServerSettingsView : UserControl
     private readonly string defaultStationName;
     private readonly Func<Task>? findServer;
 
+    /// <param name="sections">A1: the sections this PC can work for (Reception and Cafeteria); null hides the field.</param>
     /// <param name="findServer">Opens the server picker instead of this dialog (Reception and Cafeteria); null hides the button.</param>
-    internal ServerSettingsView(StationServices services, StationSettings current, string defaultStationName, Func<Task>? findServer = null)
+    internal ServerSettingsView(StationServices services, StationSettings current, string defaultStationName, Func<Task>? findServer = null,
+        IReadOnlyList<Gym.Contracts.SectionDto>? sections = null)
     {
         ArgumentNullException.ThrowIfNull(services);
         ArgumentNullException.ThrowIfNull(current);
@@ -32,6 +34,20 @@ public partial class ServerSettingsView : UserControl
         StationBox.Text = string.IsNullOrWhiteSpace(current.StationName) ? defaultStationName : current.StationName;
         FollowTextDirection(StationBox);
         ReduceMotionBox.IsChecked = current.ReducedMotion;
+        if (sections is not null)
+        {
+            SectionField.Visibility = Visibility.Visible;
+            foreach (var choice in StationSections.Choices(sections, current.SectionId, UiLanguage.Current))
+            {
+                var item = new ComboBoxItem { Content = choice.Name, Tag = choice.Id };
+                SectionBox.Items.Add(item);
+                if (choice.Id == current.SectionId)
+                {
+                    SectionBox.SelectedItem = item;
+                }
+            }
+        }
+
         ApplyLanguage();
     }
 
@@ -45,6 +61,9 @@ public partial class ServerSettingsView : UserControl
         ServerField.Hint = CommonText.ServerAddressHint.For(language);
         StationField.Label = CommonText.StationName.For(language);
         StationField.Hint = CommonText.StationNameHint.For(language);
+        SectionField.Label = StationSectionText.Section.For(language);
+        SectionField.Hint = StationSectionText.SectionHint.For(language);
+        AutomationProperties.SetName(SectionBox, StationSectionText.Section.For(language));
         TestButton.Content = CommonText.TestConnection.For(language);
         FindButton.Content = NetworkText.FindServer.For(language);
         FindHint.Text = NetworkText.FindServerHint.For(language);
@@ -71,6 +90,7 @@ public partial class ServerSettingsView : UserControl
         {
             ServerUrl = url,
             StationName = station.Length == 0 || station == defaultStationName ? null : station,
+            SectionId = SectionField.Visibility == Visibility.Visible ? (SectionBox.SelectedItem as ComboBoxItem)?.Tag as int? : current.SectionId,
             Language = UiLanguage.Current,
             Theme = UiTheme.Current,
             ReducedMotion = ReduceMotionBox.IsChecked == true,

@@ -183,6 +183,25 @@ public sealed class StationWindow : Window
         _ = Login.CheckServerAsync();
     }
 
+    /// <summary>A1: the sections to choose this PC's from: this PC's copy, or the built-in ones before the first sync.</summary>
+    private async Task<IReadOnlyList<SectionDto>> SectionsAsync()
+    {
+        try
+        {
+            if (await api.GetSectionsAsync().ConfigureAwait(true) is { Count: > 0 } known)
+            {
+                return known;
+            }
+        }
+#pragma warning disable CA1031 // A new PC, or not signed in yet: the built-in sections.
+        catch (Exception)
+#pragma warning restore CA1031
+        {
+        }
+
+        return StationSections.BuiltIn;
+    }
+
     /// <summary>Opens the server settings dialog; saving a new server address goes back to the login screen.</summary>
     public async Task OpenServerSettingsAsync(bool firstRun)
     {
@@ -191,7 +210,8 @@ public sealed class StationWindow : Window
             return;
         }
 
-        var view = new ServerSettingsView(services, Settings, App.DefaultStationName, FindsServerOnLan ? new Func<Task>(FindInsteadAsync) : null);
+        var view = new ServerSettingsView(
+            services, Settings, App.DefaultStationName, FindsServerOnLan ? new Func<Task>(FindInsteadAsync) : null, FindsServerOnLan ? await SectionsAsync().ConfigureAwait(true) : null);
         var saved = await Overlay.ShowDialogAsync(new DialogRequest
         {
             Title = CommonText.ServerSettings,
@@ -371,6 +391,17 @@ public sealed class StationWindow : Window
                 if (api is ILocalFirstApi local)
                 {
                     local.StationName = context.StationName;
+                }
+            }
+
+            if (api is ILocalFirstApi placed)
+            {
+                // A1: another section: the open page shows its box and stock at once.
+                var moved = placed.SectionId != Settings.SectionId;
+                placed.SectionId = Settings.SectionId;
+                if (moved && Shell is { CurrentPage: { } page } open)
+                {
+                    await open.ShowPageAsync(page).ConfigureAwait(true);
                 }
             }
 

@@ -245,7 +245,7 @@ internal sealed class GoodsEditor
         Column(withCost ? 132 : 170, GridUnitType.Pixel);
         Column(withCost ? 122 : 0, GridUnitType.Pixel);
         Column(withCost ? 128 : 0, GridUnitType.Pixel);
-        Column(canAdd ? 48 : 0, GridUnitType.Pixel);
+        Column(canAdd ? 56 : 0, GridUnitType.Pixel);
         return grid;
     }
 

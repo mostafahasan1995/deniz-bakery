@@ -8,6 +8,7 @@ using Gym.Client;
 using Gym.Contracts;
 using Gym.Domain;
 using Gym.UI;
+using Gym.UI.Station;
 
 namespace Gym.Cafeteria.Sales;
 
@@ -85,7 +86,8 @@ public sealed class ProductTile : ObservableObject
 
     public string InCartText => "×" + NumberText.Format(InCart);
 
-    public string StockText => State switch
+    /// <summary>What is left; nothing for an item that does not track stock (A1).</summary>
+    public string StockText => !Product.TracksStock ? "" : State switch
     {
         StockState.Out => CafeteriaText.OutOfStock.For(Language),
         StockState.Low => CafeteriaText.LowStockLeft.Format(Language, NumberText.Format(Left)),
@@ -272,7 +274,10 @@ public sealed class CashierViewModel : ObservableObject
         private set => SetProperty(ref lastReceipt, value);
     }
 
-    /// <summary>The logged-in cashier's open shift with its totals, or null when no shift is open.</summary>
+    /// <summary>A1: the section, cash box and warehouse this till works on (null: not known).</summary>
+    public WorkplaceDto? Place { get; private set; }
+
+    /// <summary>The logged-in cashier's open shift on this till's box with its totals, or null when no shift is open.</summary>
     public ShiftSummaryDto? Shift
     {
         get => shift;
@@ -302,7 +307,8 @@ public sealed class CashierViewModel : ObservableObject
 
     public async Task RefreshShiftAsync(CancellationToken ct = default)
     {
-        var current = await api.GetCurrentShiftAsync(ct).ConfigureAwait(true);
+        Place = await ShiftDesk.PlaceAsync(api, ct).ConfigureAwait(true);
+        var current = await ShiftDesk.CurrentAsync(api, Place, ct).ConfigureAwait(true);
         Shift = current is null ? null : await api.GetShiftSummaryAsync(current.Id, ct).ConfigureAwait(true);
     }
 
@@ -329,7 +335,8 @@ public sealed class CashierViewModel : ObservableObject
             return new ScanOutcome(trimmed, null, null);
         }
 
-        return new ScanOutcome(trimmed, product, Add(product));
+        // A1: a raw material has a barcode too, but it is never sold at the till.
+        return new ScanOutcome(trimmed, product, product.IsForSale ? Add(product) : AddResult.Inactive);
     }
 
     /// <summary>
@@ -337,7 +344,8 @@ public sealed class CashierViewModel : ObservableObject
     /// <see cref="LastReceipt"/>. When the server refuses with <c>insufficient_stock</c>, the stock is reloaded, the
     /// short lines are marked in the cart and listed in the outcome. Other errors come back in the outcome.
     /// </summary>
-    public async Task<ChargeOutcome> ChargeAsync(decimal? cashReceived, CancellationToken ct = default)
+    /// <param name="onAccount">A1: no cash: the amount is written on this person's account.</param>
+    public async Task<ChargeOutcome> ChargeAsync(decimal? cashReceived, OnAccountRequest? onAccount = null, CancellationToken ct = default)
     {
         if (Cart.IsEmpty)
         {
@@ -348,8 +356,8 @@ public sealed class CashierViewModel : ObservableObject
         ReceiptDto receipt;
         try
         {
-            var payment = Rates.Payment(EffectiveCurrency) with { PaymentMethodId = PaymentMethodId };
-            receipt = await api.CreateSaleAsync(new CreateSaleRequest(station(), Cart.ToSaleLines(), cashReceived, payment), ct).ConfigureAwait(true);
+            var payment = Rates.Payment(EffectiveCurrency) with { PaymentMethodId = onAccount is null ? PaymentMethodId : null };
+            receipt = await api.CreateSaleAsync(new CreateSaleRequest(station(), Cart.ToSaleLines(), onAccount is null ? cashReceived : null, payment, OnAccount: onAccount), ct).ConfigureAwait(true);
         }
         catch (GymApiException ex) when (ex.Code == "insufficient_stock")
         {
@@ -531,7 +539,7 @@ public sealed class CashierViewModel : ObservableObject
         var old = products[index];
         var newStock = stock(old.Stock);
         var min = minStock ?? old.MinStock;
-        var updated = old with { Stock = newStock, MinStock = min, IsLowStock = StockRules.IsLow(newStock, min) };
+        var updated = old with { Stock = newStock, MinStock = min, IsLowStock = old.TracksStock && StockRules.IsLow(newStock, min) };
         products[index] = updated;
         if (tiles.TryGetValue(productId, out var tile))
         {

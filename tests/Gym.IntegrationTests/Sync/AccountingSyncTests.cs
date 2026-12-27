@@ -55,7 +55,8 @@ public sealed class AccountingSyncTests(ApiFactory fx, ITestOutputHelper output)
     {
         fx.Time.Set(TestTimeProvider.DefaultStart.AddDays(2));
         var admin = await fx.AdminAsync();
-        var (_, cashier) = await fx.StaffAsync(StaffRole.Cashier);
+        var (till, cashier) = await fx.StaffAsync(StaffRole.Cashier);
+        Assert.Equal((await admin.GetColleaguesAsync()).Select(s => s.Id), (await till.GetColleaguesAsync()).Select(s => s.Id));
         var item = await admin.NewProductAsync(price: 3m, stock: 10); // in the cafeteria warehouse
         await admin.StockInAsync(new StockInRequest(item.Id, 4, WarehouseId: AccountingIds.BarWarehouse));
         var station = await StationHarness.OpenAsync(fx, ModelScope.Cafeteria, "Bar");
@@ -67,6 +68,8 @@ public sealed class AccountingSyncTests(ApiFactory fx, ITestOutputHelper output)
             Assert.Equal(14m, (await admin.GetProductAsync(item.Id)).Stock);
 
             station.Offline = true;
+            // Whom the box can be handed to: the active staff by name, without the right to read the staff page.
+            Assert.Contains(await station.Api.GetColleaguesAsync(), s => s.Id == cashier.Id && s.FullName == cashier.FullName);
             var shift = await station.Api.OpenShiftAsync(new OpenShiftRequest("Bar", Opening: CurrencyAmounts.Zero));
             Assert.Equal(AccountingIds.BarBox, shift.CashBoxId);
             await station.Api.CreateSaleAsync(new CreateSaleRequest("Bar", [new(item.Id, 1)]));

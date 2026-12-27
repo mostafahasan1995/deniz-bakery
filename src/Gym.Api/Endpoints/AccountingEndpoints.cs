@@ -50,6 +50,8 @@ internal static class AccountingEndpoints
                 sectionId, await http.AllowsAsync(PermissionNames.CafeteriaSell) ? AccountingIds.CafeteriaSection : AccountingIds.ReceptionSection, ct))
             .RequirePermission(Everyone);
 
+        group.MapGet("/colleagues", (CashBoxService service, CancellationToken ct) => service.ColleaguesAsync(ct)).RequirePermission(Everyone);
+
         group.MapGet("/cash-boxes", (bool? includeInactive, CashBoxService service, CancellationToken ct) => service.BoxesAsync(includeInactive ?? false, ct))
             .RequirePermission(BoxReaders);
         group.MapPost("/cash-boxes", async (SaveCashBoxRequest request, CashBoxService service, CancellationToken ct) =>

@@ -17,6 +17,12 @@ public interface ILocalFirstApi : IGymApi
     string StationName { get; set; }
 
     /// <summary>
+    /// A1: the section this PC works for (station.json <c>sectionId</c>); null: the app's own (Cafeteria or Reception). It says
+    /// which cash box and warehouse the sales, payments and shifts of this PC use.
+    /// </summary>
+    int? SectionId { get; set; }
+
+    /// <summary>
     /// Wraps the server's live connection: the pages get each event after this PC pulled the change into its database, and
     /// every event (and a reconnect) starts a pull.
     /// </summary>

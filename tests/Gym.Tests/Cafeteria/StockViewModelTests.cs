@@ -117,6 +117,24 @@ public sealed class StockViewModelTests
     }
 
     [Fact]
+    public void Kilograms_and_litres_take_three_decimals_pieces_none()
+    {
+        Assert.Null(StockForms.ParseQuantity("2.5"));
+        Assert.Equal(2.5m, StockForms.ParseQuantity("2.5", fractions: true));
+        Assert.Equal(-0.125m, StockForms.ParseChange("-0.125", fractions: true));
+        Assert.Null(StockForms.ParseCount("0.1234", fractions: true));
+    }
+
+    [Fact]
+    public async Task An_item_without_stock_tracking_is_not_out_of_stock()
+    {
+        var (_, model) = await StartAsync();
+
+        var coffee = model.Rows.Single(r => r.Id == 105);
+        Assert.Equal(("—", false), (coffee.StockText, coffee.IsOut));
+    }
+
+    [Fact]
     public void Counts_can_be_zero_and_signed_numbers_show_their_sign()
     {
         Assert.Equal(0, StockForms.ParseCount("0"));

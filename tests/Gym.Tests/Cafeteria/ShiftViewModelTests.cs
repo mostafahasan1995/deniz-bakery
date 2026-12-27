@@ -1,5 +1,7 @@
 using Gym.Cafeteria.Sales;
 using Gym.Client.Sample;
+using Gym.Contracts;
+using Gym.Domain;
 using Gym.UI;
 
 namespace Gym.Tests.Cafeteria;
@@ -35,12 +37,12 @@ public sealed class ShiftViewModelTests
     public async Task Closing_the_shift_keeps_the_counted_cash_and_the_difference()
     {
         var (_, model) = await StartAsync();
-        var expected = model.Current!.ExpectedCash;
+        var expected = model.Current!.Cash!.Expected;
 
-        var closed = await model.CloseAsync(expected - 2.50m, "  short by $2.50 ");
+        var closed = await model.CloseAsync(new CloseShiftRequest(null, "  short by $2.50 ", expected.Minus(new CurrencyAmounts(2.50m, 5_000m))));
 
         Assert.NotNull(closed.Shift.ClosedAt);
-        Assert.Equal(-2.50m, closed.CashDifference);
+        Assert.Equal(new CurrencyAmounts(-2.50m, -5_000m), closed.Cash!.Difference);
         Assert.Equal("short by $2.50", closed.Shift.Note);
         Assert.Null(model.Current);
         Assert.Same(closed, model.Shown);
@@ -53,24 +55,15 @@ public sealed class ShiftViewModelTests
     public async Task A_new_shift_can_be_opened_with_cash_in_the_drawer()
     {
         var (_, model) = await StartAsync();
-        await model.CloseAsync(null, null);
+        await model.CloseAsync(new CloseShiftRequest());
 
-        var shift = await model.OpenAsync(20m);
+        var shift = await model.OpenAsync(new CurrencyAmounts(20m, 150_000m));
 
         Assert.Equal("Cafeteria 1", shift.Station);
         Assert.Equal(shift.Id, model.Current?.Shift.Id);
         Assert.Equal(0, model.Current!.SaleCount);
-        Assert.Equal(20m, model.Current.ExpectedCash);
-    }
-
-    [Theory]
-    [InlineData("265.50", "263.50", "-2.00")]
-    [InlineData("265.50", "265.50", "0")]
-    [InlineData("265.50", "268.75", "3.25")]
-    [InlineData("265.50", null, null)]
-    public void The_difference_is_counted_minus_expected(string expected, string? counted, string? difference)
-    {
-        Assert.Equal(D(difference), ShiftViewModel.Difference(D(expected)!.Value, D(counted)));
+        Assert.Equal(new CurrencyAmounts(20m, 150_000m), model.Current.Cash!.Expected);
+        Assert.Equal((model.Place!.CashBox.Id, AccountingIds.CafeteriaBox), (shift.CashBoxId, model.Place.CashBox.Id));
     }
 
     [Fact]
@@ -85,6 +78,4 @@ public sealed class ShiftViewModelTests
         Assert.Equal(model.Current.SalesTotal, paid.UsdValue + paid.SypValue);
         Assert.Equal(model.Current.SaleCount, paid.UsdCount + paid.SypCount);
     }
-
-    private static decimal? D(string? text) => text is null ? null : decimal.Parse(text, System.Globalization.CultureInfo.InvariantCulture);
 }

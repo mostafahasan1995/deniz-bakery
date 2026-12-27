@@ -19,6 +19,9 @@ public sealed partial class LocalFirstGymApi
     public Task<WorkplaceDto> GetWorkplaceAsync(int? sectionId = null, CancellationToken ct = default) =>
         ReadAsync((db, clock) => new CashBoxService(db, clock).WorkplaceAsync(sectionId, OwnSection, ct), ct);
 
+    public Task<IReadOnlyList<StaffNameDto>> GetColleaguesAsync(CancellationToken ct = default) =>
+        ReadAsync((db, clock) => new CashBoxService(db, clock).ColleaguesAsync(ct), ct);
+
     public Task<IReadOnlyList<CashBoxDto>> GetCashBoxesAsync(bool includeInactive = false, CancellationToken ct = default) =>
         engine.OnlineAsync(c => remote.GetCashBoxesAsync(includeInactive, c), ct);
 

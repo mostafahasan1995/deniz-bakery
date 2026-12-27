@@ -19,7 +19,7 @@ namespace Gym.Tests.Reception;
 /// </summary>
 public sealed class ManagementGroupTests
 {
-    private static readonly string[] OwnPages = ["check-in", "new-member", "members", "private-trainers", "staff-attendance"];
+    private static readonly string[] OwnPages = ["check-in", "new-member", "members", "private-trainers", "staff-attendance", "shift"];
 
     private static AccessDto Receptionist(params string[] grants) =>
         PermissionRules.Effective(StaffRole.Reception, PermissionNames.ReceptionistDefaults, grants.Select(g => new PermissionOverrideDto(g, true)).ToList());
@@ -31,10 +31,10 @@ public sealed class ManagementGroupTests
     public void The_reception_pages_come_first_then_the_admin_pages_in_the_admin_order_and_names()
     {
         var pages = ReceptionApp.Definition.Pages;
-        Assert.Equal(OwnPages, pages.Take(5).Select(p => p.Id));
-        Assert.All(pages.Take(5), p => Assert.Null(p.Group));
+        Assert.Equal(OwnPages, pages.Take(OwnPages.Length).Select(p => p.Id));
+        Assert.All(pages.Take(OwnPages.Length), p => Assert.Null(p.Group));
 
-        var management = pages.Skip(5).ToList();
+        var management = pages.Skip(OwnPages.Length).ToList();
         var admin = AdminPages.All.Where(p => p.Id is not ("members" or "reset-data")).ToList();
         Assert.Equal(admin.Select(p => p.Id), management.Select(p => p.Id));
         Assert.Equal(admin.Select(p => p.Label.En), management.Select(p => p.Label.En));

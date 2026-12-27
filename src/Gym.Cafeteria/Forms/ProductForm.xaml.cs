@@ -16,12 +16,15 @@ public partial class ProductForm : UserControl
     /// <summary>The price is typed in the gym's input currency (dollars with cents, or whole pounds).</summary>
     private readonly Gym.Domain.Currency currency = ExchangeRates.Current.InputCurrency;
 
+    private readonly bool fractions;
+
     /// <param name="product">The item to edit, or null for a new one.</param>
     public ProductForm(IReadOnlyList<CategoryDto> categories, ProductDto? product, AppLanguage language)
     {
         ArgumentNullException.ThrowIfNull(categories);
         InitializeComponent();
         this.language = language;
+        fractions = product is not null && StockForms.TakesFractions(product);
         var syp = currency == Gym.Domain.Currency.Syp;
         PriceField.Label = (syp ? CafeteriaText.PriceSyp : CafeteriaText.PriceUsd).For(language);
         foreach (var category in categories.Where(c => c.IsActive || c.Id == product?.CategoryId))
@@ -75,10 +78,10 @@ public partial class ProductForm : UserControl
             ok = false;
         }
 
-        var min = StockForms.ParseCount(MinInput.Text);
+        var min = StockForms.ParseCount(MinInput.Text, fractions);
         if (min is null)
         {
-            MinField.Error = CafeteriaText.EnterCount.For(language);
+            MinField.Error = (fractions ? CafeteriaStationText.EnterDecimal : CafeteriaText.EnterCount).For(language);
             ok = false;
         }
 

@@ -19,6 +19,7 @@ public sealed record SaleListItem(SaleSummaryDto Sale, AppLanguage Language)
         DateText.Time(Sale.At) + " · " + (Sale.ItemCount == 1
             ? CafeteriaText.OneItem.For(Language)
             : CafeteriaText.ItemCount.Format(Language, NumberText.Format(Sale.ItemCount)))
+        + (Sale.DebtorName is { } debtor ? " · " + CafeteriaStationText.OnAccountOf.For(Language) + " " + debtor : "")
         + (IsSyp ? " · " + Money.FormatSyp(Sale.PaidAmount, Language) : "")
         + (Sale.Number > 0 && Sale.LocalNumber is { } local ? " · " + local : ""),
         Language);

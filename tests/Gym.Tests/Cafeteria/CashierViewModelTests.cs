@@ -99,6 +99,51 @@ public sealed class CashierViewModelTests
     }
 
     [Fact]
+    public async Task An_item_that_is_not_for_sale_is_neither_shown_nor_sold_by_its_barcode()
+    {
+        var (api, model) = await StartAsync();
+        var water = P(model, 1);
+        await api.UpdateProductAsync(1, new SaveProductRequest(water.NameEn, water.NameAr, water.CategoryId, water.Price, water.Barcode, water.MinStock, IsForSale: false));
+        await model.LoadAsync();
+
+        var scan = await model.ScanAsync(water.Barcode!);
+
+        Assert.DoesNotContain(model.Tiles, t => t.Id == 1);
+        Assert.Equal((1, AddResult.Inactive), (scan.Product!.Id, scan.Result));
+        Assert.True(model.Cart.IsEmpty);
+    }
+
+    [Fact]
+    public async Task An_item_without_stock_tracking_sells_without_a_stock_text()
+    {
+        var (_, model) = await StartAsync();
+        var coffee = model.Tiles.Single(t => t.Id == 105);
+
+        Assert.Equal(("", true), (coffee.StockText, coffee.CanAdd));
+        model.ApplyStock([new StockLevelDto(105, "Hot coffee", "قهوة ساخنة", 0, 5, false)]);
+        Assert.DoesNotContain(model.LowStock, p => p.Id == 105);
+        Assert.Equal(AddResult.Added, model.Add(P(model, 105)));
+    }
+
+    [Fact]
+    public async Task A_sale_on_account_writes_the_debt_and_leaves_the_box_alone()
+    {
+        var (api, model) = await StartAsync();
+        var before = model.Shift!;
+        Assert.Equal(AccountingIds.CafeteriaBox, model.Place!.CashBox.Id);
+        model.Add(P(model, 9));
+        model.PaymentMethodId = 1;
+
+        var outcome = await model.ChargeAsync(50m, new OnAccountRequest(PersonName: "Coach Sami", PersonPhone: "0900000000"));
+
+        var receipt = outcome.Receipt!;
+        Assert.Equal(("Coach Sami", (decimal?)null, (int?)null), (receipt.DebtorName, receipt.CashReceived, receipt.PaymentMethodId));
+        Assert.Equal(before.Cash!.Expected, model.Shift!.Cash!.Expected);
+        Assert.Equal(before.OnAccountTotal + receipt.Total, model.Shift.OnAccountTotal);
+        Assert.Equal(receipt.Total, (await api.GetDebtorsAsync()).Single(d => d.Name == "Coach Sami").Balance.Usd);
+    }
+
+    [Fact]
     public async Task Charge_sells_the_cart_with_the_station_and_shows_the_new_stock_and_shift_totals()
     {
         var (api, model) = await StartAsync();

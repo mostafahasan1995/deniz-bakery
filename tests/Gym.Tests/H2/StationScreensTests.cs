@@ -306,6 +306,20 @@ public sealed class StationScreensTests
     }
 
     [Fact]
+    public void The_keypad_takes_three_decimals_after_one_point()
+    {
+        var entry = new KeypadEntry();
+        entry.Point();
+        entry.Point();
+        foreach (var digit in new[] { 1, 2, 5, 9 })
+        {
+            entry.Digit(digit);
+        }
+
+        Assert.Equal(("0.125", 0.125m), (entry.Text, entry.Value));
+    }
+
+    [Fact]
     public void The_count_sheet_filters_finds_scans_and_goes_to_the_next_item_to_count()
     {
         var lines = new[]

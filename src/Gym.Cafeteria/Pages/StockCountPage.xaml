@@ -166,6 +166,10 @@
                             <controls:FormField Margin="0,18,0,0" Label="{ui:Loc {x:Static local:CafeteriaText.Category}}">
                                 <ComboBox x:Name="StartCategory" />
                             </controls:FormField>
+                            <!-- A1: which warehouse is counted (this PC's own at first); hidden when there is only one. -->
+                            <controls:FormField x:Name="WarehouseField" Margin="0,12,0,0" Label="{ui:Loc {x:Static local:CafeteriaStationText.Warehouse}}">
+                                <ComboBox x:Name="StartWarehouse" />
+                            </controls:FormField>
                             <controls:FormField Margin="0,12,0,0" Label="{ui:Loc {x:Static local:CafeteriaStationText.NoteOptional}}">
                                 <TextBox x:Name="StartNote" MaxLength="200" />
                             </controls:FormField>
@@ -266,7 +270,8 @@
                             <Button Style="{StaticResource Key.Button}" Content="7" Tag="7" Click="OnKeyClick" />
                             <Button Style="{StaticResource Key.Button}" Content="8" Tag="8" Click="OnKeyClick" />
                             <Button Style="{StaticResource Key.Button}" Content="9" Tag="9" Click="OnKeyClick" />
-                            <Button Style="{StaticResource Key.Button}" Content="C" Tag="clear" Click="OnKeyClick" />
+                            <!-- "." for an item counted in kilograms or litres (A1), else C. -->
+                            <Button x:Name="PointKey" Style="{StaticResource Key.Button}" Content="C" Tag="clear" Click="OnKeyClick" />
                             <Button Style="{StaticResource Key.Button}" Content="0" Tag="0" Click="OnKeyClick" />
                             <Button Style="{StaticResource Key.Button}" Content="⌫" Tag="back" Click="OnKeyClick" />
                         </UniformGrid>

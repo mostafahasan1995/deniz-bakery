@@ -197,29 +197,9 @@ public static class CafeteriaText
 
     public static LocalText CloseShiftTitle { get; } = new("Close the shift", "إغلاق الوردية");
 
-    public static LocalText CountedCashHint { get; } = new("Count the cash drawer, or leave it empty.", "عُدّ النقود في الدرج، أو اترك الحقل فارغًا.");
-
-    public static LocalText CashMissing { get; } = new("Cash missing", "نقص في النقد");
-
-    public static LocalText CashExtra { get; } = new("Extra cash", "زيادة في النقد");
-
-    public static LocalText CashMatches { get; } = new("The cash matches", "النقد مطابق");
-
-    public static LocalText CloseShift { get; } = new("Close shift", "إغلاق الوردية");
-
     public static LocalText OpenShift { get; } = new("Open shift", "فتح وردية");
 
     public static LocalText PastShifts { get; } = new("Past shifts · last 14 days", "الورديات السابقة · آخر 14 يومًا");
-
-    public static LocalText CloseShiftConfirm { get; } = new("{0} sales, {1}. Close the shift now?", "عدد المبيعات {0}، المجموع {1}. هل تريد إغلاق الوردية الآن؟");
-
-    public static LocalText CloseShiftConfirmCounted { get; } = new(
-        "{0} sales, {1}. Counted cash: {2}. Close the shift now?",
-        "عدد المبيعات {0}، المجموع {1}، النقد المعدود {2}. هل تريد إغلاق الوردية الآن؟");
-
-    public static LocalText ShiftClosedToast { get; } = new("Shift closed.", "تم إغلاق الوردية.");
-
-    public static LocalText ShiftOpenedToast { get; } = new("Shift opened.", "تم فتح الوردية.");
 
     public static LocalText ZReportPrinted { get; } = new("Shift report printed.", "تمت طباعة تقرير الوردية.");
 
