@@ -211,7 +211,8 @@ public static class WarehousesText
 
     public static LocalText Opening { get; } = new("At start", "أول المدة");
 
-    public static LocalText Bought { get; } = new("Bought", "شراء");
+    /// <summary>Also goods entered without a bill.</summary>
+    public static LocalText Bought { get; } = new("Bought, entered", "شراء وإدخال");
 
     public static LocalText Received { get; } = new("From others", "وارد من مستودع");
 
@@ -239,7 +240,8 @@ public static class WarehousesText
     public static LocalText MovementTotals { get; } = new("Consumed: {0} · Left at the end: {1}", "المستهلك: {0} · الباقي آخر المدة: {1}");
 
     public static LocalText ConsumedHint { get; } = new(
-        "Consumed = sold + used + damaged + missing at the count.", "المستهلك = المبيع + الإخراج + التالف + نقص الجرد.");
+        "Consumed = sold (less what came back) + used + damaged + missing at the count. By the day the goods were entered.",
+        "المستهلك = المبيع بعد طرح المرتجع + الإخراج + التالف + نقص الجرد. التاريخ هو يوم إدخال البضاعة.");
 
     public static LocalText EmptyMovement { get; } = new("No goods here in this period.", "لا توجد مواد هنا في هذه الفترة.");
 

@@ -37,7 +37,9 @@ public static class RefundText
 
     public static LocalText AllItems { get; } = new("Everything came back", "إرجاع الكل");
 
-    public static LocalText FromYourBox { get; } = new("The money comes out of your box.", "يخرج المبلغ من صندوقك.");
+    public static LocalText FromYourBox { get; } = new(
+        "The cash comes out of your own box now, even if the sale was paid by card or made by a colleague.",
+        "يخرج المبلغ نقدًا من صندوقك أنت الآن، حتى لو دُفع البيع بالبطاقة أو باعه زميلك.");
 
     public static LocalText Reason { get; } = new("Reason", "السبب");
 
