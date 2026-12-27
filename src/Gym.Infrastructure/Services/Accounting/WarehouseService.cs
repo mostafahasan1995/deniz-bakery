@@ -299,17 +299,18 @@ public sealed class WarehouseService(GymDbContext db, GymClock clock)
     /// </summary>
     private async Task<Carrier> CarrierAsync(int productId, int warehouseId, DateOnly date, DateTime at, CancellationToken ct)
     {
+        var before = int.MaxValue;
         while (true)
         {
-            var (place, day, time) = (warehouseId, date, at);
+            var (place, day, time, document) = (warehouseId, date, at, before);
             var bill = await db.Purchases.AsNoTracking()
-                .Where(p => p.Kind == PurchaseKind.Bill && p.CancelledAt == null && p.WarehouseId == place && (p.Date < day || (p.Date == day && p.CreatedAt < time)))
+                .Where(p => p.Kind == PurchaseKind.Bill && p.CancelledAt == null && p.WarehouseId == place && (p.Date < day || (p.Date == day && p.CreatedAt <= time)))
                 .SelectMany(p => p.Lines, (p, l) => new { l.ProductId, l.UnitCost, l.Id, BillId = p.Id, p.SectionId, p.Currency, p.Date, p.ExchangeRate, p.CreatedAt, p.Total, p.Discount })
                 .Where(l => l.ProductId == productId)
                 .OrderByDescending(l => l.Date).ThenByDescending(l => l.CreatedAt).ThenByDescending(l => l.BillId).ThenBy(l => l.Id)
                 .FirstOrDefaultAsync(ct);
             var transfer = await db.StockDocuments.AsNoTracking()
-                .Where(d => d.Kind == StockDocumentKind.Transfer && d.CancelledAt == null && d.ToWarehouseId == place && (d.Date < day || (d.Date == day && d.At < time)))
+                .Where(d => d.Kind == StockDocumentKind.Transfer && d.CancelledAt == null && d.ToWarehouseId == place && (d.Date < day || (d.Date == day && (d.At < time || (d.At == time && d.Id < document)))))
                 .SelectMany(d => d.Lines, (d, l) => new { l.ProductId, l.UnitCost, l.Id, DocumentId = d.Id, d.Date, d.At, d.FromWarehouseId, l.CostCurrency, l.CostRate, l.FromSectionId, l.ToSectionId })
                 .Where(l => l.ProductId == productId)
                 .OrderByDescending(l => l.Date).ThenByDescending(l => l.At).ThenByDescending(l => l.DocumentId).ThenBy(l => l.Id)
@@ -318,7 +319,7 @@ public sealed class WarehouseService(GymDbContext db, GymClock clock)
             {
                 if (transfer is { UnitCost: null, FromSectionId: null, ToSectionId: null })
                 {
-                    (warehouseId, date, at) = (transfer.FromWarehouseId, transfer.Date, transfer.At);
+                    (warehouseId, date, at, before) = (transfer.FromWarehouseId, transfer.Date, transfer.At, transfer.DocumentId);
                     continue;
                 }
 

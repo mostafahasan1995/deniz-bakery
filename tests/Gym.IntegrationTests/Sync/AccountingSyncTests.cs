@@ -95,6 +95,99 @@ public sealed class AccountingSyncTests(ApiFactory fx, ITestOutputHelper output)
         }
     }
 
+    /// <summary>
+    /// A2: what management takes from a till's box, or pays from it, while no shift is open reaches the till, so the next
+    /// shift opens with the right balance and without a false shortage.
+    /// </summary>
+    [Fact]
+    public async Task A_till_knows_what_left_its_box_between_two_shifts()
+    {
+        fx.Time.Set(TestTimeProvider.DefaultStart.AddDays(6));
+        var admin = await fx.AdminAsync();
+        var (_, cashier) = await fx.StaffAsync(StaffRole.Cashier);
+        var section = await admin.CreateSectionAsync(new SaveSectionRequest("Kiosk", "كشك", AccountingIds.CafeteriaWarehouse));
+        var box = (await admin.CreateCashBoxAsync(new SaveCashBoxRequest("Kiosk box", "صندوق الكشك", SectionId: section.Id))).Id;
+        var station = await StationHarness.OpenAsync(fx, ModelScope.Cafeteria, "Cafeteria 7");
+        void Later() => fx.Time.Advance(TimeSpan.FromMinutes(5));
+        async Task<decimal> HeldAsync() => (await station.Api.GetWorkplaceAsync()).CashBox.Balance.Usd;
+        async Task SyncAsync()
+        {
+            Assert.True(await station.Api.Sync.SyncNowAsync());
+            Assert.Empty(station.Api.Sync.Attention);
+        }
+
+        async Task<ShiftSummaryDto> ShiftAsync(decimal opening, decimal closing)
+        {
+            var shift = await station.Api.OpenShiftAsync(new OpenShiftRequest("Cafeteria 7", Opening: new CurrencyAmounts(opening)));
+            Later();
+            await station.Api.CloseShiftAsync(shift.Id, new CloseShiftRequest(Counted: new CurrencyAmounts(closing)));
+            await SyncAsync();
+            Later();
+            return await admin.GetShiftSummaryAsync((await admin.GetShiftsAsync(fx.Today, fx.Today, cashier.Id)).MaxBy(s => s.OpenedAt)!.Id);
+        }
+
+        try
+        {
+            station.Api.SectionId = section.Id;
+            await station.LoginAsync(cashier.Username!, ApiFactory.StaffPassword);
+            await ShiftAsync(0m, 0m);
+            await ShiftAsync(0m, 50m);
+            Assert.Equal(50m, await HeldAsync());
+
+            // Everything taken: the box is empty here too, and opening with 0 is no difference.
+            await admin.CreateCashCollectionAsync(new CreateCashCollectionRequest([new(box)]));
+            await SyncAsync();
+            Assert.Equal(0m, await HeldAsync());
+            Later();
+            Assert.Null((await ShiftAsync(0m, 40m)).Cash!.OpeningDifference);
+
+            // A part taken after a count that found 1 less, then a voucher paid from the box: also known offline.
+            await admin.CreateCashCollectionAsync(new CreateCashCollectionRequest([new(box, new CurrencyAmounts(39m), new CurrencyAmounts(20m))]));
+            await SyncAsync();
+            Assert.Equal(19m, await HeldAsync());
+            Later();
+            var voucher = (await admin.CreateVoucherAsync(new CreateVoucherRequest(
+                VoucherPurpose.OtherPayment, box, Currency.Usd, 4m, PartyName: "Somebody", Reason: "Private"))).Item;
+            await SyncAsync();
+            station.Offline = true;
+            Assert.Equal(15m, await HeldAsync());
+            Assert.True((await station.Api.GetWorkplaceAsync()).IsProvisional);
+            await using (var local = station.Api.Store.CreateContext())
+            {
+                var row = await local.CashMovements.SingleAsync(m => m.Number == voucher.Number && m.Amount == -4m);
+                Assert.Equal(((string?)null, (int?)null, (int?)null), (row.Note, row.VoucherId, row.ShiftId)); // the bare amount
+                Assert.DoesNotContain(await local.CashMovements.ToListAsync(), m => m.CashBoxId == AccountingIds.MainBox);
+            }
+
+            // Opened offline with 1 less: the PC says so at once, the server the same later.
+            Later();
+            var offline = await station.Api.OpenShiftAsync(new OpenShiftRequest("Cafeteria 7", Opening: new CurrencyAmounts(14m)));
+            var shown = (await station.Api.GetShiftSummaryAsync(offline.Id)).Cash!;
+            Assert.Equal((-1m, true), (shown.OpeningDifference?.Usd, shown.IsProvisional));
+            station.Offline = false;
+            await SyncAsync();
+            var shiftId = (await admin.GetShiftsAsync(fx.Today, fx.Today, cashier.Id)).MaxBy(s => s.OpenedAt)!.Id;
+            Assert.Equal((-1m, 14m), ((await admin.GetShiftSummaryAsync(shiftId)).Cash!.OpeningDifference?.Usd, (await admin.GetCashBoxesAsync()).Single(b => b.Id == box).Balance.Usd));
+            Assert.Equal((14m, false), (await HeldAsync(), (await station.Api.GetWorkplaceAsync()).IsProvisional));
+
+            // A movement whose shift is set later is still one row.
+            Later();
+            await using (var db = fx.CreateDbContext())
+            {
+                await db.CashMovements.Where(m => m.VoucherId == voucher.Id).ExecuteUpdateAsync(s => s.SetProperty(m => m.ShiftId, shiftId));
+            }
+
+            await SyncAsync();
+            Assert.Equal(14m, await HeldAsync());
+            output.WriteLine($"{await Compare.AssertSameAsync(fx, station)} cafeteria rows identical.");
+        }
+        finally
+        {
+            await station.DisposeAsync();
+            station.DeleteFiles();
+        }
+    }
+
     /// <summary>Cash belongs to the drawer of the PC it was paid at, not to the box of the shift its cashier has on another PC.</summary>
     [Fact]
     public async Task A_tills_cash_goes_to_its_own_box_although_its_cashier_has_a_shift_on_another_one()

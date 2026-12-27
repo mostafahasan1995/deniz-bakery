@@ -149,6 +149,7 @@ public sealed class ReceptionManagementTests(ApiFactory fx, ITestOutputHelper ou
                 await reception.GetWarehousesAsync();
                 await reception.GetEmployeesAsync(includeInactive: false);
                 await reception.GetStockDocumentsAsync(from, fx.Today);
+                await reception.GetGoodsMovementAsync(AccountingIds.MainWarehouse, from, fx.Today);
             }),
             (PermissionNames.AccountingDebts, async () =>
             {
