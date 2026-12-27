@@ -51,11 +51,11 @@ public static partial class SlipLayout
                 collection.Lines.Select(l => (IReadOnlyList<string>)new[]
                 {
                     HrFormat.Name(l.NameEn, l.NameAr, language) + (l.StaffName is null ? "" : "\n" + l.StaffName),
-                    TwoLines(l.Balance, language), TwoLines(l.Counted, language),
-                    CollectionForm.DifferenceText(l.Difference, language).Replace(" · ", "\n", StringComparison.Ordinal),
+                    TwoLines(l.Balance, language), l.WasCounted ? TwoLines(l.Counted, language) : CollectionsText.NotCounted.For(language),
+                    (l.WasCounted ? CollectionForm.DifferenceText(l, language) : AdminText.Dash.For(language)).Replace(" · ", "\n", StringComparison.Ordinal),
                     TwoLines(l.Taken, language), TwoLines(l.Remaining, language),
                 }).ToList()),
-            [new SlipRow(CollectionsText.SlipDifference.For(language), CollectionForm.DifferenceText(collection.Difference, language))],
+            [new SlipRow(CollectionsText.SlipDifference.For(language), CollectionForm.DifferenceText(collection, language))],
             signatures,
             Job("collection", collection.Number),
             IsWide: true);

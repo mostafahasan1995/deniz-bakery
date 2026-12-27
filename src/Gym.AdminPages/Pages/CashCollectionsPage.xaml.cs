@@ -51,7 +51,8 @@ public partial class CashCollectionsPage : PageView
         var rows = CollectionLists.Rows(collections, language);
         var (taken, difference) = CollectionLists.Totals(collections);
         TakenText.Text = CollectionsText.TotalTaken.Format(language, AccountingFormat.Pair(taken, language));
-        DifferenceText.Text = CollectionsText.TotalDifference.Format(language, CollectionForm.DifferenceText(difference, language));
+        DifferenceText.Text = CollectionsText.TotalDifference.Format(language, collections.Any(c => c.Cancelled is null && c.Lines.Any(l => l.WasCounted))
+            ? CollectionForm.DifferenceText(difference, language) : CollectionsText.NotCounted.For(language));
         DifferenceText.SetResourceReference(TextBlock.ForegroundProperty, CollectionForm.DifferenceBrush(difference));
         CollectionsGrid.ItemsSource = rows;
         EmptyText.Visibility = rows.Count == 0 ? Visibility.Visible : Visibility.Collapsed;

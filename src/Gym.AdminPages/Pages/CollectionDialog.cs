@@ -64,14 +64,19 @@ internal static class CollectionDialog
 
         table.Refresh();
         var bar = new WrapPanel();
-        foreach (var (text, icon, everything) in new[] { (CollectionsText.TakeAll, UiIcons.Check, true), (CollectionsText.TakeNothing, UiIcons.Minus, false) })
+        foreach (var (text, icon, action) in new (LocalText, System.Windows.Media.Geometry, Action)[]
+                 {
+                     (CollectionsText.AllMatch, UiIcons.Check, table.CountAll),
+                     (CollectionsText.TakeAll, AccountingIcons.Safe, () => table.Take(everything: true)),
+                     (CollectionsText.TakeNothing, UiIcons.Minus, () => table.Take(everything: false)),
+                 })
         {
             var button = AccountingUi.Button(text, icon, "Button.Secondary", () =>
             {
-                table.Take(everything);
+                action();
                 return Task.CompletedTask;
             });
-            button.Margin = new Thickness(0, 0, 10, 0);
+            button.Margin = new Thickness(0, 0, 10, 6);
             bar.Children.Add(button);
         }
 
@@ -172,12 +177,20 @@ internal static class CollectionDialog
             Refresh();
         }
 
-        /// <summary>The first chosen box 10,000 pounds short, the second keeps 50,000 of its change.</summary>
+        /// <summary>Every chosen box was counted and holds what its fields say.</summary>
+        public void CountAll()
+        {
+            rows.Where(r => r.Input.IsChosen).ToList().ForEach(r => r.Count());
+            Refresh();
+        }
+
+        /// <summary>The first chosen box 10,000 pounds short, the second keeps 50,000 of its change and was not counted, the others match.</summary>
         public void FillForSmoke()
         {
             var chosen = rows.Where(r => r.Input.IsChosen).ToList();
             chosen.FirstOrDefault()?.TypeCount(-10_000);
             chosen.Skip(1).FirstOrDefault()?.Leave(50_000);
+            chosen.Skip(2).ToList().ForEach(r => r.Count());
         }
 
         public void Refresh()
@@ -188,8 +201,21 @@ internal static class CollectionDialog
             totals[1].Show(sums.Counted, language, "Brush.Text");
             totals[2].Show(sums.Taken, language, "Brush.Gold");
             totals[3].Show(sums.Stays, language, "Brush.Text");
-            totals[4].Show(sums.Difference, language, CollectionForm.DifferenceBrush(sums.Difference), signed: true);
+            ShowDifference(totals[4], sums.Difference, isCounted: sums.Difference is not null, language);
             Changed?.Invoke(this, EventArgs.Empty);
+        }
+
+        /// <summary>The difference of a counted box; "Not counted" says that nothing is known.</summary>
+        public static void ShowDifference(Figure figure, CurrencyAmounts? difference, bool isCounted, AppLanguage language)
+        {
+            if (isCounted)
+            {
+                figure.Show(difference, language, CollectionForm.DifferenceBrush(difference ?? CurrencyAmounts.Zero), signed: true);
+            }
+            else
+            {
+                figure.Say(CollectionsText.NotCounted.For(language), "Brush.TextTertiary");
+            }
         }
 
         /// <summary>One line of the table: the box, then five columns.</summary>
@@ -257,6 +283,14 @@ internal static class CollectionDialog
             }
         }
 
+        /// <summary>Words instead of the amounts.</summary>
+        public void Say(string words, string brush)
+        {
+            syp.Text = words;
+            usd.Text = "";
+            syp.SetResourceReference(TextBlock.ForegroundProperty, brush);
+        }
+
         private static TextBlock Amount()
         {
             var text = new TextBlock { TextTrimming = TextTrimming.None, FontSize = 14 };
@@ -272,6 +306,7 @@ internal static class CollectionDialog
         private readonly AppLanguage language;
         private readonly CheckBox check;
         private readonly TextBlock caption = FinanceUi.Caption("");
+        private readonly CheckBox countedCheck;
         private readonly TextBox countedSyp;
         private readonly TextBox countedUsd;
         private readonly TextBox takenSyp;
@@ -281,7 +316,6 @@ internal static class CollectionDialog
         private readonly Figure balance = new();
         private readonly Figure stays = new();
         private readonly Figure difference = new();
-        private bool countTyped;
         private bool takenTyped;
         private bool updating;
 
@@ -292,23 +326,28 @@ internal static class CollectionDialog
             this.language = language;
             Name = HrFormat.Name(box.NameEn, box.NameAr, language);
             check = new CheckBox { Content = Name, IsChecked = chosen };
+            countedCheck = new CheckBox { Content = CollectionsText.Counted.For(language), Margin = new Thickness(0, 4, 0, 0) };
+            AutomationProperties.SetName(countedCheck, CollectionsText.Counted.For(language) + ": " + Name);
             var first = new StackPanel();
             first.Children.Add(check);
             first.Children.Add(caption);
+            first.Children.Add(countedCheck);
             countedSyp = NewInput(CollectionsText.ColumnCounted, Currency.Syp);
             countedUsd = NewInput(CollectionsText.ColumnCounted, Currency.Usd);
             takenSyp = NewInput(CollectionsText.ColumnTaken, Currency.Syp);
             takenUsd = NewInput(CollectionsText.ColumnTaken, Currency.Usd);
             counted = Two(countedSyp, countedUsd);
             taken = Two(takenSyp, takenUsd);
-            updating = true;
-            countedSyp.Text = CollectionForm.Plain(Currency.Syp, box.Balance.Syp);
-            countedUsd.Text = CollectionForm.Plain(Currency.Usd, box.Balance.Usd);
-            updating = false;
+            ShowBalanceAsCount(always: true);
             Follow(box.Balance);
             check.Click += (_, _) => table.Refresh();
-            countedSyp.TextChanged += (_, _) => OnTyped(isCount: true);
-            countedUsd.TextChanged += (_, _) => OnTyped(isCount: true);
+            countedCheck.Click += (_, _) => OnCountedClick();
+            foreach (var input in new[] { countedSyp, countedUsd })
+            {
+                input.TextChanged += (_, _) => OnTyped(isCount: true);
+                input.LostKeyboardFocus += (_, _) => ShowBalanceAsCount(always: false); // an empty one is its balance: show it
+            }
+
             takenSyp.TextChanged += (_, _) => OnTyped(isCount: false);
             takenUsd.TextChanged += (_, _) => OnTyped(isCount: false);
             View = BoxTable.Line([first, balance.View, counted, taken, stays.View, difference.View]);
@@ -318,7 +357,7 @@ internal static class CollectionDialog
 
         public UIElement View { get; }
 
-        public CollectionInput Input => new(box, check.IsChecked == true, countedSyp.Text, countedUsd.Text, countTyped, takenSyp.Text, takenUsd.Text);
+        public CollectionInput Input => new(box, check.IsChecked == true, countedSyp.Text, countedUsd.Text, countedCheck.IsChecked == true, takenSyp.Text, takenUsd.Text);
 
         /// <summary>Everything that was counted, or nothing. The table refreshes afterwards.</summary>
         public void Take(bool everything)
@@ -326,6 +365,9 @@ internal static class CollectionDialog
             takenTyped = !everything;
             Follow(everything ? CollectionForm.Figures(Input, null).Counted ?? CurrencyAmounts.Zero : CurrencyAmounts.Zero);
         }
+
+        /// <summary>It was counted, and holds what the fields say.</summary>
+        public void Count() => countedCheck.IsChecked = true;
 
         /// <summary>Smoke screenshots: the pounds counted differ by <paramref name="pounds"/>.</summary>
         public void TypeCount(decimal pounds) => countedSyp.Text = CollectionForm.Plain(Currency.Syp, box.Balance.Syp + pounds);
@@ -346,12 +388,12 @@ internal static class CollectionDialog
             caption.Visibility = caption.Text.Length == 0 ? Visibility.Collapsed : Visibility.Visible;
 
             // A box that is not chosen is one short line: its name and what it holds.
-            counted.Visibility = chosen ? Visibility.Visible : Visibility.Collapsed;
+            counted.Visibility = countedCheck.Visibility = chosen ? Visibility.Visible : Visibility.Collapsed;
             taken.Visibility = chosen && !receives ? Visibility.Visible : Visibility.Collapsed;
             stays.View.Visibility = difference.View.Visibility = counted.Visibility;
             balance.Show(box.Balance, language, AccountingFormat.IsBelowZero(box.Balance) ? "Brush.Bad" : "Brush.Text");
             stays.Show(figures.Stays, language, figures.TakesMore ? "Brush.Bad" : "Brush.Text");
-            difference.Show(figures.Difference, language, CollectionForm.DifferenceBrush(figures.Difference ?? CurrencyAmounts.Zero), signed: true);
+            BoxTable.ShowDifference(difference, figures.Difference, figures.IsCounted, language);
             Mark(countedSyp, figures.CountedSypError);
             Mark(countedUsd, figures.CountedUsdError);
             Mark(takenSyp, figures.TakenSypError);
@@ -381,7 +423,7 @@ internal static class CollectionDialog
 
             if (isCount)
             {
-                countTyped = true;
+                countedCheck.IsChecked = true;
                 if (!takenTyped && CollectionForm.Figures(Input, null).Counted is { } value)
                 {
                     Follow(value); // everything counted is taken until the person writes another amount
@@ -393,6 +435,36 @@ internal static class CollectionDialog
             }
 
             table.Refresh();
+        }
+
+        /// <summary>The tick: counted as the fields say; without it the box is not counted and shows its balance again.</summary>
+        private void OnCountedClick()
+        {
+            if (countedCheck.IsChecked != true)
+            {
+                ShowBalanceAsCount(always: true);
+                if (!takenTyped)
+                {
+                    Follow(box.Balance);
+                }
+            }
+
+            table.Refresh();
+        }
+
+        /// <summary>Writes the balance in the counted fields: in both, or only in an empty one.</summary>
+        private void ShowBalanceAsCount(bool always)
+        {
+            updating = true;
+            foreach (var (input, currency) in new[] { (countedSyp, Currency.Syp), (countedUsd, Currency.Usd) })
+            {
+                if (always || string.IsNullOrWhiteSpace(input.Text))
+                {
+                    input.Text = CollectionForm.Plain(currency, box.Balance.In(currency));
+                }
+            }
+
+            updating = false;
         }
 
         private void Follow(CurrencyAmounts amounts)

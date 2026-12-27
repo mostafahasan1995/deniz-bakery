@@ -75,8 +75,11 @@
                                 <DataGridTemplateColumn.CellTemplate>
                                     <DataTemplate>
                                         <TextBlock x:Name="Value" Text="{Binding Difference}" Style="{DynamicResource Text.Strong}" FontSize="14" VerticalAlignment="Center"
-                                                   Foreground="{DynamicResource Brush.Good}" />
+                                                   Foreground="{DynamicResource Brush.TextTertiary}" />
                                         <DataTemplate.Triggers>
+                                            <DataTrigger Binding="{Binding IsMatched}" Value="True">
+                                                <Setter TargetName="Value" Property="Foreground" Value="{DynamicResource Brush.Good}" />
+                                            </DataTrigger>
                                             <DataTrigger Binding="{Binding HasDifference}" Value="True">
                                                 <Setter TargetName="Value" Property="Foreground" Value="{DynamicResource Brush.Warning}" />
                                             </DataTrigger>

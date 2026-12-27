@@ -13,8 +13,8 @@ public static class CollectionsText
     public static LocalText Empty { get; } = new("Empty the boxes", "تفريغ الصناديق");
 
     public static LocalText Message { get; } = new(
-        "Tick the boxes, write what you counted and what you take. The rest stays in the box.",
-        "اختر الصناديق، واكتب المبلغ المعدود والمبلغ الذي ستأخذه. الباقي يبقى في الصندوق.");
+        "Tick the boxes, write what you counted and what you take. The rest stays in the box. A box nobody counted is saved as not counted.",
+        "اختر الصناديق، واكتب المبلغ المعدود والمبلغ الذي ستأخذه. الباقي يبقى في الصندوق. الصندوق الذي لم يُعدّ يُحفظ «بدون جرد».");
 
     public static LocalText IntoBox { get; } = new("The money goes to", "يُنقل المال إلى");
 
@@ -22,7 +22,18 @@ public static class CollectionsText
 
     public static LocalText TakeAll { get; } = new("Take everything", "خذ كل المبالغ");
 
-    public static LocalText TakeNothing { get; } = new("Only count", "عدّ فقط دون أخذ");
+    public static LocalText TakeNothing { get; } = new("Take nothing", "دون أخذ مبالغ");
+
+    /// <summary>One click for all boxes: each one was counted and holds what its counted fields say.</summary>
+    public static LocalText AllMatch { get; } = new("I counted all, they match", "عددت الكل وهو مطابق");
+
+    /// <summary>The tick under a box's name: it was counted (it ticks itself when an amount is typed).</summary>
+    public static LocalText Counted { get; } = new("I counted it", "تم العدّ");
+
+    public static LocalText NotCounted { get; } = new("Not counted", "بدون جرد");
+
+    /// <summary>0 = how many boxes were counted, 1 = of how many.</summary>
+    public static LocalText CountedOf { get; } = new("{0} of {1} counted", "جُرد {0} من {1}");
 
     public static LocalText ColumnBox { get; } = new("Box", "الصندوق");
 

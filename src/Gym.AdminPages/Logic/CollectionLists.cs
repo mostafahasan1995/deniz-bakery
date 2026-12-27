@@ -4,9 +4,10 @@ using Gym.UI;
 
 namespace Gym.Admin.Logic;
 
-/// <summary>One time the boxes were emptied, in the list.</summary>
+/// <summary>One time the boxes were emptied, in the list. <see cref="IsMatched"/>: every box was counted and nothing was missing.</summary>
 public sealed record CollectionRow(
-    CashCollectionDto Collection, string When, string Number, string Boxes, string By, string Taken, string Difference, bool IsShort, bool HasDifference, bool IsCancelled);
+    CashCollectionDto Collection, string When, string Number, string Boxes, string By, string Taken, string Difference, bool IsShort, bool HasDifference,
+    bool IsMatched, bool IsCancelled);
 
 /// <summary>The list of the past ones (A2) and its totals; cancelled ones stay in the list and out of the totals.</summary>
 public static class CollectionLists
@@ -21,9 +22,10 @@ public static class CollectionLists
             string.Join(language == AppLanguage.Arabic ? "، " : ", ", c.Lines.Select(l => HrFormat.Name(l.NameEn, l.NameAr, language))),
             CollectionsText.ByInto.Format(language, c.TakenBy, HrFormat.Name(c.ToBoxNameEn, c.ToBoxNameAr, language)),
             AccountingFormat.Pair(c.Taken, language).Replace(" · ", "\n", StringComparison.Ordinal),
-            CollectionForm.DifferenceText(c.Difference, language).Replace(" · ", "\n", StringComparison.Ordinal),
+            CollectionForm.DifferenceText(c, language).Replace(" · ", "\n", StringComparison.Ordinal),
             AccountingFormat.IsBelowZero(c.Difference),
             !c.Difference.IsZero,
+            c.Difference.IsZero && c.Lines.All(l => l.WasCounted),
             c.Cancelled is not null)).ToList();
     }
 

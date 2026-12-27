@@ -6,20 +6,20 @@ using Gym.UI;
 namespace Gym.Admin.Logic;
 
 /// <summary>
-/// One box on the form that empties the boxes. <see cref="IsCountTyped"/>: the person wrote in the counted fields; until
-/// then the box is not counted, it holds its balance.
+/// One box on the form that empties the boxes. <see cref="IsCounted"/>: the person counted it (typed an amount, or said that it
+/// matches); until then the box is not counted, it is taken to hold its balance.
 /// </summary>
 public sealed record CollectionInput(
-    CashBoxDto Box, bool IsChosen, string? CountedSyp = null, string? CountedUsd = null, bool IsCountTyped = false, string? TakenSyp = null, string? TakenUsd = null);
+    CashBoxDto Box, bool IsChosen, string? CountedSyp = null, string? CountedUsd = null, bool IsCounted = false, string? TakenSyp = null, string? TakenUsd = null);
 
 /// <summary>What one box gives: null where the typed text is not an amount (then the error says so).</summary>
 public sealed record CollectionFigures(
-    CurrencyAmounts Balance, CurrencyAmounts? Counted, CurrencyAmounts? Taken, LocalText? CountedSypError, LocalText? CountedUsdError, LocalText? TakenSypError, LocalText? TakenUsdError)
+    CurrencyAmounts Balance, bool IsCounted, CurrencyAmounts? Counted, CurrencyAmounts? Taken, LocalText? CountedSypError, LocalText? CountedUsdError, LocalText? TakenSypError, LocalText? TakenUsdError)
 {
     public bool IsValid => Counted is not null && Taken is not null;
 
-    /// <summary>Counted − balance: short when negative.</summary>
-    public CurrencyAmounts? Difference => Counted?.Minus(Balance);
+    /// <summary>Counted − balance: short when negative. Null: nobody counted the box, so nothing is known.</summary>
+    public CurrencyAmounts? Difference => IsCounted ? Counted?.Minus(Balance) : null;
 
     /// <summary>What stays in the box.</summary>
     public CurrencyAmounts? Stays => Counted is { } counted && Taken is { } taken ? counted.Minus(taken) : null;
@@ -28,8 +28,8 @@ public sealed record CollectionFigures(
     public bool TakesMore => Stays is { } stays && AccountingFormat.IsBelowZero(stays);
 }
 
-/// <summary>The totals of the chosen boxes.</summary>
-public sealed record CollectionTotals(CurrencyAmounts Balance, CurrencyAmounts Counted, CurrencyAmounts Taken, CurrencyAmounts Stays, CurrencyAmounts Difference);
+/// <summary>The totals of the chosen boxes. <see cref="Difference"/>: of the counted ones; null: none was counted.</summary>
+public sealed record CollectionTotals(CurrencyAmounts Balance, CurrencyAmounts Counted, CurrencyAmounts Taken, CurrencyAmounts Stays, CurrencyAmounts? Difference);
 
 /// <summary>Emptying the boxes (A2) without WPF: the first values of the form, its figures, totals and request.</summary>
 public static class CollectionForm
@@ -65,11 +65,13 @@ public static class CollectionForm
     public static CollectionFigures Figures(CollectionInput input, int? target)
     {
         ArgumentNullException.ThrowIfNull(input);
+        // A count is of both currencies: one that was left empty is its balance, never 0 (which would be a shortage).
+        string? Or(string? text, Currency currency) => string.IsNullOrWhiteSpace(text) ? Plain(currency, input.Box.Balance.In(currency)) : text;
         (CurrencyAmounts? Value, LocalText? Syp, LocalText? Usd) counted =
-            input.IsCountTyped ? AccountingForms.Pair(input.CountedSyp, input.CountedUsd) : (input.Box.Balance, null, null);
+            input.IsCounted ? AccountingForms.Pair(Or(input.CountedSyp, Currency.Syp), Or(input.CountedUsd, Currency.Usd)) : (input.Box.Balance, null, null);
         (CurrencyAmounts? Value, LocalText? Syp, LocalText? Usd) taken =
             input.Box.Id == target ? (CurrencyAmounts.Zero, null, null) : AccountingForms.Pair(input.TakenSyp, input.TakenUsd);
-        return new CollectionFigures(input.Box.Balance, counted.Value, taken.Value, counted.Syp, counted.Usd, taken.Syp, taken.Usd);
+        return new CollectionFigures(input.Box.Balance, input.IsCounted, counted.Value, taken.Value, counted.Syp, counted.Usd, taken.Syp, taken.Usd);
     }
 
     /// <summary>The totals of the chosen boxes whose amounts can be read.</summary>
@@ -78,14 +80,15 @@ public static class CollectionForm
         ArgumentNullException.ThrowIfNull(inputs);
         var figures = inputs.Where(i => i.IsChosen).Select(i => Figures(i, target)).Where(f => f.IsValid).ToList();
         CurrencyAmounts Sum(Func<CollectionFigures, CurrencyAmounts> of) => KindTotals.Sum(figures.Select(of));
-        return new CollectionTotals(Sum(f => f.Balance), Sum(f => f.Counted!), Sum(f => f.Taken!), Sum(f => f.Stays!), Sum(f => f.Difference!));
+        return new CollectionTotals(Sum(f => f.Balance), Sum(f => f.Counted!), Sum(f => f.Taken!), Sum(f => f.Stays!),
+            figures.Any(f => f.IsCounted) ? KindTotals.Sum(figures.Where(f => f.IsCounted).Select(f => f.Difference!)) : null);
     }
 
     public sealed record Result(CreateCashCollectionRequest? Request, LocalText? Error);
 
     /// <summary>
-    /// The request. The count is sent only when it was typed: a sale made while the form is open would otherwise look like
-    /// missing cash. What is taken is always sent as shown: that is what leaves the drawer.
+    /// The request. The count is sent only when somebody counted: a sale made while the form is open, or one that a till without
+    /// the server has not sent yet, would otherwise be hidden or look like missing cash. What is taken is always sent as shown: that is what leaves the drawer.
     /// </summary>
     public static Result Request(IReadOnlyList<CollectionInput> inputs, int? target, int? takenBy, string? note, Guid requestId)
     {
@@ -101,7 +104,7 @@ public static class CollectionForm
             ? new Result(null, CollectionsText.CheckAmounts)
             : new Result(
                 new CreateCashCollectionRequest(
-                    lines.Select(l => new CashCollectionLineRequest(l.Input.Box.Id, l.Input.IsCountTyped ? l.Figures.Counted : null, l.Figures.Taken)).ToList(),
+                    lines.Select(l => new CashCollectionLineRequest(l.Input.Box.Id, l.Input.IsCounted ? l.Figures.Counted : null, l.Figures.Taken)).ToList(),
                     target, takenBy, FormChecks.Optional(note), requestId),
                 null);
     }
@@ -113,6 +116,23 @@ public static class CollectionForm
         return difference.IsZero
             ? CashBoxesText.NoDifference.For(language)
             : string.Join(" · ", Both.Where(c => difference.In(c) != 0).Select(c => Signed(c, difference.In(c), language)));
+    }
+
+    /// <summary>The difference of one box on paper: "Not counted" where nobody counted it.</summary>
+    public static string DifferenceText(CashCollectionLineDto line, AppLanguage language)
+    {
+        ArgumentNullException.ThrowIfNull(line);
+        return line.WasCounted ? DifferenceText(line.Difference, language) : CollectionsText.NotCounted.For(language);
+    }
+
+    /// <summary>The difference of the whole record; when only some boxes were counted it says how many.</summary>
+    public static string DifferenceText(CashCollectionDto collection, AppLanguage language)
+    {
+        ArgumentNullException.ThrowIfNull(collection);
+        var counted = collection.Lines.Count(l => l.WasCounted);
+        return counted == 0 ? CollectionsText.NotCounted.For(language)
+            : counted == collection.Lines.Count ? DifferenceText(collection.Difference, language)
+            : DifferenceText(collection.Difference, language) + " · " + CollectionsText.CountedOf.Format(language, NumberText.Format(counted), NumberText.Format(collection.Lines.Count));
     }
 
     /// <summary>"+5,000 SYP", "-$2.00", "0 SYP".</summary>

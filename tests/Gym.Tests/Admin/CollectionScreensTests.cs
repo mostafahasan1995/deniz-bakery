@@ -52,7 +52,7 @@ public sealed class CollectionScreensTests
     [Fact]
     public void Counted_less_taken_stays_and_counted_less_the_balance_is_the_difference()
     {
-        var typed = Opened(Bar) with { CountedSyp = "٤٩٠٠٠٠", IsCountTyped = true, TakenSyp = "440,000" };
+        var typed = Opened(Bar) with { CountedSyp = "٤٩٠٠٠٠", IsCounted = true, TakenSyp = "440,000" };
         var figures = CollectionForm.Figures(typed, 1);
 
         Assert.Equal(new CurrencyAmounts(20m, 490_000m), figures.Counted);
@@ -63,14 +63,39 @@ public sealed class CollectionScreensTests
         Assert.True(CollectionForm.Figures(typed with { TakenSyp = "500000" }, 1).TakesMore); // a warning on the form
         Assert.NotNull(CollectionForm.Request([typed with { TakenSyp = "500000" }], 1, null, null, RequestId).Request); // it never blocks
 
+        // One currency typed: the other is its balance, never a shortage.
+        Assert.Equal(new CurrencyAmounts(20m, 490_000m), CollectionForm.Figures(typed with { CountedUsd = " " }, 1).Counted);
+
         var totals = CollectionForm.Totals([typed, Opened(Cafeteria), Opened(Bank) with { IsChosen = false }], 1);
         Assert.Equal(new CurrencyAmounts(20m, 1_750_000m), totals.Balance);
         Assert.Equal(new CurrencyAmounts(20m, 1_690_000m), totals.Taken);
         Assert.Equal(new CurrencyAmounts(0m, 50_000m), totals.Stays);
         Assert.Equal(new CurrencyAmounts(0m, -10_000m), totals.Difference);
-        Assert.Equal("-10,000 SYP", CollectionForm.DifferenceText(totals.Difference, AppLanguage.English));
+        Assert.Equal("-10,000 SYP", CollectionForm.DifferenceText(totals.Difference!, AppLanguage.English));
         Assert.Equal("+$2.00", CollectionForm.DifferenceText(new CurrencyAmounts(2m), AppLanguage.English));
         Assert.Equal(CashBoxesText.NoDifference.Ar, CollectionForm.DifferenceText(CurrencyAmounts.Zero, AppLanguage.Arabic));
+    }
+
+    [Fact]
+    public void A_count_that_matches_is_a_count_and_no_count_says_so()
+    {
+        var untouched = CollectionForm.Figures(Opened(Bar), 1);
+        Assert.Null(untouched.Difference); // nobody counted: no praise
+        Assert.Equal(Bar.Balance.Minus(Bar.Balance), untouched.Stays);
+        Assert.Null(CollectionForm.Totals([Opened(Bar)], 1).Difference);
+
+        var matches = Opened(Bar) with { IsCounted = true };
+        Assert.Equal(CurrencyAmounts.Zero, CollectionForm.Figures(matches, 1).Difference);
+        Assert.Equal(Bar.Balance, CollectionForm.Request([matches], 1, null, null, RequestId).Request!.Lines[0].Counted);
+
+        var counted = new CashCollectionLineDto(3, "Bar box", "صندوق البار", Bar.Balance, Bar.Balance, Bar.Balance, WasCounted: true);
+        var not = counted with { WasCounted = false };
+        CashCollectionDto Record(params CashCollectionLineDto[] lines) => new(1, 1, Today, DateTime.UtcNow, 1, "Main box", "الصندوق الرئيسي", 11, "Rana", null, "Rana", lines);
+        Assert.Equal(CollectionsText.NotCounted.Ar, CollectionForm.DifferenceText(Record(not), AppLanguage.Arabic));
+        Assert.Equal(CashBoxesText.NoDifference.En, CollectionForm.DifferenceText(Record(counted), AppLanguage.English));
+        Assert.EndsWith("1 of 2 counted", CollectionForm.DifferenceText(Record(counted, not), AppLanguage.English), StringComparison.Ordinal);
+        Assert.Equal([true, false, false], new[] { Record(counted), Record(not), Record(counted, not) }.Select(c => CollectionLists.Rows([c], AppLanguage.English)[0].IsMatched));
+        Assert.Contains(CollectionsText.NotCounted.En, SlipLayout.CashCollection(Record(not), AppLanguage.English).Lines!.Rows[0]);
     }
 
     [Fact]
