@@ -230,8 +230,10 @@ public sealed class DataResetTests(ApiFactory fx) : IClassFixture<ApiFactory>
     private async Task AccountingAsync(GymApiClient admin, ProductDto product, StaffDto staff)
     {
         var supplier = await admin.CreateSupplierAsync(new SaveSupplierRequest("Reset supplier", OpeningBalance: new CurrencyAmounts(40m)));
-        await admin.CreatePurchaseBillAsync(new CreatePurchaseBillRequest(
+        var bill = await admin.CreatePurchaseBillAsync(new CreatePurchaseBillRequest(
             supplier.Id, Currency.Usd, AccountingIds.MainWarehouse, [new(product.Id, 3m, 1m)], Payment: new(AccountingIds.MainBox, Currency.Usd, 1m)));
+        await admin.CreatePurchaseReturnAsync(new CreatePurchaseReturnRequest(
+            supplier.Id, Currency.Usd, AccountingIds.MainWarehouse, [new(product.Id, 1m, 1m)], BillId: bill.Item.Id)); // points to the bill
         await admin.CreateStockTransferAsync(new CreateStockTransferRequest(AccountingIds.MainWarehouse, AccountingIds.CafeteriaWarehouse, [new(product.Id, 2m)]));
         await admin.CreateCashTransferAsync(new CreateCashTransferRequest(AccountingIds.CafeteriaBox, AccountingIds.MainBox, Currency.Usd, 1m));
         var sale = await admin.CreateSaleAsync(new CreateSaleRequest("Cafeteria 1", [new(product.Id, 1)], OnAccount: new OnAccountRequest(PersonName: "Reset visitor")));

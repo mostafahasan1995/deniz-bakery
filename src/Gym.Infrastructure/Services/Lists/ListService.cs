@@ -221,11 +221,17 @@ public sealed class ListService(GymDbContext db)
         type.IsActive = request.IsActive;
     }
 
-    /// <summary>The box a method's payments go to (A1; null: the built-in bank box).</summary>
-    private async Task<int?> BankBoxAsync(int? boxId, CancellationToken ct) =>
-        boxId is not { } id ? null
-        : await db.CashBoxes.AnyAsync(b => b.Id == id, ct) ? id
-        : throw NotFound("cash_box_not_found", id);
+    /// <summary>The box a method's payments go to (A1; null: the built-in bank box). Only a bank box: that money is in no drawer.</summary>
+    private async Task<int?> BankBoxAsync(int? boxId, CancellationToken ct)
+    {
+        if (boxId is not { } id)
+        {
+            return null;
+        }
+
+        var box = await db.CashBoxes.AsNoTracking().FirstOrDefaultAsync(b => b.Id == id, ct) ?? throw NotFound("cash_box_not_found", id);
+        return box.Kind == CashBoxKind.Bank ? id : throw new DomainException("bank_box_required", "Choose a bank box: this money is in no drawer.");
+    }
 
     private static void Apply(PaymentMethod method, SavePaymentMethodRequest request)
     {

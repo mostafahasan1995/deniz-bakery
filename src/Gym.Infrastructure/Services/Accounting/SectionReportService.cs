@@ -27,7 +27,7 @@ public sealed class SectionReportService(GymDbContext db, GymClock clock, Settin
         var refunds = await RefundService.ValuesAsync(db, from, to, money, ct);
         var purchases = await PurchaseService.CostsAsync(db, from, to, money, ct);
         var expenses = await db.Expenses.AsNoTracking().Where(x => x.Date >= from && x.Date <= to).ToListAsync(ct);
-        var spent = expenses.Where(x => x.PayrollRunId is null).Select(x => (x.SectionId, Value: money.Amount(x.Currency, x.Amount, null, x.CreatedAt))).ToList();
+        var spent = expenses.Where(x => x.PayrollRunId is null).Select(x => (x.SectionId, Value: money.Amount(x.Currency, x.Amount, x.ExchangeRate, x.CreatedAt))).ToList();
         var salaries = await SalariesAsync(expenses.Where(x => x.PayrollRunId is not null).ToList(), money, ct);
 
         SectionProfitDto Row(int? id, string nameEn, string nameAr)
@@ -55,9 +55,9 @@ public sealed class SectionReportService(GymDbContext db, GymClock clock, Settin
     internal static async Task<decimal> RawMaterialsAsync(GymDbContext db, DateOnly from, DateOnly to, MoneyConverter money, CancellationToken ct) =>
         (await db.Expenses.AsNoTracking()
             .Where(x => x.Date >= from && x.Date <= to && x.Category!.Code == ExpenseCategoryCodes.RawMaterials)
-            .Select(x => new { x.Currency, x.Amount, x.CreatedAt })
+            .Select(x => new { x.Currency, x.Amount, x.ExchangeRate, x.CreatedAt })
             .ToListAsync(ct))
-        .Sum(x => money.Amount(x.Currency, x.Amount, null, x.CreatedAt));
+        .Sum(x => money.Amount(x.Currency, x.Amount, x.ExchangeRate, x.CreatedAt));
 
     /// <summary>
     /// A paid payroll's expense, split by the section each employee had when it was paid. The last part takes the
@@ -69,10 +69,10 @@ public sealed class SectionReportService(GymDbContext db, GymClock clock, Settin
         foreach (var expense in paid)
         {
             var lines = await db.PayrollLines.AsNoTracking().Where(l => l.RunId == expense.PayrollRunId).ToListAsync(ct);
-            var left = money.Amount(expense.Currency, expense.Amount, null, expense.CreatedAt);
+            var left = money.Amount(expense.Currency, expense.Amount, expense.ExchangeRate, expense.CreatedAt);
             foreach (var group in lines.Where(l => l.SectionId is not null).GroupBy(l => l.SectionId).OrderBy(g => g.Key))
             {
-                var value = money.Amount(expense.Currency, group.Sum(PayrollService.NetOf), null, expense.CreatedAt);
+                var value = money.Amount(expense.Currency, group.Sum(PayrollService.NetOf), expense.ExchangeRate, expense.CreatedAt);
                 result.Add((group.Key, value));
                 left -= value;
             }
@@ -94,7 +94,11 @@ public sealed class SectionReportService(GymDbContext db, GymClock clock, Settin
     public async Task<MonthCloseDto> CloseAsync(int year, int month, MonthCloseRequest request, int staffId, CancellationToken ct = default)
     {
         ArgumentNullException.ThrowIfNull(request);
-        PayrollRules.Month(year, month);
+        if (PayrollRules.Month(year, month).To >= clock.Today)
+        {
+            throw new DomainException("month_not_finished", "Only a finished month can be closed.");
+        }
+
         var row = await db.MonthCloses.FirstOrDefaultAsync(m => m.Year == year && m.Month == month, ct);
         if (row?.IsClosed == true)
         {

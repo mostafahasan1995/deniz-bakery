@@ -524,6 +524,9 @@ public class Expense
 
     public Currency Currency { get; set; } = Currency.Usd;
 
+    /// <summary>Pounds for 1 dollar on its day (A1), so its value never changes with a later rate; null: no rate was known.</summary>
+    public decimal? ExchangeRate { get; set; }
+
     public string? Note { get; set; }
 
     /// <summary>How it was paid (H2, <c>payment_methods</c>); null: cash.</summary>

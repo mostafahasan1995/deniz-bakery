@@ -121,15 +121,20 @@ public sealed class MigrationAndConstraintTests(PostgresFixture fx) : IClassFixt
     }
 
     [Fact]
-    public async Task One_open_shift_per_cashier()
+    public async Task One_open_shift_per_cashier_and_box()
     {
         var cashierId = await fx.AddStaffAsync(StaffType.Cashier);
-        await AddAsync(new Shift { CashierId = cashierId, Station = "Cafeteria 1", OpenedAt = DateTime.UtcNow });
+        const int Box = AccountingIds.CafeteriaBox;
+        await AddAsync(new Shift { CashierId = cashierId, Station = "Cafeteria 1", OpenedAt = DateTime.UtcNow, CashBoxId = Box });
 
-        await AssertUniqueViolationAsync("ux_shifts_open_per_cashier", new Shift { CashierId = cashierId, Station = "Cafeteria 2", OpenedAt = DateTime.UtcNow });
+        await AssertUniqueViolationAsync(
+            "ux_shifts_open_per_cashier_box", new Shift { CashierId = cashierId, Station = "Cafeteria 2", OpenedAt = DateTime.UtcNow, CashBoxId = Box });
+
+        // A1: the same person can work on another box meanwhile.
+        await AddAsync(new Shift { CashierId = cashierId, Station = "Bar", OpenedAt = DateTime.UtcNow, CashBoxId = AccountingIds.BarBox });
 
         // A closed shift does not count.
-        await AddAsync(new Shift { CashierId = cashierId, Station = "Cafeteria 2", OpenedAt = DateTime.UtcNow, ClosedAt = DateTime.UtcNow });
+        await AddAsync(new Shift { CashierId = cashierId, Station = "Cafeteria 2", OpenedAt = DateTime.UtcNow, ClosedAt = DateTime.UtcNow, CashBoxId = Box });
     }
 
     [Fact]

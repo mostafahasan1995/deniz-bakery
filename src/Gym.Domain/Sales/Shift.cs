@@ -46,10 +46,21 @@ public class Shift
     /// <summary>The box this shift works on (A1; null: a shift from before A1 that is closed).</summary>
     public int? CashBoxId { get; set; }
 
-    /// <summary>What was in the box at the start, per currency (A1; null: only <see cref="OpeningCash"/> is known).</summary>
+    /// <summary>
+    /// What was in the box at the start, per currency (A1): what it held, or what was counted. Null: only
+    /// <see cref="OpeningCash"/> is known, typed in an app from before A1 on a box that was never counted.
+    /// </summary>
     public decimal? OpeningUsd { get; set; }
 
     public decimal? OpeningSyp { get; set; }
+
+    /// <summary>The opening was counted per currency (A1), so it is a count of the box like the close.</summary>
+    public bool OpeningCounted { get; set; }
+
+    /// <summary>What the box should have held at the close, per currency (A1; kept, so late work never changes it).</summary>
+    public decimal? ExpectedUsd { get; set; }
+
+    public decimal? ExpectedSyp { get; set; }
 
     /// <summary>What was counted at the close, per currency (A1).</summary>
     public decimal? ClosingUsd { get; set; }

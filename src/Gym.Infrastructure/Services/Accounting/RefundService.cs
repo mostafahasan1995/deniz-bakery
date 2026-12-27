@@ -22,6 +22,11 @@ public sealed class RefundService(GymDbContext db, GymClock clock)
         var reason = CancelRules.Reason(request.Reason, "Write why it is refunded.");
         await using var transaction = await Transactions.BeginAsync(db, ct);
 
+        if (await Requests.FirstAsync<Refund>(db, request.RequestId, ct) is { } first)
+        {
+            return new AccountingResult<RefundDto>(await GetAsync(first, ct), []);
+        }
+
         // The number's lock also makes two refunds of the same sale wait for each other.
         var number = await DocumentNumbers.NextAsync(db, DocumentNumbers.Refunds, db.Refunds.Select(r => r.Number), ct);
         var sale = await db.Sales.AsNoTracking().Include(s => s.Lines).ThenInclude(l => l.Product).FirstOrDefaultAsync(s => s.Id == saleId, ct)
@@ -53,9 +58,11 @@ public sealed class RefundService(GymDbContext db, GymClock clock)
         var amount = all ? left : Math.Min(left, lines.Sum(l => l.Amount));
         int? box = sale.IsOnAccount ? null
             : request.CashBoxId is { } chosen ? (await book.FindBoxAsync(chosen, ct)).Id
-            : sale.CashBoxId ?? await book.BoxOfPaymentAsync(sale.PaymentMethodId, null, null, sale.SectionId ?? AccountingIds.CafeteriaSection, ct);
+            : sale.CashBoxId
+              ?? await book.BoxOfPaymentAsync(sale.PaymentMethodId, await book.BoxOfSectionAsync(sale.SectionId ?? AccountingIds.CafeteriaSection, ct), ct);
         var refund = new Refund
         {
+            RequestId = request.RequestId,
             Kind = RefundKind.Sale,
             Number = number,
             Date = today,
@@ -72,8 +79,13 @@ public sealed class RefundService(GymDbContext db, GymClock clock)
         db.Refunds.Add(refund);
         await db.SaveChangesOrConflictAsync(ct);
 
+        // Only what the sale really took from the stock comes back (an item can start or stop being tracked later).
         var warehouse = sale.WarehouseId ?? AccountingIds.CafeteriaWarehouse;
-        foreach (var line in lines.Where(l => sold[l.ProductId].Product!.TracksStock))
+        var taken = (await db.StockMovements.AsNoTracking()
+            .Where(m => m.SaleId == saleId && m.Type == StockMovementType.Sale)
+            .Select(m => m.ProductId)
+            .ToListAsync(ct)).ToHashSet();
+        foreach (var line in lines.Where(l => taken.Contains(l.ProductId)))
         {
             Goods(line.ProductId, line.Quantity, StockMovementType.SaleReturn);
             if (line.Waste)
@@ -121,6 +133,11 @@ public sealed class RefundService(GymDbContext db, GymClock clock)
         var reason = CancelRules.Reason(request.Reason, "Write why it is refunded.");
         var amount = CashBook.CheckPositive(request.Amount, request.Currency, "Amount");
         await using var transaction = await Transactions.BeginAsync(db, ct);
+        if (await Requests.FirstAsync<Refund>(db, request.RequestId, ct) is { } first)
+        {
+            return new AccountingResult<RefundDto>(await GetAsync(first, ct), []);
+        }
+
         var subscription = await db.Subscriptions.Include(s => s.Member).FirstOrDefaultAsync(s => s.Id == subscriptionId, ct)
             ?? throw new NotFoundException("subscription_not_found", $"Subscription {subscriptionId} does not exist.");
         var today = clock.Today;
@@ -128,6 +145,7 @@ public sealed class RefundService(GymDbContext db, GymClock clock)
         await book.FindBoxAsync(request.CashBoxId, ct);
         var refund = new Refund
         {
+            RequestId = request.RequestId,
             Kind = RefundKind.Subscription,
             Number = await DocumentNumbers.NextAsync(db, DocumentNumbers.Refunds, db.Refunds.Select(r => r.Number), ct),
             Date = today,
@@ -156,12 +174,18 @@ public sealed class RefundService(GymDbContext db, GymClock clock)
         return new AccountingResult<RefundDto>(await GetAsync(refund.Id, ct), await book.WarningsAsync(request.CashBoxId, refund.Currency, ct));
     }
 
-    /// <summary>The refunds of the days in <paramref name="money"/>'s currency: what they lower, the section and the day.</summary>
-    internal static async Task<List<RefundValue>> ValuesAsync(GymDbContext db, DateOnly from, DateOnly to, MoneyConverter money, CancellationToken ct) =>
-        (await db.Refunds.AsNoTracking()
+    /// <summary>
+    /// The refunds of the days in <paramref name="money"/>'s currency: what they lower, the section and the day. A sale's
+    /// refund is worth its share of the sale's own value, so giving everything back takes off exactly what the sale added.
+    /// </summary>
+    internal static async Task<List<RefundValue>> ValuesAsync(GymDbContext db, DateOnly from, DateOnly to, MoneyConverter money, CancellationToken ct)
+    {
+        var rows = await db.Refunds.AsNoTracking()
             .Where(r => r.Date >= from && r.Date <= to)
             .Select(r => new
             {
+                r.Id,
+                r.SaleId,
                 r.Kind,
                 r.Date,
                 r.Currency,
@@ -171,13 +195,36 @@ public sealed class RefundService(GymDbContext db, GymClock clock)
                 Section = db.Sales.Where(s => s.Id == r.SaleId).Select(s => s.SectionId).FirstOrDefault(),
                 Payment = db.Subscriptions.Where(s => s.Id == r.SubscriptionId).Select(s => (SubscriptionKind?)s.Kind).FirstOrDefault(),
             })
-            .ToListAsync(ct))
-        .Select(r => new RefundValue(
-            r.Kind == RefundKind.Sale ? null : r.Payment ?? SubscriptionKind.Membership,
-            r.Kind == RefundKind.Sale ? r.Section ?? AccountingIds.CafeteriaSection : AccountingIds.ReceptionSection,
-            r.Date,
-            money.Amount(r.Currency, r.Amount, r.ExchangeRate, r.At)))
-        .ToList();
+            .ToListAsync(ct);
+        var saleIds = rows.Select(r => r.SaleId).OfType<long>().Distinct().ToList();
+        var sales = (await db.Sales.AsNoTracking()
+                .Where(s => saleIds.Contains(s.Id))
+                .Select(s => new { s.Id, s.PriceCurrency, s.Total, s.Currency, s.PaidAmount, s.ExchangeRate, s.At })
+                .ToListAsync(ct))
+            .ToDictionary(s => s.Id, s => (s.PaidAmount, Value: money.Payment(s.PriceCurrency, s.Total, s.Currency, s.PaidAmount, s.ExchangeRate, s.At)));
+        var ofSales = (await db.Refunds.AsNoTracking()
+                .Where(r => r.SaleId != null && saleIds.Contains(r.SaleId.Value))
+                .Select(r => new { r.Id, SaleId = r.SaleId!.Value, r.Amount })
+                .ToListAsync(ct))
+            .ToLookup(r => r.SaleId);
+
+        // Rounded on the running sum of the sale's refunds, so the parts add up to its value.
+        decimal ShareOf(int refundId, long saleId, decimal amount)
+        {
+            var (paid, value) = sales[saleId];
+            var before = ofSales[saleId].Where(r => r.Id < refundId).Sum(r => r.Amount);
+            decimal Part(decimal sum) => paid == 0 ? 0 : CurrencyRules.Round(value * sum / paid, money.Target);
+            return Part(before + amount) - Part(before);
+        }
+
+        return rows
+            .Select(r => new RefundValue(
+                r.Kind == RefundKind.Sale ? null : r.Payment ?? SubscriptionKind.Membership,
+                r.Kind == RefundKind.Sale ? r.Section ?? AccountingIds.CafeteriaSection : AccountingIds.ReceptionSection,
+                r.Date,
+                r.SaleId is { } saleId ? ShareOf(r.Id, saleId, r.Amount) : money.Amount(r.Currency, r.Amount, r.ExchangeRate, r.At)))
+            .ToList();
+    }
 
     private async Task PayAsync(Refund refund, int boxId, decimal? rate, int staffId, CancellationToken ct)
     {

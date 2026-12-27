@@ -19,7 +19,7 @@ public sealed class AccountingGoodsTests(ApiFactory fx) : IClassFixture<ApiFacto
         (await admin.GetWarehouseStockAsync()).Rows.Single(r => r.ProductId == product).QuantityIn(warehouse);
 
     private static async Task<int> BoxAsync(GymApiClient admin) =>
-        (await admin.CreateCashBoxAsync(new SaveCashBoxRequest("Box " + Guid.NewGuid().ToString("N")[..6], "صندوق"))).Id;
+        (await admin.CreateCashBoxAsync(new SaveCashBoxRequest("Box " + Guid.NewGuid().ToString("N")[..6], "صندوق", SectionId: AccountingIds.CafeteriaSection))).Id;
 
     private static async Task<decimal> UsdAsync(GymApiClient admin, int box) => (await admin.GetCashBoxesAsync()).Single(b => b.Id == box).Balance.Usd;
 

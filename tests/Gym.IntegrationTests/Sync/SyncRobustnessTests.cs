@@ -231,7 +231,8 @@ public sealed class SyncRobustnessTests(ApiFactory fx, ITestOutputHelper output)
             await using var db = fx.CreateDbContext();
             var late = await db.Sales.AsNoTracking().Where(s => s.CashierId == cashier.Id).ToListAsync();
             Assert.Equal(2, late.Count);
-            Assert.All(late, s => Assert.NotEqual((int?)shift.Id, s.ShiftId));
+            Assert.All(late, s => Assert.Null(s.ShiftId)); // the shift was over: they are in none, and none is opened in the past
+            Assert.False(await db.Shifts.AnyAsync(s => s.CashierId == cashier.Id && s.ClosedAt == null));
         }
         finally
         {

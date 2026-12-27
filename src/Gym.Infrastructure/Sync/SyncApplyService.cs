@@ -19,8 +19,11 @@ namespace Gym.Infrastructure.Sync;
 /// gets an alert. Nothing is dropped silently. Any error of one operation (not only a rule) refuses that operation only:
 /// the others are still applied, so one bad operation never blocks a station. Only a database that cannot be reached
 /// now (a transient error) fails the whole push: the station sends it again later.</item>
-/// <item>Sales made offline that arrive after the cashier closed the shift (on another till) are kept and alert the
-/// admin (<see cref="AlertKinds.SalesAfterShiftClose"/>).</item>
+/// <item>Sales made offline that arrive after the cashier closed the shift (on another till) are kept, in no shift, and
+/// alert the admin (<see cref="AlertKinds.SalesAfterShiftClose"/>).</item>
+/// <item>A1: cash that arrives after a count of its box it was made before leaves the box at what was counted
+/// (<see cref="AlertKinds.CashAfterCount"/>); a box the login may not use is replaced by the section's
+/// (<see cref="AlertKinds.CashBoxReplaced"/>).</item>
 /// </list>
 /// </summary>
 public sealed class SyncApplyService(GymDbContext db, GymClock clock, PhotoStore photos)
@@ -125,7 +128,9 @@ public sealed class SyncApplyService(GymDbContext db, GymClock clock, PhotoStore
 
             await using var transaction = await db.Database.BeginTransactionAsync(ct);
             var context = new OpContext(request, op, clock.At(at), at, staffId, effects, oldPhotos);
+            db.CashNotices.Clear();
             var outcome = await ApplyKindAsync(context, ct);
+            await AlertCashAsync(context, ct);
             record.Status = SyncStatuses.Applied;
             record.Result = JsonSerializer.Serialize(outcome, GymJson.Options);
             if (existing is null)
@@ -334,6 +339,7 @@ public sealed class SyncApplyService(GymDbContext db, GymClock clock, PhotoStore
                 var receipt = await new SalesService(db, c.Clock, stock, Rates(c.Clock))
                     .CreateAsync(sale.Sale, c.StaffId, new SaleOptions(c.Op.Offline, sale.LocalNumber, c.Op.Offline ? sale.Prices : null), ct);
                 var ids = receipt.Lines.Select(l => l.ProductId).Distinct().ToList();
+                await StockCountService.KeepCountsAsync(db, ct);
                 if (c.Op.Offline)
                 {
                     await AlertNegativeStockAsync(c, stock, ids, receipt.WarehouseId ?? AccountingIds.CafeteriaWarehouse, ct);
@@ -349,6 +355,7 @@ public sealed class SyncApplyService(GymDbContext db, GymClock clock, PhotoStore
             {
                 var stockIn = Payload<StockInRequest>(c.Op);
                 await new StockService(db, c.Clock).StockInAsync(stockIn, c.StaffId, ct);
+                await StockCountService.KeepCountsAsync(db, ct);
                 c.Effects.Products.Add(stockIn.ProductId);
                 return new SyncOpOutcome();
             }
@@ -358,6 +365,7 @@ public sealed class SyncApplyService(GymDbContext db, GymClock clock, PhotoStore
                 var adjust = Payload<StockAdjustOp>(c.Op);
                 var stock = new StockService(db, c.Clock);
                 await stock.AdjustAsync(adjust.For(c.Op.Offline), c.StaffId, allowNegative: c.Op.Offline, ct);
+                await StockCountService.KeepCountsAsync(db, ct);
                 if (c.Op.Offline)
                 {
                     await AlertNegativeStockAsync(
@@ -412,7 +420,7 @@ public sealed class SyncApplyService(GymDbContext db, GymClock clock, PhotoStore
                 var close = Payload<ShiftCloseOp>(c.Op);
                 await AlertClosedMonthAsync(c, null, ct);
                 var shifts = new ShiftService(db, c.Clock, new SettingsService(db, c.Clock), new CurrencyService(db, c.Clock));
-                var shiftId = await shifts.ShiftToCloseAsync(close.ShiftId, c.StaffId, ct);
+                var shiftId = await shifts.ShiftToCloseAsync(close.ShiftId, c.StaffId, close.CashBoxId, ct);
                 // Another cashier's shift only with cafeteria.all-sales (H2).
                 var allSales = await new PermissionService(db, clock).AllowsAsync(c.StaffId, PermissionNames.CafeteriaAllSales, ct);
                 await shifts.CloseAsync(shiftId, close.Close, c.StaffId, allSales, new ShiftCloseOptions(c.Op.Offline, clock.UtcNow), ct);
@@ -476,6 +484,36 @@ public sealed class SyncApplyService(GymDbContext db, GymClock clock, PhotoStore
         }
     }
 
+    /// <summary>What the cash book noticed while the operation was applied: an alert each.</summary>
+    private async Task AlertCashAsync(OpContext c, CancellationToken ct)
+    {
+        if (db.CashNotices.Count == 0)
+        {
+            return;
+        }
+
+        var boxes = await db.CashBoxes.AsNoTracking().ToDictionaryAsync(b => b.Id, ct);
+        string Name(int? id, string key) =>
+            id is { } box && boxes.TryGetValue(box, out var found) ? $"{key}={Plain(found.NameEn)};{key}Ar={Plain(found.NameAr)}" : $"{key}=?";
+        foreach (var notice in db.CashNotices.Distinct())
+        {
+            var alert = Alert(c, notice.Kind, null);
+            alert.Detail = Truncate(
+                notice.Kind == AlertKinds.CashBoxReplaced
+                    ? $"{Name(notice.BoxId, "box")};{Name(notice.UsedBoxId, "used")}"
+                    : string.Create(
+                        CultureInfo.InvariantCulture,
+                        $"amount={RowCodec.Normalize(notice.Amount)};currency={notice.Currency};counted={notice.CountedAt:yyyy-MM-ddTHH:mm:ssZ};{Name(notice.BoxId, "box")}"),
+                SyncAlert.DetailMaxLength);
+            db.SyncAlerts.Add(alert);
+        }
+
+        db.CashNotices.Clear();
+    }
+
+    /// <summary>A name inside an alert's <c>key=value;</c> detail.</summary>
+    private static string Plain(string name) => name.Replace(';', ',').Replace('=', '-');
+
     private async Task AlertNegativeStockAsync(OpContext c, StockService stock, IReadOnlyCollection<int> productIds, int warehouseId, CancellationToken ct)
     {
         var levels = await stock.CurrentStockAsync(productIds, warehouseId, ct);
@@ -490,7 +528,7 @@ public sealed class SyncApplyService(GymDbContext db, GymClock clock, PhotoStore
 
     /// <summary>
     /// A sale made offline during a shift that the cashier closed (on another till) before the sale arrived: it is kept
-    /// (in the cashier's open or next shift) and the admin gets one alert per closed shift, till and currency with the
+    /// (in no shift) and the admin gets one alert per closed shift, till and currency with the
     /// number of such sales and their total.
     /// </summary>
     private async Task AlertSaleAfterShiftCloseAsync(OpContext c, ReceiptDto receipt, CancellationToken ct)

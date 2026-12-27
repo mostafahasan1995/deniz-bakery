@@ -19,8 +19,9 @@ public sealed class CafeteriaFlowTests(ApiFactory fx) : IClassFixture<ApiFactory
         Assert.Equal(shake.Id, (await cashier.FindProductByBarcodeAsync(shake.Barcode!))?.Id);
         Assert.Null(await cashier.FindProductByBarcodeAsync("0000000000000"));
 
-        var shift = await cashier.OpenShiftAsync(new OpenShiftRequest("Cafeteria 1", OpeningCash: 20m));
-        Assert.Equal(shift.Id, (await cashier.OpenShiftAsync(new OpenShiftRequest("Cafeteria 1"))).Id); // already open
+        // A box of its own: an opening amount counts only on a box that was never counted (A1).
+        var shift = await cashier.OpenShiftAsync(new OpenShiftRequest("Cafeteria 1", OpeningCash: 20m, CashBoxId: await NewBoxAsync()));
+        Assert.Equal(shift.Id, (await cashier.OpenShiftAsync(new OpenShiftRequest("Cafeteria 1", CashBoxId: shift.CashBoxId))).Id); // already open
         Assert.Equal(shift.Id, (await cashier.GetCurrentShiftAsync())?.Id);
 
         var receipt = await cashier.CreateSaleAsync(new CreateSaleRequest("Cafeteria 1", [new(shake.Id, 3)], CashReceived: 10m));
@@ -53,6 +54,9 @@ public sealed class CafeteriaFlowTests(ApiFactory fx) : IClassFixture<ApiFactory
         Assert.Contains(await cashier.GetSalesAsync(), s => s.Id == receipt.Id);
     }
 
+    private async Task<int> NewBoxAsync() =>
+        (await (await fx.AdminAsync()).CreateCashBoxAsync(new SaveCashBoxRequest("Box " + Guid.NewGuid().ToString("N")[..6], "صندوق", SectionId: AccountingIds.CafeteriaSection))).Id;
+
     [Fact]
     public async Task Selling_without_an_open_shift_opens_one()
     {
@@ -74,7 +78,7 @@ public sealed class CafeteriaFlowTests(ApiFactory fx) : IClassFixture<ApiFactory
         var cashier = await fx.CashierAsync();
         var water = await cashier.NewProductAsync(price: 4m, stock: 10);
         var card = (await cashier.GetPaymentMethodsAsync()).Single(m => m.Code == PaymentMethodCodes.Card);
-        var shift = await cashier.OpenShiftAsync(new OpenShiftRequest("Cafeteria 1", OpeningCash: 20m));
+        var shift = await cashier.OpenShiftAsync(new OpenShiftRequest("Cafeteria 1", OpeningCash: 20m, CashBoxId: await NewBoxAsync()));
 
         await cashier.CreateSaleAsync(new CreateSaleRequest("Cafeteria 1", [new(water.Id, 2)]));
         await cashier.CreateSaleAsync(new CreateSaleRequest("Cafeteria 1", [new(water.Id, 1)], Payment: new PaymentRequest(PaymentMethodId: card.Id)));

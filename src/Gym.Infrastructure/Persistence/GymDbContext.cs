@@ -1,3 +1,4 @@
+using Gym.Infrastructure.Services;
 using Gym.Infrastructure.Sync;
 using Microsoft.EntityFrameworkCore.Infrastructure;
 using Microsoft.EntityFrameworkCore.Storage.ValueConversion;
@@ -46,6 +47,9 @@ public sealed partial class GymDbContext : DbContext
     /// arrives, so they never clash with the server's rows.
     /// </summary>
     public ProvisionalValues? Provisional { get; set; }
+
+    /// <summary>What the admin should know about the cash recorded through this context (A1; the sync makes alerts of it).</summary>
+    public ICollection<CashNotice> CashNotices { get; } = [];
 
     public DbSet<Member> Members => Set<Member>();
 

@@ -46,10 +46,12 @@ internal static class AccountingEndpoints
         // Without a section: the reception's for a login that does not sell, else the cafeteria's.
         group.MapGet("/workplace", async (int? sectionId, HttpContext http, CashBoxService service, CancellationToken ct) =>
             await service.WorkplaceAsync(
-                sectionId, await http.AllowsAsync(PermissionNames.CafeteriaSell) ? AccountingIds.CafeteriaSection : AccountingIds.ReceptionSection, ct))
+                sectionId, await http.AllowsAsync(PermissionNames.CafeteriaSell) ? AccountingIds.CafeteriaSection : AccountingIds.ReceptionSection,
+                http.User.StaffId(), ct))
             .RequirePermission(Everyone);
 
-        group.MapGet("/cash-boxes", (bool? includeInactive, CashBoxService service, CancellationToken ct) => service.BoxesAsync(includeInactive ?? false, ct))
+        group.MapGet("/cash-boxes", (bool? includeInactive, ClaimsPrincipal user, CashBoxService service, CancellationToken ct) =>
+            service.BoxesAsync(includeInactive ?? false, user.StaffId(), ct))
             .RequirePermission(BoxReaders);
         group.MapPost("/cash-boxes", async (SaveCashBoxRequest request, CashBoxService service, CancellationToken ct) =>
         {

@@ -106,11 +106,12 @@ internal static class CafeteriaEndpoints
         // A1: the reception has shifts too; without a box, the box of the login's own section.
         shifts.MapPost("/open", async (OpenShiftRequest request, HttpContext http, ShiftService service, CancellationToken ct) =>
             await service.OpenAsync(
-                request, http.User.StaffId(), await http.AllowsAsync(PermissionNames.CafeteriaSell) ? AccountingIds.CafeteriaSection : AccountingIds.ReceptionSection, ct))
+                request, http.User.StaffId(), await http.AllowsAsync(PermissionNames.CafeteriaSell) ? AccountingIds.CafeteriaSection : AccountingIds.ReceptionSection, ct,
+                refuseBox: true))
             .RequirePermission(PermissionNames.CafeteriaSell, PermissionNames.ReceptionShift);
 
-        shifts.MapGet("/current", async (ClaimsPrincipal user, ShiftService service, CancellationToken ct) =>
-            await service.GetCurrentAsync(user.StaffId(), ct) is { } shift ? Results.Ok(shift) : Results.NoContent()).RequirePermission(ShiftReaders);
+        shifts.MapGet("/current", async (int? cashBoxId, ClaimsPrincipal user, ShiftService service, CancellationToken ct) =>
+            await service.GetCurrentAsync(user.StaffId(), cashBoxId, ct) is { } shift ? Results.Ok(shift) : Results.NoContent()).RequirePermission(ShiftReaders);
 
         shifts.MapPost("/{id:int}/close", async (int id, CloseShiftRequest request, HttpContext http, ShiftService service, CancellationToken ct) =>
             await service.CloseAsync(id, request, http.User.StaffId(), await AllSalesAsync(http), ct)).RequirePermission(PermissionNames.CafeteriaShiftClose, PermissionNames.ReceptionShift);

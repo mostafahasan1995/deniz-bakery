@@ -101,7 +101,7 @@ public sealed class ReportService(GymDbContext db, GymClock clock, SettingsServi
         var money = await currencies.ConverterAsync(await settings.GetInputCurrencyAsync(ct), ct);
         var sales = await db.Sales.AsNoTracking()
             .Where(s => s.At >= start && s.At < end)
-            .Select(s => new { s.Id, s.At, s.Total, s.PriceCurrency, s.Currency, s.PaidAmount, s.ExchangeRate, s.CashierId, CashierName = s.Cashier!.FullName })
+            .Select(s => new { s.Id, s.At, s.Total, s.PriceCurrency, s.Currency, s.PaidAmount, s.ExchangeRate, s.CashierId, CashierName = s.Cashier!.FullName, OnAccount = s.DebtorName != null })
             .ToListAsync(ct);
         var lines = await db.SaleLines.AsNoTracking()
             .Where(l => l.Sale!.At >= start && l.Sale.At < end)
@@ -137,8 +137,9 @@ public sealed class ReportService(GymDbContext db, GymClock clock, SettingsServi
                 .Select(g => new StaffAmount(g.Key.CashierId, g.Key.CashierName, g.Count(), g.Sum(s => values[s.Id])))
                 .OrderByDescending(s => s.Total).ThenBy(s => s.StaffName)
                 .ToList(),
-            CurrencyTotals.Of(sales.Select(s => (s.Currency, s.PaidAmount, values[s.Id]))),
+            CurrencyTotals.Of(sales.Where(s => !s.OnAccount).Select(s => (s.Currency, s.PaidAmount, values[s.Id]))), // money taken
             money.Target,
-            (await RefundService.ValuesAsync(db, from, to, money, ct)).Where(r => r.Kind is null).Sum(r => r.Value));
+            (await RefundService.ValuesAsync(db, from, to, money, ct)).Where(r => r.Kind is null).Sum(r => r.Value),
+            sales.Where(s => s.OnAccount).Sum(s => values[s.Id]));
     }
 }

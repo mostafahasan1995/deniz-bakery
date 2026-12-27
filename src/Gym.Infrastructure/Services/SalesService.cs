@@ -64,7 +64,7 @@ public sealed class SalesService(GymDbContext db, GymClock clock, StockService s
         // One cashier's sales run one after the other, so a first sale on two tills opens only one shift.
         await ShiftService.LockCashierAsync(db, cashierId, ct);
         var now = clock.UtcNow;
-        var shift = await db.Shifts.FirstOrDefaultAsync(s => s.CashierId == cashierId && s.ClosedAt == null, ct);
+        var (shift, till) = await ShiftOfAsync(request.Payment?.CashBoxId, cashierId, sectionId, now, ct);
 
         // Before the sale: a new person is saved to get an id, and nothing of the sale may be saved with it.
         var debtor = request.OnAccount is { } account ? await DebtorAsync(account, ct) : null;
@@ -101,11 +101,10 @@ public sealed class SalesService(GymDbContext db, GymClock clock, StockService s
             });
         }
 
-        if (shift is null)
+        if (shift is null && !await ShiftOverAsync(cashierId, till, now, ct))
         {
-            // Selling without an open shift opens one, so every sale belongs to a shift. Its cash is in the prices' currency.
-            var box = await book.BoxOfPaymentAsync(null, request.Payment?.CashBoxId, null, sectionId, ct);
-            shift = await ShiftService.StartAsync(book, new CurrencyService(db, clock), cashierId, station, box, sale.PriceCurrency, now, ct);
+            // Selling without an open shift opens one. Its cash is in the prices' currency.
+            shift = await ShiftService.StartAsync(book, new CurrencyService(db, clock), cashierId, station, till, sale.PriceCurrency, now, ct);
             db.Shifts.Add(shift);
         }
 
@@ -121,7 +120,7 @@ public sealed class SalesService(GymDbContext db, GymClock clock, StockService s
         {
             sale.SetPayment(payment, request.CashReceived);
             sale.PaymentMethodId = await ListService.PaymentMethodOfAsync(db, request.Payment, ct);
-            sale.CashBoxId = await book.BoxOfPaymentAsync(sale.PaymentMethodId, request.Payment?.CashBoxId, shift.CashBoxId, sectionId, ct);
+            sale.CashBoxId = await book.BoxOfPaymentAsync(sale.PaymentMethodId, till, ct);
         }
 
         db.Sales.Add(sale);
@@ -133,6 +132,33 @@ public sealed class SalesService(GymDbContext db, GymClock clock, StockService s
         await transaction.CommitAsync(ct);
         return await GetReceiptAsync(sale.Id, ct);
     }
+
+    /// <summary>
+    /// The drawer of a sale and the cashier's shift that was open on it then. The till names its box (A1); without one (an
+    /// older app) it is the box of the cashier's shift, else the section's.
+    /// </summary>
+    private async Task<(Shift? Shift, int Box)> ShiftOfAsync(int? wanted, int cashierId, int sectionId, DateTime now, CancellationToken ct)
+    {
+        var till = await book.TillBoxAsync(wanted, cashierId, sectionId, ct);
+        if (wanted is not null)
+        {
+            return (await db.Shifts.FirstOrDefaultAsync(s => s.CashierId == cashierId && (s.CashBoxId == till || s.CashBoxId == null) && s.ClosedAt == null && s.OpenedAt <= now, ct), till);
+        }
+
+        var shift = await db.Shifts
+            .Where(s => s.CashierId == cashierId && s.OpenedAt <= now && (s.ClosedAt == null || s.ClosedAt > now)
+                        && !db.CashBoxes.Any(b => b.Id == s.CashBoxId && b.SectionId == AccountingIds.ReceptionSection))
+            .OrderByDescending(s => s.ClosedAt == null).ThenByDescending(s => s.CashBoxId == till).ThenByDescending(s => s.OpenedAt)
+            .FirstOrDefaultAsync(ct);
+        return (shift is { ClosedAt: null } ? shift : null, shift?.CashBoxId ?? till);
+    }
+
+    /// <summary>
+    /// True for a sale that came in late: the cashier closed the shift it was made in, or has worked on the box since. It
+    /// stays in no shift, and no shift is opened in the past.
+    /// </summary>
+    private Task<bool> ShiftOverAsync(int cashierId, int boxId, DateTime at, CancellationToken ct) =>
+        db.Shifts.AnyAsync(s => s.CashierId == cashierId && s.CashBoxId == boxId && (s.ClosedAt > at || s.OpenedAt > at), ct);
 
     /// <summary>The section and warehouse of a sale; an unknown one (or none, an app from before A1) is the cafeteria's.</summary>
     private async Task<(int SectionId, int WarehouseId)> PlaceAsync(CreateSaleRequest request, CancellationToken ct)
@@ -148,7 +174,7 @@ public sealed class SalesService(GymDbContext db, GymClock clock, StockService s
     }
 
     /// <summary>The money into its box, or (on the server) the debt of the person it is on account of.</summary>
-    private async Task RecordAsync(Sale sale, Shift shift, CancellationToken ct)
+    private async Task RecordAsync(Sale sale, Shift? shift, CancellationToken ct)
     {
         if (sale.PaidAmount == 0)
         {
@@ -158,7 +184,7 @@ public sealed class SalesService(GymDbContext db, GymClock clock, StockService s
         if (sale.CashBoxId is { } box)
         {
             var movement = await book.AddAsync(
-                box, CashMovementType.Sale, sale.Currency, sale.PaidAmount, sale.CashierId, rate: sale.ExchangeRate, shiftId: shift.CashBoxId == box ? shift.Id : null, ct: ct);
+                box, CashMovementType.Sale, sale.Currency, sale.PaidAmount, sale.CashierId, rate: sale.ExchangeRate, shiftId: shift?.CashBoxId == box ? shift.Id : null, ct: ct);
             movement.SaleId = sale.Id;
             movement.Number = sale.Number;
         }
@@ -196,6 +222,13 @@ public sealed class SalesService(GymDbContext db, GymClock clock, StockService s
 
         var name = Guard.Optional(account.PersonName, "Name", Person.NameMaxLength) ?? throw new DomainException("debtor_required", "Choose who pays later.");
         var phone = Guard.Optional(PhoneNumber.Normalize(account.PersonPhone), "Phone", Person.PhoneMaxLength);
+        if (Locks.IsPostgres(db))
+        {
+            // Two tills adding the same person at once: the second one waits and finds the first one's.
+            var key = name + "|" + phone;
+            await db.Database.ExecuteSqlAsync($"SELECT pg_advisory_xact_lock(7302, hashtext({key}))", ct);
+        }
+
         var person = await db.People.FirstOrDefaultAsync(p => p.Name == name && p.Phone == phone, ct);
         if (person is null)
         {

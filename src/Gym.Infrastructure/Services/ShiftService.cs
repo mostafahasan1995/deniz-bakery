@@ -2,55 +2,73 @@ namespace Gym.Infrastructure.Services;
 
 /// <summary>
 /// Shifts of a cash box (the tills and, since A1, the reception): open, close with the cash counted per currency, hand over
-/// to the next one, and the summary. The expected cash is the opening plus what went in and out of the shift's box.
+/// to the next one, and the summary. A person has one open shift per box. The expected cash is what the box holds at that
+/// moment (<see cref="CashBook.BalanceAtAsync"/>), whoever's shift moved the money, so two shifts on one box are both
+/// counted against the box, and a count that arrives late is compared with the balance at its own time.
 /// </summary>
 public sealed class ShiftService(GymDbContext db, GymClock clock, SettingsService settings, CurrencyService currencies)
 {
     private readonly CashBook book = new(db, clock);
 
-    /// <summary>Opens a shift on the cafeteria's box, or returns the cashier's shift that is already open.</summary>
+    /// <summary>Opens a shift on the cafeteria's box, or returns the cashier's shift that is already open there.</summary>
     public Task<ShiftDto> OpenAsync(OpenShiftRequest request, int cashierId, CancellationToken ct = default) =>
         OpenAsync(request, cashierId, AccountingIds.CafeteriaSection, ct);
 
     /// <summary>
-    /// Opens a shift, or returns the cashier's shift that is already open. The box is the one asked for, else the
-    /// section's. With an opening counted per currency (A1) the box's balance follows the count.
+    /// Opens a shift, or returns the cashier's shift that is already open on the box. The box is the one asked for, else the
+    /// section's. With an opening counted per currency (A1) a difference with what the box held is recorded; one amount from
+    /// an older app only says what a box holds that was never counted, otherwise the shift starts with what the box holds.
     /// </summary>
-    public async Task<ShiftDto> OpenAsync(OpenShiftRequest request, int cashierId, int sectionId, CancellationToken ct = default)
+    /// <param name="refuseBox">Online: 403 <c>box_not_allowed</c> for a box this login may not use (a station's shift goes to the section's).</param>
+    public async Task<ShiftDto> OpenAsync(OpenShiftRequest request, int cashierId, int sectionId, CancellationToken ct = default, bool refuseBox = false)
     {
         ArgumentNullException.ThrowIfNull(request);
         var station = Guard.Required(request.Station, "Station", CheckIn.StationMaxLength);
         var currency = await settings.GetInputCurrencyAsync(ct);
         var counted = request.Opening is { } typed ? CashBook.Check(typed, "Opening cash") : null;
-        var openingCash = counted is null
-            ? CurrencyRules.CheckAmount(request.OpeningCash, currency, "Opening cash")
-            : await WorthAsync(counted, currency, ct);
+        var openingCash = CurrencyRules.CheckAmount(request.OpeningCash, currency, "Opening cash");
         await using var transaction = await Transactions.BeginAsync(db, ct);
         await LockCashierAsync(db, cashierId, ct);
-        var shift = await db.Shifts.FirstOrDefaultAsync(s => s.CashierId == cashierId && s.ClosedAt == null, ct);
+        var box = await book.TillBoxAsync(request.CashBoxId, cashierId, sectionId, ct);
+        if (refuseBox && request.CashBoxId is { } wanted && wanted != box)
+        {
+            throw await db.CashBoxes.AnyAsync(b => b.Id == wanted, ct)
+                ? new ForbiddenException("box_not_allowed", "The manager has not allowed this cash box for this login.")
+                : new NotFoundException("cash_box_not_found", $"Cash box {wanted} does not exist.");
+        }
+
+        var shift = await db.Shifts.FirstOrDefaultAsync(s => s.CashierId == cashierId && s.ClosedAt == null && (s.CashBoxId == box || s.CashBoxId == null), ct);
         if (shift is null)
         {
-            var box = await book.BoxOfPaymentAsync(null, request.CashBoxId, null, sectionId, ct);
-            var opening = counted ?? CurrencyAmounts.Of(currency, openingCash);
+            await LockBoxAsync(box, ct);
+            var now = clock.UtcNow;
+            var held = await book.BalanceAtAsync(box, now, ct: ct);
+            var opening = counted ?? held;
+
+            // An app from before A1 on a box that was never counted: its amount says what is in there.
+            var onlyAmount = counted is null && openingCash > 0 && !await book.WasCountedAsync(box, currency, ct: ct);
             shift = new Shift
             {
                 CashierId = cashierId,
                 Station = station,
-                OpeningCash = openingCash,
+                OpeningCash = onlyAmount ? openingCash : Worth(opening, await currencies.ConverterAsync(currency, ct), now),
                 CashCurrency = currency,
-                OpenedAt = clock.UtcNow,
+                OpenedAt = now,
                 CashBoxId = box,
-                OpeningUsd = opening.Usd,
-                OpeningSyp = opening.Syp,
+                OpeningUsd = onlyAmount ? null : opening.Usd,
+                OpeningSyp = onlyAmount ? null : opening.Syp,
+                OpeningCounted = counted is not null,
             };
-            db.Shifts.Add(shift);
-            await db.SaveChangesOrConflictAsync(ct);
-            await HoldAsync(box, cashierId, ct);
-            if (counted is not null)
+            if (counted is not null && db.Scope == ModelScope.Server)
             {
-                await AlignAsync(shift, counted, cashierId, ct);
+                await CountOpeningAsync(shift, box, counted.Minus(held), cashierId, ct);
+            }
+            else
+            {
+                db.Shifts.Add(shift);
             }
 
+            await HoldAsync(box, cashierId, ct);
             await db.SaveChangesOrConflictAsync(ct);
         }
 
@@ -58,14 +76,10 @@ public sealed class ShiftService(GymDbContext db, GymClock clock, SettingsServic
         return await GetAsync(shift.Id, ct);
     }
 
-    /// <summary>
-    /// The shift of a first sale without one: it starts with what the last count left in the box. Its cash is in the
-    /// currency of the prices.
-    /// </summary>
+    /// <summary>The shift of a first sale without one: it starts with what the box holds. Its cash is in the currency of the prices.</summary>
     internal static async Task<Shift> StartAsync(CashBook book, CurrencyService currencies, int cashierId, string station, int boxId, Currency currency, DateTime now, CancellationToken ct)
     {
-        var opening = await book.CarriedAsync(boxId, ct);
-        opening = new CurrencyAmounts(Math.Max(0, opening.Usd), Math.Max(0, opening.Syp));
+        var opening = await book.BalanceAtAsync(boxId, now, ct: ct);
         return new Shift
         {
             CashierId = cashierId,
@@ -79,14 +93,25 @@ public sealed class ShiftService(GymDbContext db, GymClock clock, SettingsServic
         };
     }
 
-    /// <summary>Locks the cashier's staff row until the transaction ends (serializes his shift opening).</summary>
+    /// <summary>Locks the cashier's staff row until the transaction ends (serializes his shift opening; rows that point to him can still be added).</summary>
     internal static Task LockCashierAsync(GymDbContext db, int cashierId, CancellationToken ct) =>
         Locks.IsPostgres(db)
-            ? db.Database.ExecuteSqlAsync($"SELECT 1 FROM staff WHERE id = {cashierId} FOR UPDATE", ct)
+            ? db.Database.ExecuteSqlAsync($"SELECT 1 FROM staff WHERE id = {cashierId} FOR NO KEY UPDATE", ct)
             : Task.CompletedTask;
 
-    public async Task<ShiftDto?> GetCurrentAsync(int cashierId, CancellationToken ct = default) =>
-        (await ListAsync(db.Shifts.AsNoTracking().Where(s => s.CashierId == cashierId && s.ClosedAt == null), ct)).FirstOrDefault();
+    /// <summary>Counts of a box run one after the other, and wait for the movements that are being saved.</summary>
+    private Task LockBoxAsync(int boxId, CancellationToken ct) =>
+        Locks.IsPostgres(db)
+            ? db.Database.ExecuteSqlAsync($"SELECT 1 FROM cash_boxes WHERE id = {boxId} FOR NO KEY UPDATE", ct)
+            : Task.CompletedTask;
+
+    /// <summary>The cashier's open shift on a box (null: on any box, the newest one).</summary>
+    public async Task<ShiftDto?> GetCurrentAsync(int cashierId, int? cashBoxId = null, CancellationToken ct = default) =>
+        (await ListAsync(
+            db.Shifts.AsNoTracking()
+                .Where(s => s.CashierId == cashierId && s.ClosedAt == null && (cashBoxId == null || s.CashBoxId == cashBoxId || s.CashBoxId == null))
+                .OrderByDescending(s => s.OpenedAt).ThenByDescending(s => s.Id),
+            ct)).FirstOrDefault();
 
     public async Task<ShiftDto> GetAsync(int id, CancellationToken ct = default) =>
         (await ListAsync(db.Shifts.AsNoTracking().Where(s => s.Id == id), ct)).SingleOrDefault()
@@ -117,23 +142,31 @@ public sealed class ShiftService(GymDbContext db, GymClock clock, SettingsServic
             throw new NotFoundException("staff_not_found", $"Staff member {next} does not exist.");
         }
 
-        // A1: what was counted per currency (an app from before A1 sends one amount), against what the box should hold.
+        if (shift.CashBoxId is { } locked)
+        {
+            await LockBoxAsync(locked, ct);
+        }
+
+        // A1: what was counted per currency (an app from before A1 sends one amount), against what the box holds now.
+        var now = clock.UtcNow;
         var typed = request.Counted is { } amounts ? CashBook.Check(amounts, "The closing cash") : null;
-        var before = await GetSummaryAsync(id, staffId, isAdmin, ct);
+        var before = await GetSummaryAsync(id, staffId, isAdmin, now, ct);
         var expected = before.Cash!.Expected;
-        shift.Close(request.ClosingCash ?? (typed is null ? (decimal?)null : await WorthAsync(typed, shift.CashCurrency, ct)), request.Note, clock.UtcNow);
+        var missing = await book.MissingAsync(shift, ct);
+        shift.Close(request.ClosingCash ?? (typed is null ? (decimal?)null : await WorthAsync(typed, shift.CashCurrency, ct)), request.Note, now);
         var counted = typed ?? (request.ClosingCash is { } cash ? ShiftCashRules.CountedFrom(cash, before.ExpectedCash, shift.CashCurrency, expected) : null);
         shift.ClosingUsd = counted?.Usd;
         shift.ClosingSyp = counted?.Syp;
         shift.HandedToId = request.HandToStaffId;
-        shift.StockCountId = request.StockCountId;
+        shift.StockCountId = await StockCountAsync(request.StockCountId, options, ct);
         shift.ClosedOffline = options?.Offline ?? false;
         shift.CloseSyncedAt = options is null ? shift.ClosedAt : options.SyncedAt;
         if (shift.CashBoxId is { } box)
         {
-            if (counted is not null)
+            (shift.ExpectedUsd, shift.ExpectedSyp) = (expected.Usd, expected.Syp);
+            if (counted is not null && db.Scope == ModelScope.Server)
             {
-                await CountAsync(shift, box, expected, counted, staffId, ct);
+                await CountAsync(shift, box, missing, counted.Minus(expected), staffId, ct);
             }
 
             if (request.HandToStaffId is { } holder)
@@ -147,67 +180,70 @@ public sealed class ShiftService(GymDbContext db, GymClock clock, SettingsServic
         return await GetSummaryAsync(id, staffId, isAdmin, ct);
     }
 
-    /// <summary>
-    /// The count of a close, on the server: the difference is a visible movement of the box. The first count of a box in a
-    /// currency also sets what it had before its first movement (its opening balance).
-    /// </summary>
-    private async Task CountAsync(Shift shift, int boxId, CurrencyAmounts expected, CurrencyAmounts counted, int staffId, CancellationToken ct)
+    /// <summary>The stock count of a handover: online it must exist; a station's close is never refused for it.</summary>
+    private async Task<int?> StockCountAsync(int? id, ShiftCloseOptions? options, CancellationToken ct)
     {
-        if (db.Scope != ModelScope.Server)
+        if (id is null || db.Scope != ModelScope.Server || await db.StockCounts.AnyAsync(c => c.Id == id, ct))
         {
-            return;
+            return id;
         }
 
-        var difference = counted.Minus(expected);
-        var missing = expected.Minus(await book.BalanceAsync(boxId, ct));
-        var alone = !await OthersOpenAsync(shift, boxId, ct);
+        if (options is null)
+        {
+            throw new NotFoundException("stock_count_not_found", $"Stock count {id} does not exist.");
+        }
+
+        return null;
+    }
+
+    /// <summary>
+    /// The count of a close, on the server: <paramref name="difference"/> with what the box held is a visible movement at the
+    /// time of the close. The first count ever of a box in a currency sets its opening balance instead: what an older app
+    /// typed at the opening (<paramref name="missing"/>), else the whole difference.
+    /// </summary>
+    private async Task CountAsync(Shift shift, int boxId, CurrencyAmounts missing, CurrencyAmounts difference, int staffId, CancellationToken ct)
+    {
         foreach (var currency in CashBook.Currencies)
         {
-            if (alone && missing.In(currency) != 0 && !await HasOpeningAsync(boxId, currency, ct))
+            var rest = missing.In(currency) + difference.In(currency);
+            if (!shift.OpeningCounted && !await book.WasCountedAsync(boxId, currency, shift.Id, ct))
             {
-                await AddOpeningAsync(shift, boxId, currency, missing.In(currency), staffId, ct);
+                var first = missing.In(currency) != 0 ? missing.In(currency) : rest;
+                rest -= first;
+                if (first != 0)
+                {
+                    await book.AddAsync(
+                        boxId, CashMovementType.OpeningBalance, currency, first, staffId, clock.ToLocalDate(shift.OpenedAt), shiftId: shift.Id, at: shift.OpenedAt, ct: ct);
+                }
             }
 
-            if (difference.In(currency) != 0)
+            if (rest != 0)
             {
-                await book.AddAsync(boxId, CashMovementType.CountDifference, currency, difference.In(currency), staffId, shiftId: shift.Id, ct: ct);
+                await book.AddAsync(
+                    boxId, CashMovementType.CountDifference, currency, rest, staffId, shiftId: shift.Id, at: shift.ClosedAt, countOf: shift.Id, ct: ct);
             }
         }
     }
 
-    /// <summary>A shift opened with a count per currency: the box's balance follows it (the first time as its opening balance).</summary>
-    private async Task AlignAsync(Shift shift, CurrencyAmounts counted, int staffId, CancellationToken ct)
+    /// <summary>
+    /// A shift opened with a count per currency, on the server: the box holds what was counted (the first time ever as its
+    /// opening balance, later with a visible difference). Saves the shift.
+    /// </summary>
+    private async Task CountOpeningAsync(Shift shift, int boxId, CurrencyAmounts difference, int staffId, CancellationToken ct)
     {
-        if (db.Scope != ModelScope.Server || shift.CashBoxId is not { } boxId || await OthersOpenAsync(shift, boxId, ct))
-        {
-            return;
-        }
-
-        var difference = counted.Minus(await book.BalanceAsync(boxId, ct));
+        var types = new Dictionary<Currency, CashMovementType>();
         foreach (var currency in CashBook.Currencies.Where(c => difference.In(c) != 0))
         {
-            if (await HasOpeningAsync(boxId, currency, ct))
-            {
-                await book.AddAsync(boxId, CashMovementType.CountDifference, currency, difference.In(currency), staffId, shiftId: shift.Id, ct: ct);
-            }
-            else
-            {
-                await AddOpeningAsync(shift, boxId, currency, difference.In(currency), staffId, ct);
-            }
+            types[currency] = await book.WasCountedAsync(boxId, currency, ct: ct) ? CashMovementType.CountDifference : CashMovementType.OpeningBalance;
         }
-    }
 
-    private Task<bool> OthersOpenAsync(Shift shift, int boxId, CancellationToken ct) =>
-        db.Shifts.AnyAsync(s => s.Id != shift.Id && s.CashBoxId == boxId && s.ClosedAt == null, ct);
-
-    private Task<bool> HasOpeningAsync(int boxId, Currency currency, CancellationToken ct) =>
-        db.CashMovements.AnyAsync(m => m.CashBoxId == boxId && m.Currency == currency && m.Type == CashMovementType.OpeningBalance, ct);
-
-    private async Task AddOpeningAsync(Shift shift, int boxId, Currency currency, decimal amount, int staffId, CancellationToken ct)
-    {
-        var opening = await book.AddAsync(
-            boxId, CashMovementType.OpeningBalance, currency, amount, staffId, clock.ToLocalDate(shift.OpenedAt), shiftId: shift.Id, ct: ct);
-        opening.At = shift.OpenedAt;
+        db.Shifts.Add(shift);
+        await db.SaveChangesOrConflictAsync(ct);
+        foreach (var (currency, type) in types)
+        {
+            await book.AddAsync(
+                boxId, type, currency, difference.In(currency), staffId, clock.ToLocalDate(shift.OpenedAt), shiftId: shift.Id, at: shift.OpenedAt, countOf: shift.Id, ct: ct);
+        }
     }
 
     /// <summary>The box is on this person's name now.</summary>
@@ -228,9 +264,10 @@ public sealed class ShiftService(GymDbContext db, GymClock clock, SettingsServic
 
     /// <summary>
     /// The shift a close operation means (H2): <paramref name="shiftId"/> when it is a server shift (above 0), otherwise the
-    /// cashier's open shift (one opened on a cafeteria PC while offline has no server id yet).
+    /// cashier's open shift (one opened on a cafeteria PC while offline has no server id yet), the one on the PC's box
+    /// (<paramref name="cashBoxId"/>) first.
     /// </summary>
-    public async Task<int> ShiftToCloseAsync(int? shiftId, int cashierId, CancellationToken ct = default)
+    public async Task<int> ShiftToCloseAsync(int? shiftId, int cashierId, int? cashBoxId = null, CancellationToken ct = default)
     {
         if (shiftId is { } given && given > 0)
         {
@@ -239,6 +276,7 @@ public sealed class ShiftService(GymDbContext db, GymClock clock, SettingsServic
 
         return await db.Shifts.AsNoTracking()
                    .Where(s => s.CashierId == cashierId && s.ClosedAt == null)
+                   .OrderByDescending(s => s.CashBoxId == cashBoxId).ThenByDescending(s => s.OpenedAt)
                    .Select(s => (int?)s.Id)
                    .FirstOrDefaultAsync(ct)
                ?? throw new NotFoundException("no_open_shift", "This cashier has no open shift to close.");
@@ -246,30 +284,43 @@ public sealed class ShiftService(GymDbContext db, GymClock clock, SettingsServic
 
     /// <summary>
     /// The shift's figures in its cash currency. A sale recorded in the other currency (the input currency changed while
-    /// the shift was open) counts at what it is worth in the shift's currency (<see cref="MoneyConverter"/>).
+    /// the shift was open) counts at what it is worth in the shift's currency (<see cref="MoneyConverter"/>). The box:
+    /// expected = what it holds now (kept at the close), in and out = everything that moved in it during the shift, opening =
+    /// what it held before that.
     /// </summary>
-    public async Task<ShiftSummaryDto> GetSummaryAsync(int id, int staffId, bool isAdmin, CancellationToken ct = default)
+    public Task<ShiftSummaryDto> GetSummaryAsync(int id, int staffId, bool isAdmin, CancellationToken ct = default) =>
+        GetSummaryAsync(id, staffId, isAdmin, clock.UtcNow, ct);
+
+    private async Task<ShiftSummaryDto> GetSummaryAsync(int id, int staffId, bool isAdmin, DateTime now, CancellationToken ct)
     {
         var shift = await GetAsync(id, ct);
         EnsureCanSee(shift.CashierId, staffId, isAdmin);
 
         // A reception PC has no sales (its shifts take subscriptions).
         var hasSales = db.Scope != ModelScope.Reception;
+
+        // A close made offline before a sale the server already had in the shift: the sale is not in the count.
         var sales = !hasSales ? [] : await db.Sales.AsNoTracking()
-            .Where(s => s.ShiftId == id)
+            .Where(s => s.ShiftId == id && (s.Shift!.ExpectedUsd == null || s.At <= s.Shift.ClosedAt))
             .Select(s => new ShiftSale(
                 s.Id, s.At, s.Total, s.PriceCurrency, s.Currency, s.PaidAmount, s.ExchangeRate, s.CashBoxId, s.DebtorName != null, s.PaymentMethodId))
             .ToListAsync(ct);
         var lines = !hasSales ? [] : await db.SaleLines.AsNoTracking()
-            .Where(l => l.Sale!.ShiftId == id)
+            .Where(l => l.Sale!.ShiftId == id && (l.Sale.Shift!.ExpectedUsd == null || l.Sale.At <= l.Sale.Shift.ClosedAt))
             .Select(l => new ShiftSaleLine(l.SaleId, l.ProductId, l.Product!.NameEn, l.Product.NameAr, l.Quantity, l.LineTotal))
             .ToListAsync(ct);
-        var movements = shift.CashBoxId is not { } boxId ? [] : (await db.CashMovements.AsNoTracking()
-                .Where(m => m.ShiftId == id && m.CashBoxId == boxId)
-                .Select(m => new ShiftMovement(m.Type, m.Currency, m.Amount, m.ExchangeRate, m.At, m.SaleId, m.ReversesId != null))
-                .ToListAsync(ct))
-            .Where(m => ShiftCashRules.IsShiftCash(m.Type))
-            .ToList();
+        var row = await db.Shifts.AsNoTracking().SingleAsync(s => s.Id == id, ct);
+        var (openedAt, closedAt, end) = (row.OpenedAt, row.ClosedAt, row.ClosedAt ?? now);
+
+        // What moved in the box during the shift, in any shift; not its own counts, and not what came in after a count that had it.
+        var movements = row.CashBoxId is not { } boxId ? [] : await db.CashMovements.AsNoTracking()
+            .Where(m => m.CashBoxId == boxId && m.Type != CashMovementType.OpeningBalance && m.AdjustsId == null
+                        && !db.CashMovements.Any(a => a.AdjustsId == m.Id)
+                        && (m.ShiftId == id
+                            ? m.Type != CashMovementType.CountDifference && m.At <= end
+                            : m.At > openedAt && (closedAt == null ? m.At <= end : m.At < closedAt)))
+            .Select(m => new ShiftMovement(m.Type, m.Currency, m.Amount, m.ExchangeRate, m.At, m.SaleId, m.ReversesId != null))
+            .ToListAsync(ct);
         var money = sales.Any(s => s.PriceCurrency != shift.CashCurrency) || movements.Any(m => m.Currency != shift.CashCurrency)
             ? await currencies.ConverterAsync(shift.CashCurrency, ct)
             : new MoneyConverter(shift.CashCurrency);
@@ -303,25 +354,51 @@ public sealed class ShiftService(GymDbContext db, GymClock clock, SettingsServic
         var onAccount = sales.Where(s => s.OnAccount).Sum(s => values[s.Id].Value);
         var cashSales = drawer.Keys.Sum(k => values[k].Value);
 
-        // The other cash of the shift: subscriptions, vouchers, transfers, refunds, another till's sale paid into this box.
+        // The other cash of the shift: subscriptions, vouchers, transfers, refunds, other shifts' sales in this box.
+        var moving = movements.Where(m => m is { Type: CashMovementType.Sale, Reverses: false, SaleId: not null }).Select(m => m.SaleId!.Value).ToHashSet();
         var others = movements
             .Where(m => m.Type != CashMovementType.Sale || m.Reverses || m.SaleId is not { } saleId || !drawer.ContainsKey(saleId))
             .Sum(m => money.Amount(m.Currency, m.Amount, m.Rate, m.At));
-        var expectedCash = shift.OpeningCash + cashSales + others;
-        var opening = shift.Opening ?? CurrencyAmounts.Of(shift.CashCurrency, shift.OpeningCash);
+        var ownSales = drawer.Values.Where(s => Unboxed(s) || moving.Contains(s.Id)).Sum(s => values[s.Id].Value);
         var moved = movements.Select(m => (m.Type, m.Currency, m.Amount))
             .Concat(sales.Where(Unboxed).Select(s => (CashMovementType.Sale, s.Currency, s.PaidAmount)))
             .ToList();
+        var typed = shift.Opening ?? CurrencyAmounts.Of(shift.CashCurrency, shift.OpeningCash);
+        var (inShift, cashLines) = ShiftCashRules.Of(CurrencyAmounts.Zero, moved, null, withCounts: true);
+        var expected = CashBook.Expected(row)
+                       ?? (row.ClosedAt is null && row.CashBoxId is { } open
+                           ? (await book.BalanceAtAsync(open, now, ct: ct)).Plus(await book.MissingAsync(row, ct))
+                           : typed.Plus(inShift.Expected)); // closed before A1
+        var opening = expected.Minus(inShift.Expected);
+        var expectedCash = (opening == typed ? shift.OpeningCash : await WorthAsync(opening, shift.CashCurrency, ct)) + ownSales + others;
         var counted = shift.Counted;
         if (counted is null && shift.ClosingCash is { } closing)
         {
-            counted = ShiftCashRules.CountedFrom(closing, expectedCash, shift.CashCurrency, ShiftCashRules.Of(opening, moved, null).Cash.Expected);
+            counted = ShiftCashRules.CountedFrom(closing, expectedCash, shift.CashCurrency, expected);
         }
 
-        var (cash, cashLines) = ShiftCashRules.Of(opening, moved, counted);
+        var cash = new ShiftCashDto(
+            opening, inShift.In, inShift.Out, expected, counted, counted?.Minus(expected), await OpeningDifferenceAsync(row, ct),
+            db.Scope != ModelScope.Server && (row.ClosedAt is null || row.CloseSyncedAt is null));
         var paid = CurrencyTotals.Of(values.Values.Where(v => !v.Sale.OnAccount).Select(v => (v.Sale.Currency, v.Sale.PaidAmount, v.Value)));
         return new ShiftSummaryDto(
             shift, sales.Count, salesTotal, expectedCash, shift.ClosingCash - expectedCash, products, paid, cash, cashLines, salesTotal - cashSales - onAccount, onAccount);
+    }
+
+    /// <summary>What was counted at the opening less what the box held then (null: the same, or not counted).</summary>
+    private async Task<CurrencyAmounts?> OpeningDifferenceAsync(Shift shift, CancellationToken ct)
+    {
+        if (!shift.OpeningCounted || shift.ClosedAt == shift.OpenedAt)
+        {
+            return null;
+        }
+
+        var rows = await db.CashMovements.AsNoTracking()
+            .Where(m => m.ShiftId == shift.Id && m.Type == CashMovementType.CountDifference && m.AdjustsId == null && m.At == shift.OpenedAt)
+            .Select(m => new { m.Currency, m.Amount })
+            .ToListAsync(ct);
+        var difference = CurrencyAmounts.Sum(rows.Select(m => (m.Currency, m.Amount)));
+        return difference.IsZero ? null : difference;
     }
 
     private sealed record ShiftSale(

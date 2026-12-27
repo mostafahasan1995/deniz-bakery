@@ -47,13 +47,16 @@ public sealed class AccountingMigrationTests : IAsyncLifetime
                 INSERT INTO expense_categories (id, code, name_en, name_ar, sort_order, is_active) VALUES
                   (1, '{ExpenseCategoryCodes.Salaries}', 'Salaries', 'رواتب', 1, true), (2, NULL, 'Rent', 'إيجار', 2, true);
                 SELECT setval(pg_get_serial_sequence('expense_categories', 'id'), 20);
+                INSERT INTO exchange_rates (date, syp_per_usd, entered_by_id, entered_at, kept) VALUES
+                  ('2026-12-01', 13000, 901, '2026-12-01 08:00Z', false), ('2026-12-10', 26000, 901, '2026-12-10 08:00Z', false);
                 INSERT INTO payroll_runs (id, year, month, currency, paid_on, paid_at, paid_by_id) VALUES (1, 2026, 11, 'Usd', '2026-12-01', '2026-12-01 09:00Z', 901);
                 INSERT INTO payroll_lines (run_id, staff_id, staff_name, monthly_salary, monthly_hours, overtime_multiplier, employed_days, days_in_month, base_salary,
                     allowance, overtime_minutes, overtime_pay, bonuses, deductions, penalty_deductions, absence_days, absence_deduction, unpaid_leave_days,
                     unpaid_leave_deduction, rule_allowances, rule_deductions, target_minutes, worked_minutes, notices) VALUES
                   (1, 900, 'Cashier', 200, 208, 1.5, 30, 30, 200, 0, 0, 0, 10, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, '');
                 INSERT INTO expenses (category_id, date, amount, currency, created_by_id, created_at, payroll_run_id) VALUES
-                  (1, '2026-12-01', 210, 'Usd', 901, '2026-12-01 09:00Z', 1), (2, '2026-12-05', 90, 'Usd', 901, '2026-12-05 09:00Z', NULL);
+                  (1, '2026-12-01', 210, 'Usd', 901, '2026-12-01 09:00Z', 1), (2, '2026-12-05', 90, 'Usd', 901, '2026-12-05 09:00Z', NULL),
+                  (2, '2026-11-20', 26000, 'Syp', 901, '2026-12-01 09:00Z', NULL), (2, '2026-12-06', 1300000, 'Syp', 901, '2026-12-15 09:00Z', NULL);
                 UPDATE payroll_runs SET expense_id = (SELECT id FROM expenses WHERE payroll_run_id = 1);
                 """;
             await db.Database.ExecuteSqlRawAsync(seed); // test data only
@@ -66,7 +69,7 @@ public sealed class AccountingMigrationTests : IAsyncLifetime
 
         await using var check = database.CreateContext();
         Assert.Empty(await check.Database.GetPendingMigrationsAsync());
-        Assert.Equal((3, 5, 2, 2, 1, 1), (
+        Assert.Equal((3, 5, 2, 4, 1, 1), (
             await check.Sales.CountAsync(), await check.StockMovements.CountAsync(), await check.Shifts.CountAsync(), await check.Expenses.CountAsync(),
             await check.PayrollRuns.CountAsync(), await check.PayrollLines.CountAsync()));
 
@@ -76,13 +79,18 @@ public sealed class AccountingMigrationTests : IAsyncLifetime
         Assert.Equal(new[] { (2, 3m), (1, 7m) }, (await stock.GetLevelsAsync(null, false)).Select(l => (l.ProductId, l.Stock)));
         Assert.All(await check.Products.ToListAsync(), p => Assert.Equal((ProductUnit.Piece, true, true), (p.Unit, p.IsForSale, p.TracksStock)));
 
+        // Each old expense has the rate of its day (the first one after, before any rate), so 1,300,000 pounds stay 100 dollars.
+        Assert.Equal(
+            new[] { (new DateOnly(2026, 11, 20), (decimal?)13_000m), (new DateOnly(2026, 12, 1), 13_000m), (new DateOnly(2026, 12, 5), 13_000m), (new DateOnly(2026, 12, 6), 13_000m) },
+            (await check.Expenses.OrderBy(x => x.Date).ToListAsync()).Select(x => (x.Date, x.ExchangeRate)));
+
         // Totals.
         var settings = new SettingsService(check, clock);
         var currencies = new CurrencyService(check, clock);
         var profit = await new FinanceService(check, clock, settings, currencies).ProfitAsync(new DateOnly(2026, 12, 1), new DateOnly(2026, 12, 31));
-        Assert.Equal((13m, 300m, 0m, 0m, -287m), (profit.Cafeteria, profit.Expenses, profit.Purchases, profit.Refunds, profit.Profit));
+        Assert.Equal((13m, 400m, 0m, 0m, -387m), (profit.Cafeteria, profit.Expenses, profit.Purchases, profit.Refunds, profit.Profit));
         var sections = await new SectionReportService(check, clock, settings, currencies).ProfitAsync(new DateOnly(2026, 12, 1), new DateOnly(2026, 12, 31));
-        Assert.Equal((13m, 210m, -287m), (sections.Sections.Single(s => s.SectionId == AccountingIds.CafeteriaSection).Sales, sections.Salaries, sections.Profit));
+        Assert.Equal((13m, 210m, -387m), (sections.Sections.Single(s => s.SectionId == AccountingIds.CafeteriaSection).Sales, sections.Salaries, sections.Profit));
 
         // The open shift works on the cafeteria's box; its close expects the sales from before and after the upgrade.
         var shifts = new ShiftService(check, clock, settings, currencies);

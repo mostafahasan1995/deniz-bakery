@@ -27,8 +27,10 @@ public class Warehouse
 }
 
 /// <summary>A stock transfer, issue or waste. Server only (its stock movements reach the tills by the sync).</summary>
-public class StockDocument : ICancellable
+public class StockDocument : ICancellable, IRequested
 {
+    public Guid? RequestId { get; set; }
+
     public int Id { get; set; }
 
     public StockDocumentKind Kind { get; set; }
@@ -110,8 +112,10 @@ public class Supplier
 }
 
 /// <summary>A purchase bill, or goods given back (<see cref="PurchaseKind.Return"/>). Server only.</summary>
-public class Purchase : ICancellable
+public class Purchase : ICancellable, IRequested
 {
+    public Guid? RequestId { get; set; }
+
     public const int SupplierBillNoMaxLength = 64;
     public const int NoteMaxLength = 500;
 
@@ -252,8 +256,10 @@ public class PayrollDebt
 }
 
 /// <summary>Money given back for a sale or a subscription. Server only.</summary>
-public class Refund
+public class Refund : IRequested
 {
+    public Guid? RequestId { get; set; }
+
     public int Id { get; set; }
 
     public RefundKind Kind { get; set; }

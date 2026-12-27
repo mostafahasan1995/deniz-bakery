@@ -68,6 +68,12 @@ public class StockCountLine
     public DateTime? CountedAt { get; set; }
 
     public int? CountedById { get; set; }
+
+    /// <summary>
+    /// The newest stock movement when the quantity was counted (A1): one with a higher id and an earlier time was made before
+    /// the count on a station and came in later, so the counted goods already lack it.
+    /// </summary>
+    public long? LastMovementId { get; set; }
 }
 
 /// <summary>The rules of a stock count and of the report week (H2).</summary>

@@ -28,6 +28,14 @@ public interface ICancellable
     string? CancelReason { get; set; }
 }
 
+/// <summary>A document the app makes with an id of its own (one per form), so sending it twice records it once.</summary>
+public interface IRequested
+{
+    int Id { get; }
+
+    Guid? RequestId { get; set; }
+}
+
 public static class CancelRules
 {
     public const int ReasonMaxLength = 300;
@@ -174,6 +182,14 @@ public class CashMovement
 
     public long? ReversesId { get; set; }
 
+    /// <summary>
+    /// On a count difference: the movement that reached the server after a count of the box although it was made before it.
+    /// The counted cash already had it, so this row takes it out again at the time of the count.
+    /// </summary>
+    public long? AdjustsId { get; set; }
+
+    public CashMovement? Adjusts { get; set; }
+
     /// <summary>The movement that takes this one back, now.</summary>
     public CashMovement Reversal(int staffId, string reason, DateOnly day, DateTime nowUtc, int? shiftId) => new()
     {
@@ -200,8 +216,10 @@ public class CashMovement
 }
 
 /// <summary>Money moved between two boxes (two movements). Server only.</summary>
-public class CashTransfer : ICancellable
+public class CashTransfer : ICancellable, IRequested
 {
+    public Guid? RequestId { get; set; }
+
     public int Id { get; set; }
 
     public long Number { get; set; }
@@ -230,8 +248,10 @@ public class CashTransfer : ICancellable
 }
 
 /// <summary>A receipt or payment voucher, each kind with its own numbers. Server only.</summary>
-public class Voucher : ICancellable
+public class Voucher : ICancellable, IRequested
 {
+    public Guid? RequestId { get; set; }
+
     public const int PartyMaxLength = 200;
     public const int ReasonMaxLength = 300;
 

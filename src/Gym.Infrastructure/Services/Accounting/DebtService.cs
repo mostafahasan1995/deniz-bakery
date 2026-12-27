@@ -111,9 +111,10 @@ public sealed class DebtService(GymDbContext db, GymClock clock)
 
             var worth = WorthOf(owed, currency, run.Currency, rate);
             var part = Math.Min(left, worth);
-            if (part <= 0)
+            var settled = part <= 0 ? 0 : part == worth ? owed : Math.Min(owed, VoucherService.Settled(part, run.Currency, currency, rate));
+            if (settled == 0)
             {
-                continue;
+                continue; // worth less than the smallest unit of the debt's currency
             }
 
             db.DebtMovements.Add(new DebtMovement
@@ -123,7 +124,7 @@ public sealed class DebtService(GymDbContext db, GymClock clock)
                 At = clock.UtcNow,
                 Kind = AccountEntryKind.PayrollDeduction,
                 Currency = currency,
-                Amount = -(part == worth ? owed : Math.Min(owed, VoucherService.Settled(part, run.Currency, currency, rate))),
+                Amount = -settled,
                 PayrollRunId = run.Id,
                 Note = FormattableString.Invariant($"{run.Month:D2}/{run.Year}"),
             });

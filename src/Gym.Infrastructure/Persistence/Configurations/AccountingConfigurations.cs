@@ -16,6 +16,10 @@ internal static class AccountingColumns
         b.Property(x => x.CancelReason).HasMaxLength(CancelRules.ReasonMaxLength);
         b.HasOne<StaffMember>().WithMany().HasForeignKey(x => x.CancelledById).OnDelete(DeleteBehavior.Restrict);
     }
+
+    /// <summary>One document per request id of an app (<c>ux_…_request</c>).</summary>
+    public static void Requested<T>(this EntityTypeBuilder<T> b, string table)
+        where T : class, IRequested => b.HasIndex(x => x.RequestId).IsUnique().HasDatabaseName($"ux_{table}_request");
 }
 
 internal sealed class SectionConfiguration : IEntityTypeConfiguration<Section>
@@ -71,6 +75,7 @@ internal sealed class CashMovementConfiguration : IEntityTypeConfiguration<CashM
 
         // One movement is reversed once.
         b.HasIndex(m => m.ReversesId).IsUnique().HasDatabaseName("ux_cash_movements_reverses");
+        b.HasOne(m => m.Adjusts).WithMany().HasForeignKey(m => m.AdjustsId).OnDelete(DeleteBehavior.NoAction);
     }
 }
 
@@ -87,6 +92,7 @@ internal sealed class CashTransferConfiguration : IEntityTypeConfiguration<CashT
         b.HasOne<CashBox>().WithMany().HasForeignKey(x => x.ToBoxId).OnDelete(DeleteBehavior.Restrict);
         b.HasOne<StaffMember>().WithMany().HasForeignKey(x => x.CreatedById).OnDelete(DeleteBehavior.Restrict);
         b.HasIndex(x => x.Number).IsUnique().HasDatabaseName("ux_cash_transfers_number");
+        b.Requested("cash_transfers");
         b.HasIndex(x => x.Date);
     }
 }
@@ -111,6 +117,7 @@ internal sealed class VoucherConfiguration : IEntityTypeConfiguration<Voucher>
         b.HasOne<Person>().WithMany().HasForeignKey(v => v.PersonId).OnDelete(DeleteBehavior.Restrict);
         b.HasOne<StaffMember>().WithMany().HasForeignKey(v => v.CreatedById).OnDelete(DeleteBehavior.Restrict);
         b.HasIndex(v => new { v.Kind, v.Number }).IsUnique().HasDatabaseName("ux_vouchers_number");
+        b.Requested("vouchers");
         b.HasIndex(v => v.Date);
         b.HasIndex(v => v.SaleId);
     }
@@ -159,6 +166,7 @@ internal sealed class StockDocumentConfiguration : IEntityTypeConfiguration<Stoc
         b.HasOne<StaffMember>().WithMany().HasForeignKey(d => d.CreatedById).OnDelete(DeleteBehavior.Restrict);
         b.HasMany(d => d.Lines).WithOne().HasForeignKey(l => l.DocumentId).OnDelete(DeleteBehavior.Cascade);
         b.HasIndex(d => new { d.Kind, d.Number }).IsUnique().HasDatabaseName("ux_stock_documents_number");
+        b.Requested("stock_documents");
         b.HasIndex(d => d.Date);
     }
 }
@@ -212,10 +220,11 @@ internal sealed class PurchaseConfiguration : IEntityTypeConfiguration<Purchase>
         b.HasOne(p => p.Supplier).WithMany().HasForeignKey(p => p.SupplierId).OnDelete(DeleteBehavior.Restrict);
         b.HasOne<Warehouse>().WithMany().HasForeignKey(p => p.WarehouseId).OnDelete(DeleteBehavior.Restrict);
         b.HasOne<Section>().WithMany().HasForeignKey(p => p.SectionId).OnDelete(DeleteBehavior.Restrict);
-        b.HasOne<Purchase>().WithMany().HasForeignKey(p => p.ReturnOfId).OnDelete(DeleteBehavior.Restrict);
+        b.HasOne<Purchase>().WithMany().HasForeignKey(p => p.ReturnOfId).OnDelete(DeleteBehavior.NoAction); // a data reset deletes both at once
         b.HasOne<StaffMember>().WithMany().HasForeignKey(p => p.CreatedById).OnDelete(DeleteBehavior.Restrict);
         b.HasMany(p => p.Lines).WithOne().HasForeignKey(l => l.PurchaseId).OnDelete(DeleteBehavior.Cascade);
         b.HasIndex(p => new { p.Kind, p.Number }).IsUnique().HasDatabaseName("ux_purchases_number");
+        b.Requested("purchases");
         b.HasIndex(p => p.Date);
     }
 }
@@ -294,6 +303,7 @@ internal sealed class RefundConfiguration : IEntityTypeConfiguration<Refund>
         b.HasOne<StaffMember>().WithMany().HasForeignKey(r => r.CreatedById).OnDelete(DeleteBehavior.Restrict);
         b.HasMany(r => r.Lines).WithOne().HasForeignKey(l => l.RefundId).OnDelete(DeleteBehavior.Cascade);
         b.HasIndex(r => r.Number).IsUnique().HasDatabaseName("ux_refunds_number");
+        b.Requested("refunds");
         b.HasIndex(r => r.Date);
     }
 }

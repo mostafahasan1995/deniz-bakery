@@ -298,6 +298,7 @@ public sealed class PayrollService(GymDbContext db, GymClock clock, SettingsServ
             Amount = Math.Max(0m, draft.TotalNet),
             Currency = draft.Currency,
             Note = string.Create(System.Globalization.CultureInfo.InvariantCulture, $"Payroll {month:D2}/{year}"),
+            ExchangeRate = await new CashBook(db, clock).RateOnAsync(paidOn, ct),
             PayrollRunId = run.Id,
             CashBoxId = box?.Id,
             CreatedById = byId,
@@ -364,7 +365,10 @@ public sealed class PayrollService(GymDbContext db, GymClock clock, SettingsServ
         return await GetAsync(year, month, ct);
     }
 
-    /// <summary>A draft line with the person's debt and what is taken of it: the manager's amount (never more than the debt), else all of it up to the net.</summary>
+    /// <summary>
+    /// A draft line with the person's debt and what is taken of it: the manager's amount, else all of it. Never more than the
+    /// debt (a credit in the other currency lowers it) and never more than the net, so nobody's pay goes below zero.
+    /// </summary>
     private static PayrollLineDto WithDebt(PayrollLineDto line, CurrencyAmounts? debt, PayrollDebt? chosen, Currency currency, decimal? rate, int? sectionId)
     {
         if (debt is null)
@@ -372,9 +376,10 @@ public sealed class PayrollService(GymDbContext db, GymClock clock, SettingsServ
             return line with { SectionId = sectionId };
         }
 
-        var worth = Math.Max(0, CashBook.Currencies.Where(c => debt.In(c) > 0).Sum(c => DebtService.WorthOf(debt.In(c), c, currency, rate)));
-        var taken = chosen is null ? Math.Max(0, line.Net) : DebtService.WorthOf(chosen.Amount, chosen.Currency, currency, rate);
-        return line with { SectionId = sectionId, Debt = debt, DebtDeduction = CurrencyRules.Round(Math.Min(worth, taken), currency) };
+        var worth = CashBook.Currencies.Sum(c => DebtService.WorthOf(debt.In(c), c, currency, rate));
+        var most = Math.Max(0, Math.Min(worth, line.Net));
+        var taken = chosen is null ? most : Math.Min(most, DebtService.WorthOf(chosen.Amount, chosen.Currency, currency, rate));
+        return line with { SectionId = sectionId, Debt = debt, DebtDeduction = CurrencyRules.Round(taken, currency) };
     }
 
     /// <summary>What a paid line cost: gross less the deductions (the debt taken off does not change it).</summary>

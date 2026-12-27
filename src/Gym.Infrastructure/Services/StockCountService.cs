@@ -5,9 +5,12 @@ namespace Gym.Infrastructure.Services;
 /// <summary>
 /// Cafeteria stock counts (H2, docs/PLAN.md "Dynamic staff, lists and network (H2)"): start a count (a snapshot of the
 /// system quantities and prices), enter the counted quantities, see the differences in quantity and value, apply them as
-/// stock movements of the kind <see cref="StockMovementType.CountAdjustment"/> (counted − the quantity at the start, so
-/// the sales made while counting still count) or cancel. Server only: the movements reach the tills by the sync. Nothing
-/// is refused for the stock level (a difference may take an item below zero).
+/// stock movements of the kind <see cref="StockMovementType.CountAdjustment"/> or cancel. Each item is compared with the
+/// stock at the moment its quantity was entered, so what is sold before and after that is taken once. A sale made offline
+/// before that moment that arrives later was already missing from the counted goods: before the count is applied it joins
+/// the system quantity, afterwards an opposite adjustment keeps the counted stock (<see cref="KeepCountsAsync"/>). Server
+/// only: the movements reach the tills by the sync. Nothing is refused for the stock level (a difference may take an item
+/// below zero).
 /// </summary>
 public sealed class StockCountService(GymDbContext db, GymClock clock, SettingsService settings)
 {
@@ -115,8 +118,8 @@ public sealed class StockCountService(GymDbContext db, GymClock clock, SettingsS
     }
 
     /// <summary>
-    /// The counted quantity of one item (null: not counted). An item that is not in the count yet (e.g. added after the
-    /// start) joins it with its system quantity now.
+    /// The counted quantity of one item (null: not counted), against its system quantity now. An item that is not in the
+    /// count yet (e.g. added after the start) joins it.
     /// </summary>
     public async Task<StockCountDto> SetCountedAsync(int id, int productId, SetCountedQuantityRequest request, int staffId, CancellationToken ct = default)
     {
@@ -139,6 +142,14 @@ public sealed class StockCountService(GymDbContext db, GymClock clock, SettingsS
             db.StockCountLines.Add(line);
         }
 
+        if (request.CountedQuantity is not null)
+        {
+            // The system quantity of this moment, not of the start: what was sold in between is not on the shelf either.
+            var here = db.StockMovements.Where(m => m.ProductId == productId && m.WarehouseId == count.WarehouseId);
+            line.SystemQuantity = await here.SumAsync(m => m.Quantity, ct);
+            line.LastMovementId = await here.MaxAsync(m => (long?)m.Id, ct) ?? 0;
+        }
+
         line.CountedQuantity = request.CountedQuantity is { } typed ? QuantityRules.Round(typed) : null;
         line.CountedAt = request.CountedQuantity is null ? null : clock.UtcNow;
         line.CountedById = request.CountedQuantity is null ? null : staffId;
@@ -147,7 +158,7 @@ public sealed class StockCountService(GymDbContext db, GymClock clock, SettingsS
     }
 
     /// <summary>
-    /// Applies the counted lines that differ: one movement each (counted − the system quantity at the start) with the note.
+    /// Applies the counted lines that differ: one movement each (counted − the system quantity when it was counted) with the note.
     /// Lines not counted change nothing. Returns the count and the items whose stock changed.
     /// </summary>
     public async Task<(StockCountDto Count, IReadOnlyList<int> Products)> ApplyAsync(int id, ApplyStockCountRequest request, int staffId, CancellationToken ct = default)
@@ -156,7 +167,7 @@ public sealed class StockCountService(GymDbContext db, GymClock clock, SettingsS
         await using var transaction = await Transactions.BeginAsync(db, ct);
         var count = await OpenCountAsync(id, ct);
         var note = Guard.Optional(request.Note, "Note", StockCount.NoteMaxLength) ?? count.Note;
-        var lines = await db.StockCountLines.AsNoTracking().Where(l => l.CountId == id && l.CountedQuantity != null).ToListAsync(ct);
+        var lines = await db.StockCountLines.Where(l => l.CountId == id && l.CountedQuantity != null).ToListAsync(ct);
         var now = clock.UtcNow;
         var changed = new List<int>();
         var text = string.Create(CultureInfo.InvariantCulture, $"Stock count #{id}");
@@ -172,6 +183,11 @@ public sealed class StockCountService(GymDbContext db, GymClock clock, SettingsS
 
         foreach (var line in lines)
         {
+            // Made on a till before the item was counted, arrived since: the counted goods already lacked it.
+            var (last, counted) = (line.LastMovementId ?? long.MaxValue, line.CountedAt);
+            line.SystemQuantity += await db.StockMovements
+                .Where(m => m.ProductId == line.ProductId && m.WarehouseId == count.WarehouseId && m.Id > last && m.At < counted)
+                .SumAsync(m => m.Quantity, ct);
             var difference = line.CountedQuantity!.Value - line.SystemQuantity;
             if (difference == 0)
             {
@@ -198,6 +214,46 @@ public sealed class StockCountService(GymDbContext db, GymClock clock, SettingsS
         await db.SaveChangesAsync(ct);
         await transaction.CommitAsync(ct);
         return (await GetAsync(id, ct), changed);
+    }
+
+    /// <summary>
+    /// The stock movements just saved for an operation of a station that was made before an applied count of the item: the
+    /// counted goods already had them, so an opposite adjustment keeps the counted stock and the count's difference follows.
+    /// </summary>
+    internal static async Task KeepCountsAsync(GymDbContext db, CancellationToken ct)
+    {
+        ArgumentNullException.ThrowIfNull(db);
+        var changed = false;
+        foreach (var movement in db.ChangeTracker.Entries<StockMovement>().Select(e => e.Entity).ToList())
+        {
+            var line = await db.StockCountLines
+                .Where(l => l.ProductId == movement.ProductId && l.CountedQuantity != null && l.CountedAt > movement.At
+                            && db.StockCounts.Any(c => c.Id == l.CountId && c.Status == StockCountStatus.Applied && c.WarehouseId == movement.WarehouseId))
+                .OrderBy(l => l.CountedAt).ThenBy(l => l.Id)
+                .FirstOrDefaultAsync(ct);
+            if (line is null)
+            {
+                continue;
+            }
+
+            line.SystemQuantity += movement.Quantity;
+            db.StockMovements.Add(new StockMovement
+            {
+                ProductId = movement.ProductId,
+                WarehouseId = movement.WarehouseId,
+                Quantity = -movement.Quantity,
+                Type = StockMovementType.CountAdjustment,
+                Note = string.Create(CultureInfo.InvariantCulture, $"Stock count #{line.CountId}: made before it, arrived later"),
+                StaffId = movement.StaffId,
+                At = line.CountedAt!.Value,
+            });
+            changed = true;
+        }
+
+        if (changed)
+        {
+            await db.SaveChangesAsync(ct);
+        }
     }
 
     public async Task<StockCountDto> CancelAsync(int id, int staffId, CancellationToken ct = default)

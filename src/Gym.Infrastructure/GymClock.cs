@@ -15,7 +15,10 @@ public sealed class GymClock(TimeProvider time)
     /// A clock stopped at <paramref name="utc"/> in the same time zone: an operation made on a station (maybe offline)
     /// is applied as of the moment it was made ("today" for a renewal, the time of a check-in or sale).
     /// </summary>
-    public GymClock At(DateTime utc) => new(new PinnedTimeProvider(DateTime.SpecifyKind(utc, DateTimeKind.Utc), time.LocalTimeZone));
+    public GymClock At(DateTime utc) => new(new PinnedTimeProvider(DateTime.SpecifyKind(utc, DateTimeKind.Utc), time.LocalTimeZone)) { ArrivedAt = UtcNow };
+
+    /// <summary>When the operation of a pinned clock (<see cref="At"/>) reached the server; null for a clock that runs.</summary>
+    public DateTime? ArrivedAt { get; private init; }
 
     public DateTime LocalNow => ToLocal(UtcNow);
 

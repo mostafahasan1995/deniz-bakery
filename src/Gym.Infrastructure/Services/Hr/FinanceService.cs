@@ -2,7 +2,8 @@ namespace Gym.Infrastructure.Services;
 
 /// <summary>
 /// Expenses and the profit report (H1, Admin only). An expense is in the input currency of its time; a paid payroll adds
-/// one Salaries expense that changes only through the payroll. Profit = subscriptions + private training + cafeteria −
+/// one Salaries expense that changes only through the payroll. Each keeps the rate of its day (A1), so a later rate never
+/// changes a past profit. Profit = subscriptions + private training + cafeteria −
 /// purchases − expenses (A1; refunds already taken off the revenue), in today's input currency (older amounts converted like the other reports).
 /// </summary>
 public sealed class FinanceService(GymDbContext db, GymClock clock, SettingsService settings, CurrencyService currencies)
@@ -62,7 +63,7 @@ public sealed class FinanceService(GymDbContext db, GymClock clock, SettingsServ
 
     /// <summary>
     /// Edits an expense (not a payroll's or a voucher's: <c>expense_from_payroll</c>, <c>expense_from_voucher</c>). What it
-    /// took from a box is taken back and paid again, both rows kept.
+    /// took from a box is taken back on its own day and paid again, both rows kept, so a statement never shows both amounts.
     /// </summary>
     public async Task<ExpenseDto> UpdateExpenseAsync(long id, SaveExpenseRequest request, int byId, CancellationToken ct = default)
     {
@@ -74,7 +75,7 @@ public sealed class FinanceService(GymDbContext db, GymClock clock, SettingsServ
         await ApplyAsync(expense, request, ct);
         if (before != (expense.CashBoxId, expense.Currency, expense.Amount, expense.Date))
         {
-            await book.ReverseAsync(db.CashMovements.Where(m => m.ExpenseId == id), byId, "Expense changed", ct);
+            await book.ReverseAsync(db.CashMovements.Where(m => m.ExpenseId == id), byId, "Expense changed", onItsDay: true, ct);
             await db.SaveChangesOrConflictAsync(ct);
             await RecordCashAsync(expense, byId, ct);
         }
@@ -89,9 +90,9 @@ public sealed class FinanceService(GymDbContext db, GymClock clock, SettingsServ
     {
         await using var transaction = await Transactions.BeginAsync(db, ct);
         var expense = await ManualAsync(id, ct);
-        await MonthGuard.EnsureOpenAsync(db, ct, expense.Date);
+        await MonthGuard.EnsureOpenAsync(db, ct, expense.Date, clock.Today);
         var why = Guard.Optional(reason, "Reason", CancelRules.ReasonMaxLength);
-        await book.ReverseAsync(db.CashMovements.Where(m => m.ExpenseId == id), byId, why ?? "Expense deleted", ct);
+        await book.ReverseAsync(db.CashMovements.Where(m => m.ExpenseId == id), byId, why ?? "Expense deleted", ct: ct);
         AuditService.Add(
             db, clock.UtcNow, byId, AuditActions.ExpenseDelete, AuditEntities.Expense, id.ToString(System.Globalization.CultureInfo.InvariantCulture), null, why,
             FormattableString.Invariant($"date={expense.Date:yyyy-MM-dd};amount={expense.Amount};currency={expense.Currency};category={expense.CategoryId}"));
@@ -105,7 +106,7 @@ public sealed class FinanceService(GymDbContext db, GymClock clock, SettingsServ
     {
         if (expense.CashBoxId is { } box)
         {
-            var movement = await book.AddAsync(box, CashMovementType.Expense, expense.Currency, -expense.Amount, byId, expense.Date, note: expense.Note, ct: ct);
+            var movement = await book.AddAsync(box, CashMovementType.Expense, expense.Currency, -expense.Amount, byId, expense.Date, expense.ExchangeRate, expense.Note, ct: ct);
             movement.ExpenseId = expense.Id;
             await db.SaveChangesOrConflictAsync(ct);
         }
@@ -132,7 +133,7 @@ public sealed class FinanceService(GymDbContext db, GymClock clock, SettingsServ
             .ToList();
         var categories = await db.ExpenseCategories.AsNoTracking().ToDictionaryAsync(c => c.Id, ct);
         var spent = (await db.Expenses.AsNoTracking().Where(x => x.Date >= from && x.Date <= to).ToListAsync(ct))
-            .Select(x => (x.CategoryId, x.Date, Value: money.Amount(x.Currency, x.Amount, null, x.CreatedAt)))
+            .Select(x => (x.CategoryId, x.Date, Value: money.Amount(x.Currency, x.Amount, x.ExchangeRate, x.CreatedAt)))
             .ToList();
 
         // A1: refunds lower the revenue of the day they are made; purchases are a cost on the bill's day, paid or not.
@@ -190,6 +191,11 @@ public sealed class FinanceService(GymDbContext db, GymClock clock, SettingsServ
             throw new DomainException("invalid_amount", "The amount must be above 0.");
         }
 
+        if (expense.ExchangeRate is null || expense.Date != request.Date)
+        {
+            expense.ExchangeRate = await book.RateOnAsync(request.Date, ct);
+        }
+
         expense.CategoryId = request.CategoryId;
         expense.Date = request.Date;
         expense.Amount = CurrencyRules.Round(request.Amount, currency);
@@ -215,7 +221,8 @@ public sealed class FinanceService(GymDbContext db, GymClock clock, SettingsServ
 
     private static IQueryable<ExpenseRow> Project(IQueryable<Expense> query) =>
         query.Select(x => new ExpenseRow(
-            x.Id, x.CategoryId, x.Category!.NameEn, x.Category!.NameAr, x.Date, x.Amount, x.Currency, x.Note, x.CreatedById, x.CreatedAt, x.PayrollRunId, x.PaymentMethodId, x.SectionId, x.CashBoxId, x.VoucherId));
+            x.Id, x.CategoryId, x.Category!.NameEn, x.Category!.NameAr, x.Date, x.Amount, x.Currency, x.Note, x.CreatedById, x.CreatedAt, x.PayrollRunId, x.PaymentMethodId, x.SectionId, x.CashBoxId, x.VoucherId,
+            x.ExchangeRate));
 
     private async Task<List<ExpenseDto>> WithPayrollMonthsAsync(List<ExpenseRow> rows, CancellationToken ct)
     {
@@ -229,7 +236,7 @@ public sealed class FinanceService(GymDbContext db, GymClock clock, SettingsServ
             (int Year, int Month)? run = r.PayrollRunId is { } id && runs.TryGetValue(id, out var m) ? m : null;
             return new ExpenseDto(
                 r.Id, r.CategoryId, r.NameEn, r.NameAr, r.Date, r.Amount, r.Currency, r.Note, names.GetValueOrDefault(r.CreatedById, ""), r.CreatedAt,
-                run?.Year, run?.Month, r.PaymentMethodId, r.SectionId, r.CashBoxId, r.VoucherId);
+                run?.Year, run?.Month, r.PaymentMethodId, r.SectionId, r.CashBoxId, r.VoucherId, r.ExchangeRate);
         }).ToList();
     }
 
@@ -247,5 +254,5 @@ public sealed class FinanceService(GymDbContext db, GymClock clock, SettingsServ
 
     private sealed record ExpenseRow(
         long Id, int CategoryId, string NameEn, string NameAr, DateOnly Date, decimal Amount, Currency Currency, string? Note, int CreatedById,
-        DateTime CreatedAt, int? PayrollRunId, int? PaymentMethodId, int? SectionId, int? CashBoxId, int? VoucherId);
+        DateTime CreatedAt, int? PayrollRunId, int? PaymentMethodId, int? SectionId, int? CashBoxId, int? VoucherId, decimal? ExchangeRate);
 }

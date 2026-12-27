@@ -135,7 +135,7 @@ internal static class LocalOperations
                 var shifts = new ShiftService(db, clock, settings, new CurrencyService(db, clock));
                 var id = close.ShiftId is { } given && await db.Shifts.AnyAsync(s => s.Id == given, ct)
                     ? given
-                    : await shifts.ShiftToCloseAsync(null, entry.StaffId, ct);
+                    : await shifts.ShiftToCloseAsync(null, entry.StaffId, close.CashBoxId, ct);
                 return await shifts.CloseAsync(id, close.Close, entry.StaffId, isAdmin: true, new ShiftCloseOptions(entry.Offline, null), ct);
             }
 

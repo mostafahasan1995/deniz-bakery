@@ -101,8 +101,8 @@ internal sealed class ShiftConfiguration : IEntityTypeConfiguration<Shift>
         b.Property(s => s.CashCurrency).HasConversion<string>().HasMaxLength(8).HasDefaultValue(Currency.Usd).HasSentinel((Currency)(-1));
         b.HasOne(s => s.Cashier).WithMany().HasForeignKey(s => s.CashierId).OnDelete(DeleteBehavior.Restrict);
 
-        // One open shift per cashier.
-        b.HasIndex(s => s.CashierId).IsUnique().HasFilter("closed_at IS NULL").HasDatabaseName("ux_shifts_open_per_cashier");
+        // One open shift per cashier and box (A1: a person can work on two drawers).
+        b.HasIndex(s => new { s.CashierId, s.CashBoxId }).IsUnique().HasFilter("closed_at IS NULL").HasDatabaseName("ux_shifts_open_per_cashier_box");
         b.HasIndex(s => s.OpenedAt);
     }
 }

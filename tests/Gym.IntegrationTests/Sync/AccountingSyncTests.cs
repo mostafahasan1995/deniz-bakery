@@ -134,11 +134,12 @@ public sealed class AccountingSyncTests(ApiFactory fx, ITestOutputHelper output)
     [Fact]
     public async Task Work_queued_by_an_older_app_is_applied_with_the_cafeterias_box_and_warehouse_also_in_a_closed_month()
     {
-        fx.Time.Set(TestTimeProvider.DefaultStart.AddDays(10));
+        fx.Time.Set(new DateTimeOffset(2027, 1, 1, 1, 0, 0, TimeSpan.Zero)); // work of the evening before, in a month that is over
+        var day = new DateOnly(2026, 12, 31);
         var admin = await fx.AdminAsync();
         var (client, cashier) = await fx.StaffAsync(StaffRole.Cashier);
         var item = await admin.NewProductAsync(price: 3m, stock: 10);
-        await admin.CloseMonthAsync(fx.Today.Year, fx.Today.Month, new MonthCloseRequest());
+        await admin.CloseMonthAsync(day.Year, day.Month, new MonthCloseRequest());
         try
         {
             var at = fx.Time.GetUtcNow().UtcDateTime.AddHours(-2);
@@ -152,7 +153,7 @@ public sealed class AccountingSyncTests(ApiFactory fx, ITestOutputHelper output)
             ]));
             Assert.All(response.Results, r => Assert.Equal(SyncOpStatus.Applied, r.Status));
 
-            var sale = await admin.GetSaleAsync(Assert.Single(await admin.GetSalesAsync(fx.Today, fx.Today, cashier.Id)).Id);
+            var sale = await admin.GetSaleAsync(Assert.Single(await admin.GetSalesAsync(day, day, cashier.Id)).Id);
             Assert.Equal((3, 4, 3), (sale.SectionId, sale.CashBoxId, sale.WarehouseId));
             var shift = await admin.GetShiftSummaryAsync(sale.ShiftId!.Value);
             Assert.Equal((4, 11m, 0m), (shift.Shift.CashBoxId, shift.ExpectedCash, shift.CashDifference));
@@ -160,7 +161,7 @@ public sealed class AccountingSyncTests(ApiFactory fx, ITestOutputHelper output)
         }
         finally
         {
-            await admin.ReopenMonthAsync(fx.Today.Year, fx.Today.Month, new MonthCloseRequest());
+            await admin.ReopenMonthAsync(day.Year, day.Month, new MonthCloseRequest());
         }
     }
 }

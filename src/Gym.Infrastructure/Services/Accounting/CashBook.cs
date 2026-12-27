@@ -3,6 +3,11 @@ namespace Gym.Infrastructure.Services;
 /// <summary>
 /// The cash movements (A1): which box an amount goes to, the shift it belongs to, the rows themselves and the balances.
 /// The same rules on the server and on a station. It adds rows to the context; the caller saves them.
+/// <para>
+/// What a box holds is the one truth: a count at a time is compared with <see cref="BalanceAtAsync"/> that time, whoever's
+/// shift moved the money. A movement that reaches the server after a count it was made before was already in the counted
+/// cash: a linked count difference takes it out again (<see cref="CashMovement.AdjustsId"/>), so the box keeps what was counted.
+/// </para>
 /// </summary>
 public sealed class CashBook(GymDbContext db, GymClock clock)
 {
@@ -35,55 +40,148 @@ public sealed class CashBook(GymDbContext db, GymClock clock)
     }
 
     /// <summary>
-    /// Where a payment goes: another method than cash into its bank box, never the drawer; cash into the box the till
-    /// names, else the box of the person's shift, else the section's. An unknown box never blocks a sale.
+    /// The box a till or a reception PC works on: the one it names, else its section's. A login without any accounting
+    /// permission uses only the drawers of the sections (active cash boxes): another box is replaced by the section's (the
+    /// money is never refused), and the caller can tell the admin (<see cref="GymDbContext.CashNotices"/>).
     /// </summary>
-    public async Task<int> BoxOfPaymentAsync(int? paymentMethodId, int? cashBoxId, int? shiftBoxId, int sectionId, CancellationToken ct = default)
+    public async Task<int> TillBoxAsync(int? wanted, int staffId, int sectionId, CancellationToken ct = default)
     {
-        if (paymentMethodId is { } methodId
-            && await db.PaymentMethods.AsNoTracking().Where(m => m.Id == methodId).Select(m => new { m.Code, m.CashBoxId }).FirstOrDefaultAsync(ct) is { } method
-            && method.Code != PaymentMethodCodes.Cash)
+        var own = await BoxOfSectionAsync(sectionId, ct);
+        if (wanted is not { } id || id == own || await db.CashBoxes.AsNoTracking().FirstOrDefaultAsync(b => b.Id == id, ct) is not { } box)
         {
-            return method.CashBoxId ?? AccountingIds.BankBox;
+            return own;
         }
 
-        return cashBoxId is { } wanted && await db.CashBoxes.AnyAsync(b => b.Id == wanted, ct)
-            ? wanted
-            : shiftBoxId ?? await BoxOfSectionAsync(sectionId, ct);
+        if (await MayUseAsync(box, staffId, ct))
+        {
+            return id;
+        }
+
+        db.CashNotices.Add(new CashNotice(AlertKinds.CashBoxReplaced, id, UsedBoxId: own));
+        return own;
     }
 
-    /// <summary>The open shift an amount in a box belongs to: the person's own on that box, else the newest one there, else none.</summary>
-    public Task<int?> ShiftOnAsync(int boxId, int staffId, CancellationToken ct = default) =>
+    /// <summary>True for a drawer of a section, and for every box when the login has any accounting permission.</summary>
+    public async Task<bool> MayUseAsync(CashBox box, int staffId, CancellationToken ct = default)
+    {
+        ArgumentNullException.ThrowIfNull(box);
+        return box is { IsActive: true, Kind: CashBoxKind.Cash, SectionId: not null } || await HasAccountingAsync(staffId, ct);
+    }
+
+    /// <summary>The login has any <c>accounting.*</c> permission.</summary>
+    public async Task<bool> HasAccountingAsync(int staffId, CancellationToken ct = default)
+    {
+        var access = await new PermissionService(db, clock).AccessAsync(staffId, ct);
+        return access.IsAdministrator || access.Permissions.Any(p => p.StartsWith("accounting.", StringComparison.Ordinal));
+    }
+
+    /// <summary>Where a payment goes: another method than cash into its bank box, never a drawer; cash into <paramref name="boxId"/>.</summary>
+    public async Task<int> BoxOfPaymentAsync(int? paymentMethodId, int boxId, CancellationToken ct = default)
+    {
+        if (paymentMethodId is not { } methodId
+            || await db.PaymentMethods.AsNoTracking().Where(m => m.Id == methodId).Select(m => new { m.Code, m.CashBoxId }).FirstOrDefaultAsync(ct) is not { } method
+            || method.Code == PaymentMethodCodes.Cash)
+        {
+            return boxId;
+        }
+
+        return method.CashBoxId is { } bank && await db.CashBoxes.AnyAsync(b => b.Id == bank && b.Kind == CashBoxKind.Bank, ct) ? bank : AccountingIds.BankBox;
+    }
+
+    /// <summary>
+    /// The open shift an amount in a box belongs to: one that was open at its time, the person's own first, else the newest
+    /// one there, else none.
+    /// </summary>
+    public Task<int?> ShiftOnAsync(int boxId, int staffId, DateTime at, CancellationToken ct = default) =>
         db.Shifts.AsNoTracking()
-            .Where(s => s.CashBoxId == boxId && s.ClosedAt == null)
+            .Where(s => s.CashBoxId == boxId && s.ClosedAt == null && s.OpenedAt <= at)
             .OrderByDescending(s => s.CashierId == staffId).ThenByDescending(s => s.OpenedAt)
             .Select(s => (int?)s.Id)
             .FirstOrDefaultAsync(ct);
 
-    /// <summary>Adds one movement (amount in +, out −), made now, counted on <paramref name="day"/> (null: today).</summary>
+    /// <summary>
+    /// Adds one movement (amount in +, out −), made at <paramref name="at"/> (null: now), counted on <paramref name="day"/>
+    /// (null: today). On the server, a box that was counted after it keeps what was counted (<see cref="KeepCountAsync"/>);
+    /// <paramref name="countOf"/>: the shift whose own count this row is.
+    /// </summary>
     public async Task<CashMovement> AddAsync(
         int boxId, CashMovementType type, Currency currency, decimal amount, int staffId, DateOnly? day = null, decimal? rate = null, string? note = null,
-        int? shiftId = null, CancellationToken ct = default)
+        int? shiftId = null, DateTime? at = null, int? countOf = null, CancellationToken ct = default)
     {
+        if (Locks.IsPostgres(db))
+        {
+            // Waits for a count of this box that is being saved (a count waits for the movements).
+            await db.Database.ExecuteSqlAsync($"SELECT 1 FROM cash_boxes WHERE id = {boxId} FOR SHARE", ct);
+        }
+
+        var made = at ?? clock.UtcNow;
         var movement = new CashMovement
         {
             CashBoxId = boxId,
             Day = day ?? clock.Today,
-            At = clock.UtcNow,
+            At = made,
             Type = type,
             Currency = currency,
             Amount = amount,
             ExchangeRate = rate ?? await RateOnAsync(day ?? clock.Today, ct),
             StaffId = staffId,
             Note = note is { Length: > CashMovement.NoteMaxLength } ? note[..CashMovement.NoteMaxLength] : note,
-            ShiftId = shiftId ?? await ShiftOnAsync(boxId, staffId, ct),
+            ShiftId = shiftId ?? await ShiftOnAsync(boxId, staffId, made, ct),
         };
         db.CashMovements.Add(movement);
+        if (db.Scope == ModelScope.Server && type != CashMovementType.OpeningBalance)
+        {
+            await KeepCountAsync(movement, countOf, ct);
+        }
+
         return movement;
     }
 
+    /// <summary>
+    /// The box was counted after this movement was made, before it came here: the counted cash already had it. An equal and
+    /// opposite count difference at the first such count keeps the balance at what was counted (then and at every later count).
+    /// </summary>
+    private async Task KeepCountAsync(CashMovement movement, int? countOf, CancellationToken ct)
+    {
+        var (boxId, at) = (movement.CashBoxId, movement.At);
+        var cameLater = clock.ArrivedAt > at;
+        var ownOpened = movement.ShiftId is { } own ? await db.Shifts.Where(s => s.Id == own).Select(s => (DateTime?)s.OpenedAt).FirstOrDefaultAsync(ct) : null;
+
+        // At the very time of a close: before it, unless it belongs to a shift that started then.
+        var atClose = cameLater && !(ownOpened >= at);
+        var closed = await db.Shifts.AsNoTracking()
+            .Where(s => s.CashBoxId == boxId && s.Id != countOf && s.ClosingUsd != null && (s.ClosedAt > at || (atClose && s.ClosedAt == at)))
+            .MinAsync(s => s.ClosedAt, ct);
+        var opened = await db.Shifts.AsNoTracking()
+            .Where(s => s.CashBoxId == boxId && s.Id != countOf && s.OpeningCounted && s.OpenedAt > at)
+            .MinAsync(s => (DateTime?)s.OpenedAt, ct);
+        if ((closed is null || opened < closed ? opened : closed) is not { } counted)
+        {
+            return;
+        }
+
+        db.CashMovements.Add(new CashMovement
+        {
+            CashBoxId = boxId,
+            Day = clock.ToLocalDate(counted),
+            At = counted,
+            Type = CashMovementType.CountDifference,
+            Currency = movement.Currency,
+            Amount = -movement.Amount,
+            ExchangeRate = movement.ExchangeRate,
+            StaffId = movement.StaffId,
+            ShiftId = movement.ShiftId,
+            Adjusts = movement,
+        });
+        if (movement.Type != CashMovementType.CountDifference)
+        {
+            db.CashNotices.Add(new CashNotice(AlertKinds.CashAfterCount, boxId, movement.Currency, movement.Amount, counted));
+        }
+    }
+
     /// <summary>Takes back the movements given (those not taken back yet), now, with the reason.</summary>
-    public async Task ReverseAsync(IQueryable<CashMovement> movements, int staffId, string reason, CancellationToken ct = default)
+    /// <param name="onItsDay">A correction: the reversal counts on the movement's own day, so an old statement never shows both amounts.</param>
+    public async Task ReverseAsync(IQueryable<CashMovement> movements, int staffId, string reason, bool onItsDay = false, CancellationToken ct = default)
     {
         var rows = await movements
             .AsNoTracking()
@@ -92,7 +190,8 @@ public sealed class CashBook(GymDbContext db, GymClock clock)
             .ToListAsync(ct);
         foreach (var row in rows)
         {
-            db.CashMovements.Add(row.Reversal(staffId, reason, clock.Today, clock.UtcNow, await ShiftOnAsync(row.CashBoxId, staffId, ct)));
+            db.CashMovements.Add(row.Reversal(
+                staffId, reason, onItsDay ? row.Day : clock.Today, clock.UtcNow, await ShiftOnAsync(row.CashBoxId, staffId, clock.UtcNow, ct)));
         }
     }
 
@@ -130,23 +229,92 @@ public sealed class CashBook(GymDbContext db, GymClock clock)
             .FirstOrDefaultAsync(ct);
 
     /// <summary>
-    /// What should be in a box when a shift starts: what the last shift counted, and what came in or went out since. Nothing
-    /// was ever counted, or another shift is open on it: zero.
+    /// What a box held at a time: every movement made until then, whoever's shift it is in (an opening balance is what the
+    /// box had before all of them). A station has only the shifts and their movements, so it starts from the last count or
+    /// opening it knows; the server confirms its figure.
     /// </summary>
-    public async Task<CurrencyAmounts> CarriedAsync(int boxId, CancellationToken ct = default)
+    /// <param name="exceptShiftId">Without this shift's own movements (server).</param>
+    public async Task<CurrencyAmounts> BalanceAtAsync(int boxId, DateTime at, int? exceptShiftId = null, CancellationToken ct = default)
     {
-        var last = await LastCountAsync(boxId, ct);
-        if (last is null || await db.Shifts.AnyAsync(s => s.CashBoxId == boxId && s.ClosedAt == null, ct))
+        if (db.Scope == ModelScope.Server)
+        {
+            return CurrencyAmounts.Sum((await db.CashMovements.AsNoTracking()
+                    .Where(m => m.CashBoxId == boxId && (m.At <= at || m.Type == CashMovementType.OpeningBalance) && (exceptShiftId == null || m.ShiftId != exceptShiftId))
+                    .GroupBy(m => m.Currency)
+                    .Select(g => new { Currency = g.Key, Amount = g.Sum(m => m.Amount) })
+                    .ToListAsync(ct))
+                .Select(b => (b.Currency, b.Amount)));
+        }
+
+        var opened = await db.Shifts.AsNoTracking()
+            .Where(s => s.CashBoxId == boxId && s.OpenedAt <= at)
+            .OrderByDescending(s => s.OpenedAt).ThenByDescending(s => s.ClosedAt == null).ThenByDescending(s => s.ClosedAt)
+            .FirstOrDefaultAsync(ct);
+        var closed = await db.Shifts.AsNoTracking()
+            .Where(s => s.CashBoxId == boxId && s.ClosedAt <= at && (s.ClosingUsd != null || s.ExpectedUsd != null))
+            .OrderByDescending(s => s.ClosedAt).ThenByDescending(s => s.OpenedAt)
+            .FirstOrDefaultAsync(ct);
+        if (opened is not null && (closed is null || opened.OpenedAt > closed.ClosedAt || (opened.OpenedAt == closed.ClosedAt && opened.Id != closed.Id)))
+        {
+            var (from, id) = (opened.OpenedAt, opened.Id);
+            var moved = await db.CashMovements.AsNoTracking()
+                .Where(m => m.CashBoxId == boxId && m.At <= at
+                            && (m.At > from || (m.At == from && m.ShiftId == id && m.Type != CashMovementType.OpeningBalance && m.Type != CashMovementType.CountDifference)))
+                .Select(m => new { m.Currency, m.Amount })
+                .ToListAsync(ct);
+            return Opening(opened).Plus(CurrencyAmounts.Sum(moved.Select(m => (m.Currency, m.Amount)))).Plus(await UnboxedAsync(opened, ct));
+        }
+
+        if (closed is null)
         {
             return CurrencyAmounts.Zero;
         }
 
         var since = await db.CashMovements.AsNoTracking()
-            .Where(m => m.CashBoxId == boxId && m.At > last.ClosedAt && m.ShiftId != last.Id)
-            .Select(m => new { m.Type, m.Currency, m.Amount })
+            .Where(m => m.CashBoxId == boxId && m.At <= at && m.At > closed.ClosedAt)
+            .Select(m => new { m.Currency, m.Amount })
             .ToListAsync(ct);
-        return Counted(last)!.Plus(CurrencyAmounts.Sum(since.Where(m => ShiftCashRules.IsShiftCash(m.Type)).Select(m => (m.Currency, m.Amount))));
+        return (Counted(closed) ?? Expected(closed)!).Plus(CurrencyAmounts.Sum(since.Select(m => (m.Currency, m.Amount))));
     }
+
+    /// <summary>
+    /// What a never counted box also holds because the opening of <paramref name="shift"/> was typed as one amount in an app
+    /// from before A1: that amount (and the sales of before A1 in the shift) less what the box held then. It becomes the
+    /// box's opening balance at the close.
+    /// </summary>
+    public async Task<CurrencyAmounts> MissingAsync(Shift shift, CancellationToken ct = default)
+    {
+        ArgumentNullException.ThrowIfNull(shift);
+        if (db.Scope != ModelScope.Server || shift.OpeningUsd is not null || shift.CashBoxId is not { } boxId)
+        {
+            return CurrencyAmounts.Zero;
+        }
+
+        var missing = Opening(shift).Minus(await BalanceAtAsync(boxId, shift.OpenedAt, shift.Id, ct)).Plus(await UnboxedAsync(shift, ct));
+        return new CurrencyAmounts(
+            await WasCountedAsync(boxId, Currency.Usd, shift.Id, ct) ? 0 : missing.Usd, await WasCountedAsync(boxId, Currency.Syp, shift.Id, ct) ? 0 : missing.Syp);
+    }
+
+    /// <summary>The cash sales of a shift from before A1 (they have no movement and no box).</summary>
+    private async Task<CurrencyAmounts> UnboxedAsync(Shift shift, CancellationToken ct)
+    {
+        if (shift.OpeningUsd is not null || db.Scope == ModelScope.Reception)
+        {
+            return CurrencyAmounts.Zero;
+        }
+
+        var sales = await db.Sales.AsNoTracking()
+            .Where(s => s.ShiftId == shift.Id && s.CashBoxId == null && s.DebtorName == null
+                        && (s.PaymentMethodId == null || db.PaymentMethods.Any(m => m.Id == s.PaymentMethodId && m.Code == PaymentMethodCodes.Cash)))
+            .Select(s => new { s.Currency, s.PaidAmount })
+            .ToListAsync(ct);
+        return CurrencyAmounts.Sum(sales.Select(s => (s.Currency, s.PaidAmount)));
+    }
+
+    /// <summary>The box has an opening balance in the currency, or was counted in a shift (other than <paramref name="exceptShiftId"/>).</summary>
+    public async Task<bool> WasCountedAsync(int boxId, Currency currency, int? exceptShiftId = null, CancellationToken ct = default) =>
+        await db.CashMovements.AnyAsync(m => m.CashBoxId == boxId && m.Currency == currency && m.Type == CashMovementType.OpeningBalance, ct)
+        || await db.Shifts.AnyAsync(s => s.CashBoxId == boxId && (exceptShiftId == null || s.Id != exceptShiftId) && (s.ClosingUsd != null || s.OpeningCounted), ct);
 
     /// <summary>The last closed shift of a box that was counted, or null.</summary>
     public Task<Shift?> LastCountAsync(int boxId, CancellationToken ct = default) =>
@@ -159,6 +327,13 @@ public sealed class CashBook(GymDbContext db, GymClock clock)
     {
         ArgumentNullException.ThrowIfNull(shift);
         return shift.ClosingUsd is null && shift.ClosingSyp is null ? null : new CurrencyAmounts(shift.ClosingUsd ?? 0, shift.ClosingSyp ?? 0);
+    }
+
+    /// <summary>What the box should have held at the close (null: open, or closed before A1).</summary>
+    public static CurrencyAmounts? Expected(Shift shift)
+    {
+        ArgumentNullException.ThrowIfNull(shift);
+        return shift.ExpectedUsd is null && shift.ExpectedSyp is null ? null : new CurrencyAmounts(shift.ExpectedUsd ?? 0, shift.ExpectedSyp ?? 0);
     }
 
     public static CurrencyAmounts Opening(Shift shift)
@@ -184,6 +359,12 @@ public sealed class CashBook(GymDbContext db, GymClock clock)
     }
 }
 
+/// <summary>
+/// Something the admin should know about cash that was recorded (an <see cref="AlertKinds"/> kind). Collected on the context
+/// (<see cref="GymDbContext.CashNotices"/>) while an operation of a station is applied; the sync makes the alert.
+/// </summary>
+public sealed record CashNotice(string Kind, int BoxId, Currency? Currency = null, decimal Amount = 0, DateTime? CountedAt = null, int? UsedBoxId = null);
+
 /// <summary>The month close (A1): what a closed month refuses. Work from the stations is never refused (the admin gets an alert).</summary>
 public static class MonthGuard
 {
@@ -206,6 +387,27 @@ public static class MonthGuard
                 throw new ConflictException("month_closed", "This month is closed: use a day of an open month, or open it again.");
             }
         }
+    }
+}
+
+/// <summary>A document sent twice (a second click, an answer that was lost) is recorded once (A1).</summary>
+internal static class Requests
+{
+    /// <summary>
+    /// The document already made with this request id, or null. Call it first in the transaction: the same id sent twice at
+    /// once waits for the first one.
+    /// </summary>
+    public static async Task<int?> FirstAsync<T>(GymDbContext db, Guid? requestId, CancellationToken ct)
+        where T : class, IRequested
+    {
+        if (requestId is not { } id)
+        {
+            return null;
+        }
+
+        var key = id.ToString();
+        await db.Database.ExecuteSqlAsync($"SELECT pg_advisory_xact_lock(7303, hashtext({key}))", ct);
+        return await db.Set<T>().AsNoTracking().Where(r => r.RequestId == id).Select(r => (int?)r.Id).FirstOrDefaultAsync(ct);
     }
 }
 

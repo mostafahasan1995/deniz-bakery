@@ -11,13 +11,17 @@ public static class ShiftCashRules
     /// </summary>
     public static bool IsShiftCash(CashMovementType type) => type is not (CashMovementType.OpeningBalance or CashMovementType.CountDifference);
 
-    /// <summary>Expected per currency = opening + in − out, and the lines by kind and currency.</summary>
+    /// <summary>
+    /// Expected per currency = opening + in − out, and the lines by kind and currency. <paramref name="withCounts"/>: the
+    /// movements are already the ones to add up, the counts of other shifts on the box included.
+    /// </summary>
     public static (ShiftCashDto Cash, IReadOnlyList<ShiftCashLineDto> Lines) Of(
-        CurrencyAmounts opening, IEnumerable<(CashMovementType Type, Currency Currency, decimal Amount)> movements, CurrencyAmounts? counted)
+        CurrencyAmounts opening, IEnumerable<(CashMovementType Type, Currency Currency, decimal Amount)> movements, CurrencyAmounts? counted,
+        bool withCounts = false)
     {
         ArgumentNullException.ThrowIfNull(opening);
         ArgumentNullException.ThrowIfNull(movements);
-        var cash = movements.Where(m => IsShiftCash(m.Type)).ToList();
+        var cash = movements.Where(m => withCounts || IsShiftCash(m.Type)).ToList();
         var into = CurrencyAmounts.Sum(cash.Where(m => m.Amount > 0).Select(m => (m.Currency, m.Amount)));
         var outOf = CurrencyAmounts.Sum(cash.Where(m => m.Amount < 0).Select(m => (m.Currency, -m.Amount)));
         var expected = opening.Plus(into).Minus(outOf);

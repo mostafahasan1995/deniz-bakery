@@ -30,7 +30,9 @@ public sealed class VoucherService(GymDbContext db, GymClock clock)
     {
         ArgumentNullException.ThrowIfNull(request);
         await using var transaction = await Transactions.BeginAsync(db, ct);
-        var voucher = await AddAsync(request, staffId, ct);
+        var voucher = await Requests.FirstAsync<Voucher>(db, request.RequestId, ct) is { } first
+            ? await db.Vouchers.AsNoTracking().SingleAsync(v => v.Id == first, ct)
+            : await AddAsync(request, staffId, ct);
         await transaction.CommitAsync(ct);
 
         var warnings = new List<AccountingWarningDto>();
@@ -56,6 +58,17 @@ public sealed class VoucherService(GymDbContext db, GymClock clock)
         var amount = CashBook.CheckPositive(request.Amount, request.Currency, "Amount");
         var day = request.Date ?? clock.Today;
         await MonthGuard.EnsureOpenAsync(db, ct, day);
+
+        // A link that does not belong to the purpose is left out: an advance never pays a bill.
+        if (purpose is not (VoucherPurpose.SupplierPayment or VoucherPurpose.SupplierRefund))
+        {
+            request = request with { SupplierId = null, BillId = null };
+        }
+
+        if (purpose != VoucherPurpose.DebtPayment)
+        {
+            request = request with { SaleId = null };
+        }
 
         var bill = request.BillId is { } billId
             ? await db.Purchases.AsNoTracking().FirstOrDefaultAsync(p => p.Id == billId, ct) ?? throw PurchaseService.PurchaseNotFound(billId)
@@ -92,8 +105,21 @@ public sealed class VoucherService(GymDbContext db, GymClock clock)
         var debtCurrency = bill?.Currency ?? sale?.Currency ?? (request.SettleCurrency is { } wanted ? Guard.Defined(wanted, "Currency") : request.Currency);
         var rate = await book.RateOnAsync(day, ct);
         var settled = settles ? Settled(amount, request.Currency, debtCurrency, rate) : 0;
+        if (settles && settled == 0)
+        {
+            throw new DomainException("invalid_amount", "The amount is worth less than the smallest unit of the debt's currency.");
+        }
+
+        if (settles && request.Currency == Currency.Usd && debtCurrency == Currency.Syp
+            && await OwedAsync(purpose, bill?.Id, supplierId, debtorStaffId, debtorPersonId, ct) is { } owed
+            && owed > 0 && Math.Abs(owed - settled) < rate / 100)
+        {
+            settled = owed; // dollars have no smaller coin: a rest under one cent is paid
+        }
+
         var voucher = new Voucher
         {
+            RequestId = request.RequestId,
             Kind = kind,
             Number = await DocumentNumbers.NextAsync(
                 db, kind == VoucherKind.Receipt ? DocumentNumbers.ReceiptVouchers : DocumentNumbers.PaymentVouchers,
@@ -171,7 +197,7 @@ public sealed class VoucherService(GymDbContext db, GymClock clock)
         var voucher = await db.Vouchers.FindAsync([id], ct) ?? throw NotFound(id);
         await MonthGuard.EnsureOpenAsync(db, ct, voucher.Date, clock.Today);
         CancelRules.Cancel(voucher, request.Reason, staffId, clock.UtcNow);
-        await book.ReverseAsync(db.CashMovements.Where(m => m.VoucherId == id), staffId, voucher.CancelReason!, ct);
+        await book.ReverseAsync(db.CashMovements.Where(m => m.VoucherId == id), staffId, voucher.CancelReason!, ct: ct);
         foreach (var debt in await db.DebtMovements.AsNoTracking().Where(d => d.VoucherId == id && d.ReversesId == null).ToListAsync(ct))
         {
             db.DebtMovements.Add(new DebtMovement
@@ -202,6 +228,17 @@ public sealed class VoucherService(GymDbContext db, GymClock clock)
         return await GetAsync(id, ct);
     }
 
+    /// <summary>What is open in pounds before a payment: of the bill, else of the supplier, else of the person (null: not a payment of a debt).</summary>
+    private async Task<decimal?> OwedAsync(VoucherPurpose purpose, int? billId, int? supplierId, int? staffId, int? personId, CancellationToken ct) => purpose switch
+    {
+        VoucherPurpose.SupplierPayment when billId is { } bill => (await new PurchaseService(db, clock).GetAsync(bill, ct)).Remaining,
+        VoucherPurpose.SupplierPayment when supplierId is { } supplier => await new PurchaseService(db, clock).OwedAsync(supplier, Currency.Syp, ct),
+        VoucherPurpose.DebtPayment => await db.DebtMovements.AsNoTracking()
+            .Where(d => d.StaffId == staffId && d.PersonId == personId && d.Currency == Currency.Syp)
+            .SumAsync(d => d.Amount, ct),
+        _ => null,
+    };
+
     /// <summary>What an amount takes off a debt in another currency, at the day's rate (<c>no_exchange_rate</c> without one).</summary>
     internal static decimal Settled(decimal amount, Currency currency, Currency debtCurrency, decimal? rate) =>
         currency == debtCurrency ? amount
@@ -228,6 +265,7 @@ public sealed class VoucherService(GymDbContext db, GymClock clock)
             Amount = voucher.Amount,
             Currency = voucher.Currency,
             Note = voucher.Reason ?? (voucher.PartyName.Length == 0 ? null : voucher.PartyName),
+            ExchangeRate = voucher.ExchangeRate,
             CreatedById = voucher.CreatedById,
             CreatedAt = voucher.At,
             SectionId = request.SectionId,

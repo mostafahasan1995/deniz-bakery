@@ -264,6 +264,11 @@ public sealed partial class LocalFirstGymApi : ILocalFirstApi, IAsyncDisposable
     {
         ArgumentNullException.ThrowIfNull(request);
         var id = Guid.CreateVersion7();
+        if (request.PlanId is not null)
+        {
+            request = request with { Payment = await AtThisPcAsync(request.Payment, ct) };
+        }
+
         var price = request.PlanId is { } planId ? await PlanPriceAsync(planId, ct) : null;
         var result = await WriteAsync(
             SyncOpKinds.MemberCreate, new MemberCreateOp(id, MemberQrCode.Generate(), request, price),
@@ -294,7 +299,7 @@ public sealed partial class LocalFirstGymApi : ILocalFirstApi, IAsyncDisposable
     {
         var expected = await ExpectedStartAsync(id, SubscriptionKind.Membership, ct);
         var result = await WriteAsync(
-            SyncOpKinds.MemberRenew, new MemberRenewOp(id, planId, payment, expected, await PlanPriceAsync(planId, ct)), await NameOfAsync(id, ct), ct: ct);
+            SyncOpKinds.MemberRenew, new MemberRenewOp(id, planId, await AtThisPcAsync(payment, ct), expected, await PlanPriceAsync(planId, ct)), await NameOfAsync(id, ct), ct: ct);
         Announce(result, () => live?.PublishMemberChanged(id, MemberChangeKind.Renewed));
         return await ServerSubscriptionAsync(id, result, ct);
     }
@@ -434,7 +439,7 @@ public sealed partial class LocalFirstGymApi : ILocalFirstApi, IAsyncDisposable
             ? new PinnedPrice(PrivateTrainingRules.CalculatePrice(months, fee.PrivateTrainingMonthlyFee), fee.InputCurrency)
             : null;
         var result = await WriteAsync(
-            SyncOpKinds.TrainerService, new TrainerServiceOp(trainerId, months, payment, expected, price), await NameOfAsync(trainerId, ct), ct: ct);
+            SyncOpKinds.TrainerService, new TrainerServiceOp(trainerId, months, await AtThisPcAsync(payment, ct), expected, price), await NameOfAsync(trainerId, ct), ct: ct);
         Announce(result, () => live?.PublishMemberChanged(trainerId, MemberChangeKind.PrivateServiceChanged));
         return await ServerSubscriptionAsync(trainerId, result, ct);
     }
@@ -587,10 +592,7 @@ public sealed partial class LocalFirstGymApi : ILocalFirstApi, IAsyncDisposable
     public async Task<ShiftDto> OpenShiftAsync(OpenShiftRequest request, CancellationToken ct = default)
     {
         ArgumentNullException.ThrowIfNull(request);
-        if (SectionId is { } section && request.CashBoxId is null)
-        {
-            request = request with { CashBoxId = await ReadAsync((db, clock) => new CashBook(db, clock).BoxOfSectionAsync(section, ct), ct) };
-        }
+        request = request with { CashBoxId = request.CashBoxId ?? await OwnBoxAsync(ct) };
 
         var kind = store.Scope == ModelScope.Reception ? SyncOpKinds.ReceptionShiftOpen : SyncOpKinds.ShiftOpen;
         var result = await WriteAsync(kind, request, request.Station, ct: ct);
@@ -603,8 +605,9 @@ public sealed partial class LocalFirstGymApi : ILocalFirstApi, IAsyncDisposable
         return (ShiftDto)result.Local!;
     }
 
+    /// <summary>The login's open shift on this PC's box (A1; the same person may have one on another PC's box).</summary>
     public Task<ShiftDto?> GetCurrentShiftAsync(CancellationToken ct = default) =>
-        ReadAsync((db, clock) => Shifts(db, clock).GetCurrentAsync(Me.Id, ct), ct);
+        ReadAsync(async (db, clock) => await Shifts(db, clock).GetCurrentAsync(Me.Id, await OwnBoxAsync(db, clock, ct), ct), ct);
 
     /// <summary>
     /// H2 (owner, 2026-12-05): closed on this PC at once, also offline (the summary and the report come from this PC's copy:
@@ -616,7 +619,7 @@ public sealed partial class LocalFirstGymApi : ILocalFirstApi, IAsyncDisposable
     {
         ArgumentNullException.ThrowIfNull(request);
         var kind = store.Scope == ModelScope.Reception ? SyncOpKinds.ReceptionShiftClose : SyncOpKinds.ShiftClose;
-        var result = await WriteAsync(kind, new ShiftCloseOp(id > 0 ? id : null, request), StationName, ct: ct);
+        var result = await WriteAsync(kind, new ShiftCloseOp(id > 0 ? id : null, request, await BoxOfShiftAsync(id, ct)), StationName, ct: ct);
         var summary = (ShiftSummaryDto)result.Local!;
         if (result.Applied && result.Server!.Outcome?.ShiftId is { } shiftId
             && await TryReadAsync(async (db, clock) => await Shifts(db, clock).GetSummaryAsync(shiftId, Me.Id, await AllSalesAsync(db, clock, ct), ct), ct) is { } synced)
@@ -762,8 +765,37 @@ public sealed partial class LocalFirstGymApi : ILocalFirstApi, IAsyncDisposable
             }
         }
 
-        return request with { SectionId = request.SectionId ?? OwnSection, WarehouseId = request.WarehouseId ?? await WarehouseIdAsync(ct) };
+        return request with
+        {
+            SectionId = request.SectionId ?? OwnSection,
+            WarehouseId = request.WarehouseId ?? await WarehouseIdAsync(ct),
+            Payment = await AtThisPcAsync(request.Payment, ct),
+        };
     }
+
+    /// <summary>The payment with this PC's box (A1): the cash is in this PC's drawer, whatever shift the login has elsewhere.</summary>
+    private async Task<PaymentRequest> AtThisPcAsync(PaymentRequest? payment, CancellationToken ct)
+    {
+        payment ??= new PaymentRequest();
+        return payment.CashBoxId is null ? payment with { CashBoxId = await OwnBoxAsync(ct) } : payment;
+    }
+
+    /// <summary>This PC's box: the one of its section where the login has an open shift, else the section's first.</summary>
+    private async Task<int> OwnBoxAsync(GymDbContext db, GymClock clock, CancellationToken ct)
+    {
+        var (section, staffId) = (OwnSection, me?.Id);
+        return await db.Shifts.AsNoTracking()
+                   .Where(s => s.CashierId == staffId && s.ClosedAt == null && db.CashBoxes.Any(b => b.Id == s.CashBoxId && b.SectionId == section))
+                   .OrderByDescending(s => s.OpenedAt)
+                   .Select(s => s.CashBoxId)
+                   .FirstOrDefaultAsync(ct)
+               ?? await new CashBook(db, clock).BoxOfSectionAsync(section, ct);
+    }
+
+    private Task<int> OwnBoxAsync(CancellationToken ct) => ReadAsync((db, clock) => OwnBoxAsync(db, clock, ct), ct);
+
+    private Task<int?> BoxOfShiftAsync(int id, CancellationToken ct) =>
+        ReadAsync(db => db.Shifts.AsNoTracking().Where(s => s.Id == id).Select(s => s.CashBoxId).FirstOrDefaultAsync(ct), ct);
 
     private static SalesService Sales(GymDbContext db, GymClock clock) =>
         new(db, clock, new StockService(db, clock), new ExchangeRateService(db, clock, new SettingsService(db, clock)));

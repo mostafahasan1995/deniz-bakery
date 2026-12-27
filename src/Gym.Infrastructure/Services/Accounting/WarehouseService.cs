@@ -26,7 +26,7 @@ public sealed class WarehouseService(GymDbContext db, GymClock clock)
                 .ToListAsync(ct))
             .Where(q => q.Quantity != 0)
             .ToLookup(q => q.ProductId, q => new WarehouseQuantityDto(q.WarehouseId, QuantityRules.Trim(q.Quantity)));
-        var costs = await UnitCostsAsync(db, money, ct);
+        var costs = await CostOfAsync(db, ct);
         var categories = await db.ProductCategories.AsNoTracking().ToDictionaryAsync(c => c.Id, c => c.SortOrder, ct);
         var products = await db.Products.AsNoTracking().Where(p => p.TracksStock).ToListAsync(ct);
         return new WarehouseStockReportDto(
@@ -35,11 +35,20 @@ public sealed class WarehouseService(GymDbContext db, GymClock clock)
             products
                 .Where(p => p.IsActive || quantities[p.Id].Any())
                 .OrderBy(p => categories.GetValueOrDefault(p.CategoryId)).ThenBy(p => p.NameEn, StringComparer.OrdinalIgnoreCase)
-                .Select(p => new WarehouseStockRowDto(
-                    p.Id, p.NameEn, p.NameAr, p.CategoryId, p.Unit, p.IsForSale, QuantityRules.Trim(p.MinStock), quantities[p.Id].OrderBy(q => q.WarehouseId).ToList(),
-                    costs.TryGetValue(p.Id, out var cost) ? cost : null))
+                .Select(p =>
+                {
+                    var cost = costs.GetValueOrDefault(p.Id);
+                    return new WarehouseStockRowDto(
+                        p.Id, p.NameEn, p.NameAr, p.CategoryId, p.Unit, p.IsForSale, QuantityRules.Trim(p.MinStock), quantities[p.Id].OrderBy(q => q.WarehouseId).ToList(),
+                        cost is null ? null : money.UnitAmount(cost.Currency, cost.UnitCost, cost.Rate, cost.At),
+                        cost is null ? null : ValueOf(cost, quantities[p.Id].Sum(q => q.Quantity), money));
+                })
                 .ToList());
     }
+
+    /// <summary>What a quantity cost: multiplied first, then converted and rounded once (a gram costs less than a cent).</summary>
+    private static decimal ValueOf(LastCost cost, decimal quantity, MoneyConverter money) =>
+        CurrencyRules.Round(money.Amount(cost.Currency, quantity * cost.UnitCost, cost.Rate, cost.At), money.Target);
 
     /// <summary>The value of all goods in stock now (items without a known cost count 0).</summary>
     internal async Task<decimal> StockValueAsync(MoneyConverter money, CancellationToken ct) => (await StockAsync(money, ct)).TotalValue;
@@ -69,6 +78,7 @@ public sealed class WarehouseService(GymDbContext db, GymClock clock)
         return await AddAsync(
             new StockDocument
             {
+                RequestId = request.RequestId,
                 Kind = StockDocumentKind.Transfer,
                 FromWarehouseId = request.FromWarehouseId,
                 ToWarehouseId = request.ToWarehouseId,
@@ -91,6 +101,7 @@ public sealed class WarehouseService(GymDbContext db, GymClock clock)
         return await AddAsync(
             new StockDocument
             {
+                RequestId = request.RequestId,
                 Kind = request.Kind,
                 FromWarehouseId = request.WarehouseId,
                 Date = request.Date ?? clock.Today,
@@ -175,6 +186,11 @@ public sealed class WarehouseService(GymDbContext db, GymClock clock)
         }
 
         await using var transaction = await Transactions.BeginAsync(db, ct);
+        if (await Requests.FirstAsync<StockDocument>(db, document.RequestId, ct) is { } first)
+        {
+            return new AccountingResult<StockDocumentDto>(await GetDocumentAsync(first, ct), []);
+        }
+
         await MonthGuard.EnsureOpenAsync(db, ct, document.Date);
         foreach (var warehouse in new[] { document.FromWarehouseId, document.ToWarehouseId }.OfType<int>())
         {
@@ -295,22 +311,25 @@ public sealed class WarehouseService(GymDbContext db, GymClock clock)
         return ToDto(warehouse);
     }
 
+    /// <summary>The newest bill's cost of one unit per item, after the bill's discount.</summary>
     private static async Task<Dictionary<int, LastCost>> LastCostsAsync(GymDbContext db, CancellationToken ct) =>
         (await db.Purchases.AsNoTracking()
             .Where(p => p.Kind == PurchaseKind.Bill && p.CancelledAt == null)
-            .SelectMany(p => p.Lines, (p, l) => new { l.ProductId, l.UnitCost, l.Id, BillId = p.Id, p.Currency, p.Date, p.ExchangeRate, p.CreatedAt })
+            .SelectMany(p => p.Lines, (p, l) => new { l.ProductId, l.UnitCost, l.Id, BillId = p.Id, p.Currency, p.Date, p.ExchangeRate, p.CreatedAt, p.Total, p.Discount })
             .ToListAsync(ct))
         .GroupBy(l => l.ProductId)
         .ToDictionary(g => g.Key, g => g.OrderByDescending(l => l.Date).ThenByDescending(l => l.BillId).ThenBy(l => l.Id)
-            .Select(l => new LastCost(l.UnitCost, l.Currency, l.Date, l.ExchangeRate, l.CreatedAt))
+            .Select(l => new LastCost(l.Discount == 0 ? l.UnitCost : l.UnitCost * l.Total / (l.Total + l.Discount), l.Currency, l.Date, l.ExchangeRate, l.CreatedAt))
             .First());
 
-    private static async Task<Dictionary<int, decimal>> UnitCostsAsync(GymDbContext db, MoneyConverter money, CancellationToken ct)
+    /// <summary>What one unit costs, as recorded: the last purchase, else the typed estimate.</summary>
+    private static async Task<Dictionary<int, LastCost>> CostOfAsync(GymDbContext db, CancellationToken ct)
     {
-        var result = (await db.ProductCosts.AsNoTracking().ToListAsync(ct)).ToDictionary(c => c.ProductId, c => money.Amount(c.Currency, c.Cost, null, c.UpdatedAt));
+        var result = (await db.ProductCosts.AsNoTracking().ToListAsync(ct))
+            .ToDictionary(c => c.ProductId, c => new LastCost(c.Cost, c.Currency, DateOnly.FromDateTime(c.UpdatedAt), null, c.UpdatedAt));
         foreach (var (product, last) in await LastCostsAsync(db, ct))
         {
-            result[product] = money.Amount(last.Currency, last.UnitCost, last.Rate, last.At);
+            result[product] = last;
         }
 
         return result;
@@ -327,7 +346,7 @@ public sealed class WarehouseService(GymDbContext db, GymClock clock)
                 var bought = last.GetValueOrDefault(p.Id);
                 return new ProductCostDto(
                     p.Id, p.NameEn, p.NameAr, p.Unit, p.Price, p.PriceCurrency, typed.TryGetValue(p.Id, out var cost) ? money.Amount(cost.Currency, cost.Cost, null, cost.UpdatedAt) : null,
-                    bought is null ? null : QuantityRules.Trim(bought.UnitCost), bought?.Currency, bought?.Date);
+                    bought is null ? null : QuantityRules.Trim(Math.Round(bought.UnitCost, 4, MidpointRounding.AwayFromZero)), bought?.Currency, bought?.Date);
             })
             .ToList();
     }

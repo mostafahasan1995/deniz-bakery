@@ -375,8 +375,8 @@ public sealed class MemberService(GymDbContext db, GymClock clock, SettingsServi
     }
 
     /// <summary>
-    /// The money of a payment into its box (A1): the receptionist's shift's, else the reception's; another method than cash
-    /// into its bank box. No member name in the row: the cafeteria PCs get the shifts' movements too.
+    /// The money of a payment into its box (A1): the one the PC names, else the receptionist's shift's, else the reception's;
+    /// another method than cash into its bank box. No member name in the row: the cafeteria PCs get the shifts' movements too.
     /// </summary>
     private async Task RecordPaymentAsync(Subscription payment, int? cashBoxId, CancellationToken ct)
     {
@@ -386,12 +386,15 @@ public sealed class MemberService(GymDbContext db, GymClock clock, SettingsServi
         }
 
         // The person's shift, unless it is a till's (someone who also works in the cafeteria).
-        var shift = await db.Shifts.AsNoTracking()
-            .Where(s => s.CashierId == payment.CreatedById && s.ClosedAt == null
+        var now = clock.UtcNow;
+        var shift = cashBoxId is not null ? null : await db.Shifts.AsNoTracking()
+            .Where(s => s.CashierId == payment.CreatedById && s.ClosedAt == null && s.OpenedAt <= now
                         && db.CashBoxes.Any(b => b.Id == s.CashBoxId && (b.SectionId == null || b.SectionId == AccountingIds.ReceptionSection)))
+            .OrderByDescending(s => s.OpenedAt)
             .Select(s => s.CashBoxId)
             .FirstOrDefaultAsync(ct);
-        var box = await book.BoxOfPaymentAsync(payment.PaymentMethodId, cashBoxId, shift, AccountingIds.ReceptionSection, ct);
+        var till = shift ?? await book.TillBoxAsync(cashBoxId, payment.CreatedById, AccountingIds.ReceptionSection, ct);
+        var box = await book.BoxOfPaymentAsync(payment.PaymentMethodId, till, ct);
         var type = payment.Kind == SubscriptionKind.PrivateTraining ? CashMovementType.PrivateTraining : CashMovementType.Subscription;
         var movement = await book.AddAsync(box, type, payment.Currency, payment.PaidAmount, payment.CreatedById, rate: payment.ExchangeRate, ct: ct);
         movement.SubscriptionId = payment.Id;

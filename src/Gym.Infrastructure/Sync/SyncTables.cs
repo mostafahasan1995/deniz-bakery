@@ -46,8 +46,8 @@ public static class SyncTables
         new SyncTable<Section>("sections", ModelScope.Reception, ModelScope.Cafeteria),
         new SyncTable<CashBox>("cash_boxes", ModelScope.Reception, ModelScope.Cafeteria),
 
-        // A1: only what the shifts need for their expected cash; a station never gets the other movements (the main box,
-        // payrolls, withdrawals).
+        // A1: only what the shifts need for their expected cash; a station never gets the other movements (the main box), and
+        // of a payroll, a voucher or an expense paid from a till's box only the amount (ToStationView).
         new SyncTable<CashMovement>("cash_movements", ModelScope.Reception, ModelScope.Cafeteria) { Filter = m => m.ShiftId != null },
         new SyncTable<Warehouse>("warehouses", ModelScope.Cafeteria),
         new SyncTable<Person>("people", ModelScope.Cafeteria),
@@ -66,13 +66,26 @@ public static class SyncTables
     /// <summary>
     /// Values a station gets differently from the server's stored ones (H2): the fingerprint templates are decrypted (the
     /// server keeps them encrypted at rest; the stations' database is SQCipher-encrypted). A template the key cannot read is
-    /// sent empty. Changes the (tracked, never saved) row in place.
+    /// sent empty. A cash movement of a voucher, an expense or a payroll goes as a plain amount out: no note and no link
+    /// (A1; the till needs only the amount for its expected cash). Changes the (tracked, never saved) row in place.
     /// </summary>
     public static void ToStationView(object row, Storage.FingerprintCipher? cipher)
     {
         if (row is Fingerprint fingerprint && cipher is not null)
         {
             fingerprint.Template = cipher.TryDecrypt(fingerprint.Template) ?? [];
+        }
+
+        if (row is CashMovement { Type: not (CashMovementType.Sale or CashMovementType.Subscription or CashMovementType.PrivateTraining) } movement)
+        {
+            movement.Note = null;
+            movement.VoucherId = null;
+            movement.ExpenseId = null;
+            movement.PayrollRunId = null;
+            if (movement.Type is CashMovementType.Payroll or CashMovementType.Expense or CashMovementType.SupplierPayment)
+            {
+                movement.Type = CashMovementType.PaymentVoucher;
+            }
         }
     }
 

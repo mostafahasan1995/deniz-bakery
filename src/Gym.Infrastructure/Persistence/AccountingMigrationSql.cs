@@ -64,17 +64,19 @@ internal static partial class AccountingMigrationSql
     }
 
     /// <summary>
-    /// The end of the migration: the shifts that are open now work on the cafeteria box with their opening cash in its
-    /// currency (the closed ones stay as they were), and the new synced tables get the sync triggers.
+    /// The end of the migration: the shifts that are open now work on the cafeteria box (their opening stays the one typed
+    /// amount; the closed ones stay as they were), every expense gets the rate of its day (the newest one entered for it or
+    /// before, else the first one after), and the new synced tables get the sync triggers.
     /// </summary>
     public static void FinishUp(MigrationBuilder migrationBuilder)
     {
         ArgumentNullException.ThrowIfNull(migrationBuilder);
         migrationBuilder.Sql("""
-            UPDATE shifts SET cash_box_id = 4,
-                opening_usd = CASE WHEN cash_currency = 'Usd' THEN opening_cash ELSE 0 END,
-                opening_syp = CASE WHEN cash_currency = 'Syp' THEN opening_cash ELSE 0 END
-            WHERE closed_at IS NULL;
+            UPDATE shifts SET cash_box_id = 4 WHERE closed_at IS NULL;
+            UPDATE expenses e SET exchange_rate = (
+                SELECT r.syp_per_usd FROM exchange_rates r
+                ORDER BY (r.date <= e.date) DESC, CASE WHEN r.date <= e.date THEN r.entered_at END DESC NULLS LAST, r.entered_at, r.id DESC
+                LIMIT 1);
             """);
         H2MigrationSql.AddSyncTriggers(migrationBuilder, SyncedTables);
 

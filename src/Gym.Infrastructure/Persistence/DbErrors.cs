@@ -27,7 +27,7 @@ public static class DbErrors
         "ux_products_barcode" => new("duplicate_barcode", "Another product already has this barcode."),
         "ux_staff_username" => new("duplicate_username", "This username is already taken."),
         "ux_staff_ratings_month" => new("duplicate_rating", "This month already has a rating. Try again."),
-        "ux_shifts_open_per_cashier" => new("shift_already_open", "This cashier already has an open shift."),
+        "ux_shifts_open_per_cashier_box" => new("shift_already_open", "This cashier already has an open shift on this cash box."),
         "ux_sales_number" => new("duplicate_sale_number", "This receipt number is already in use."),
         "ux_staff_cards_national_no" => new("duplicate_national_no", "Another staff member has this national number."),
         "ux_staff_cards_card_code" => new("duplicate_card_code", "This card code is already in use. Issue a new card."),
@@ -35,6 +35,8 @@ public static class DbErrors
         "ux_payroll_runs_month" => new("payroll_paid", "This month's payroll is already paid."),
         "ux_fingerprints_staff_finger" or "ux_fingerprints_member_finger" => new("duplicate_fingerprint", "This finger is already enrolled."),
         "ux_cash_movements_reverses" => new("already_cancelled", "This was already cancelled."),
+        "ux_vouchers_request" or "ux_purchases_request" or "ux_cash_transfers_request" or "ux_stock_documents_request" or "ux_refunds_request" =>
+            new("duplicate_request", "This was already recorded."),
         _ => new("duplicate", "The data conflicts with an existing record."),
     };
 

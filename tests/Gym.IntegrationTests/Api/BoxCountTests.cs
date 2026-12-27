@@ -261,8 +261,7 @@ public sealed class BoxCountTests(ApiFactory fx) : IClassFixture<ApiFactory>
         Assert.Equal((second.Id, bar), (atBar.ShiftId, atBar.CashBoxId));
         Assert.Equal((first.Id, cafeteria), (atCafeteria.ShiftId, atCafeteria.CashBoxId));
         Assert.Equal((20m, 10m), ((await BoxAsync(admin, bar)).Balance.Usd, (await BoxAsync(admin, cafeteria)).Balance.Usd));
-        var again = await Assert.ThrowsAsync<GymApiException>(() => cashier.OpenShiftAsync(new OpenShiftRequest("Bar", CashBoxId: bar)));
-        Assert.Equal("shift_already_open", again.Code);
+        Assert.Equal(second.Id, (await cashier.OpenShiftAsync(new OpenShiftRequest("Bar", CashBoxId: bar))).Id); // one per box: the open one comes back
     }
 
     // M7

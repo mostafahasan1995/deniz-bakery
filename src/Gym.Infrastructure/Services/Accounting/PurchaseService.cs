@@ -19,6 +19,11 @@ public sealed class PurchaseService(GymDbContext db, GymClock clock)
         ArgumentNullException.ThrowIfNull(request);
         var supplier = new Supplier { CreatedAt = clock.UtcNow };
         Apply(supplier, request);
+        if (supplier.OpeningUsd != 0 || supplier.OpeningSyp != 0)
+        {
+            await MonthGuard.EnsureOpenAsync(db, ct, clock.Today);
+        }
+
         db.Suppliers.Add(supplier);
         await db.SaveChangesOrConflictAsync(ct);
         return (await ToDtosAsync([supplier], ct))[0];
@@ -28,7 +33,13 @@ public sealed class PurchaseService(GymDbContext db, GymClock clock)
     {
         ArgumentNullException.ThrowIfNull(request);
         var supplier = await db.Suppliers.FindAsync([id], ct) ?? throw SupplierNotFound(id);
+        var before = (supplier.OpeningUsd, supplier.OpeningSyp);
         Apply(supplier, request);
+        if (before != (supplier.OpeningUsd, supplier.OpeningSyp))
+        {
+            await MonthGuard.EnsureOpenAsync(db, ct, clock.ToLocalDate(supplier.CreatedAt)); // the day it counts on
+        }
+
         await db.SaveChangesOrConflictAsync(ct);
         return (await ToDtosAsync([supplier], ct))[0];
     }
@@ -74,9 +85,15 @@ public sealed class PurchaseService(GymDbContext db, GymClock clock)
     {
         ArgumentNullException.ThrowIfNull(request);
         await using var transaction = await Transactions.BeginAsync(db, ct);
+        if (await Requests.FirstAsync<Purchase>(db, request.RequestId, ct) is { } first)
+        {
+            return (new AccountingResult<PurchaseBillDto>(await GetAsync(first, ct), []), []);
+        }
+
         var bill = await AddAsync(
             new Purchase
             {
+                RequestId = request.RequestId,
                 Kind = PurchaseKind.Bill,
                 SupplierId = request.SupplierId,
                 Currency = request.Currency,
@@ -87,7 +104,7 @@ public sealed class PurchaseService(GymDbContext db, GymClock clock)
                 SupplierBillNo = Guard.Optional(request.SupplierBillNo, "Bill number", Purchase.SupplierBillNoMaxLength),
                 Note = Guard.Optional(request.Note, "Note", Purchase.NoteMaxLength),
             },
-            request.Lines, staffId, ct);
+            request.Lines, null, staffId, ct);
         IReadOnlyList<AccountingWarningDto> warnings = [];
         if (request.Payment is { Amount: not 0 } payment)
         {
@@ -106,18 +123,35 @@ public sealed class PurchaseService(GymDbContext db, GymClock clock)
         return (new AccountingResult<PurchaseBillDto>(dto, warnings), ProductsOf(bill));
     }
 
-    /// <summary>Goods given back: with a bill, in its currency and for its section.</summary>
+    /// <summary>
+    /// Goods given back: with a bill, in its currency, for its section and less their share of its discount. More than was
+    /// bought is a warning. A cancelled bill takes no return (<c>purchase_cancelled</c>).
+    /// </summary>
     public async Task<(AccountingResult<PurchaseBillDto> Result, IReadOnlyList<int> Products)> CreateReturnAsync(
         CreatePurchaseReturnRequest request, int staffId, CancellationToken ct = default)
     {
         ArgumentNullException.ThrowIfNull(request);
         await using var transaction = await Transactions.BeginAsync(db, ct);
-        var of = request.BillId is { } billId
-            ? await db.Purchases.AsNoTracking().FirstOrDefaultAsync(p => p.Id == billId && p.Kind == PurchaseKind.Bill, ct) ?? throw PurchaseNotFound(billId)
-            : null;
+        if (await Requests.FirstAsync<Purchase>(db, request.RequestId, ct) is { } first)
+        {
+            return (new AccountingResult<PurchaseBillDto>(await GetAsync(first, ct), []), []);
+        }
+
+        var of = request.BillId is { } billId ? await LockedAsync(billId, ct) : null;
+        if (of is { Kind: not PurchaseKind.Bill })
+        {
+            throw PurchaseNotFound(of.Id);
+        }
+
+        if (of?.CancelledAt is not null)
+        {
+            throw new ConflictException("purchase_cancelled", "This bill is cancelled: its goods already went back.");
+        }
+
         var back = await AddAsync(
             new Purchase
             {
+                RequestId = request.RequestId,
                 Kind = PurchaseKind.Return,
                 SupplierId = of?.SupplierId ?? request.SupplierId,
                 Currency = of?.Currency ?? request.Currency,
@@ -127,26 +161,65 @@ public sealed class PurchaseService(GymDbContext db, GymClock clock)
                 Note = Guard.Optional(request.Note, "Note", Purchase.NoteMaxLength),
                 ReturnOfId = of?.Id,
             },
-            request.Lines, staffId, ct);
+            request.Lines, of, staffId, ct);
         await transaction.CommitAsync(ct);
-        return (new AccountingResult<PurchaseBillDto>(await GetAsync(back.Id, ct), await WarehouseService.WarningsAsync(db, back.WarehouseId, ProductsOf(back), ct)), ProductsOf(back));
+        IReadOnlyList<AccountingWarningDto> warnings =
+        [
+            .. await WarehouseService.WarningsAsync(db, back.WarehouseId, ProductsOf(back), ct),
+            .. of is null ? [] : await ReturnWarningsAsync(of, back, ct),
+        ];
+        return (new AccountingResult<PurchaseBillDto>(await GetAsync(back.Id, ct), warnings), ProductsOf(back));
+    }
+
+    /// <summary>The bill with its items; a return and a cancel of the same bill wait for each other.</summary>
+    private async Task<Purchase> LockedAsync(int id, CancellationToken ct)
+    {
+        await db.Database.ExecuteSqlAsync($"SELECT 1 FROM purchases WHERE id = {id} FOR NO KEY UPDATE", ct);
+        return await db.Purchases.Include(p => p.Lines).FirstOrDefaultAsync(p => p.Id == id, ct) ?? throw PurchaseNotFound(id);
+    }
+
+    /// <summary>The returns of a bill that are not cancelled, with their items.</summary>
+    private Task<List<Purchase>> ReturnsAsync(int billId, CancellationToken ct) =>
+        db.Purchases.Include(p => p.Lines).Where(p => p.ReturnOfId == billId && p.CancelledAt == null).OrderBy(p => p.Id).ToListAsync(ct);
+
+    /// <summary>The items of a return that now went back in a larger quantity than the bill has (a warning only).</summary>
+    private async Task<IReadOnlyList<AccountingWarningDto>> ReturnWarningsAsync(Purchase bill, Purchase back, CancellationToken ct)
+    {
+        var returned = (await ReturnsAsync(bill.Id, ct)).SelectMany(r => r.Lines).ToList();
+        var extra = ProductsOf(back)
+            .Select(id => (Id: id, Quantity: returned.Where(l => l.ProductId == id).Sum(l => l.Quantity) - bill.Lines.Where(l => l.ProductId == id).Sum(l => l.Quantity)))
+            .Where(x => x.Quantity > 0)
+            .ToDictionary(x => x.Id, x => x.Quantity);
+        var ids = extra.Keys.ToList();
+        return ids.Count == 0
+            ? []
+            : (await db.Products.AsNoTracking().Where(p => ids.Contains(p.Id)).OrderBy(p => p.Id).Select(p => new { p.Id, p.NameEn, p.NameAr }).ToListAsync(ct))
+                .Select(p => new AccountingWarningDto(AccountingWarningKind.ReturnAboveBought, p.NameEn, p.NameAr, QuantityRules.Trim(extra[p.Id]), Id: p.Id))
+                .ToList();
     }
 
     /// <summary>
-    /// Cancels a bill or a return: its goods go back by new stock movements. What was paid on a cancelled bill stays with
-    /// the supplier as our credit (its vouchers are cancelled on their own).
+    /// Cancels a bill or a return: its goods go back by new stock movements. A bill takes its returns with it. What was paid
+    /// on a cancelled bill stays with the supplier as our credit (its vouchers are cancelled on their own).
     /// </summary>
     public async Task<(AccountingResult<PurchaseBillDto> Result, IReadOnlyList<int> Products)> CancelAsync(int id, CancelRequest request, int staffId, CancellationToken ct = default)
     {
         ArgumentNullException.ThrowIfNull(request);
         await using var transaction = await Transactions.BeginAsync(db, ct);
-        var bill = await db.Purchases.Include(p => p.Lines).FirstOrDefaultAsync(p => p.Id == id, ct) ?? throw PurchaseNotFound(id);
-        await MonthGuard.EnsureOpenAsync(db, ct, bill.Date, clock.Today);
-        CancelRules.Cancel(bill, request.Reason, staffId, clock.UtcNow);
-        MoveGoods(bill, back: true, staffId, bill.CancelReason);
+        var bill = await LockedAsync(id, ct);
+        List<Purchase> cancelled = [bill, .. bill is { Kind: PurchaseKind.Bill, CancelledAt: null } ? await ReturnsAsync(id, ct) : []];
+        await MonthGuard.EnsureOpenAsync(db, ct, [clock.Today, .. cancelled.Select(p => p.Date)]);
+        foreach (var purchase in cancelled)
+        {
+            CancelRules.Cancel(purchase, request.Reason, staffId, clock.UtcNow);
+            MoveGoods(purchase, back: true, staffId, purchase.CancelReason);
+        }
+
         await db.SaveChangesOrConflictAsync(ct);
         await transaction.CommitAsync(ct);
-        return (new AccountingResult<PurchaseBillDto>(await GetAsync(id, ct), await WarehouseService.WarningsAsync(db, bill.WarehouseId, ProductsOf(bill), ct)), ProductsOf(bill));
+        return (
+            new AccountingResult<PurchaseBillDto>(await GetAsync(id, ct), await WarehouseService.WarningsAsync(db, bill.WarehouseId, ProductsOf(bill), ct)),
+            cancelled.SelectMany(ProductsOf).Distinct().ToList());
     }
 
     /// <summary>What was bought over local days (bills less returns), in the input currency.</summary>
@@ -172,7 +245,12 @@ public sealed class PurchaseService(GymDbContext db, GymClock clock)
                     : new PurchaseTotalDto(null, "No section", "بلا قسم", Total(g)))
                 .OrderByDescending(t => t.Total).ThenBy(t => t.NameEn, StringComparer.Ordinal)
                 .ToList(),
-            rows.SelectMany(p => p.Lines.Select(l => (Purchase: p, Line: l)))
+            rows.SelectMany(p =>
+                {
+                    // Each item with its share of the discount, so the items add up to the total.
+                    var lines = p.Lines.OrderBy(l => l.Id).ToList();
+                    return lines.Zip(PurchaseMath.NetLines(lines.Select(l => l.LineTotal).ToList(), p.Discount, p.Currency), (l, net) => (Purchase: p, Line: l, Net: net));
+                })
                 .GroupBy(x => x.Line.ProductId)
                 .Select(g =>
                 {
@@ -180,7 +258,7 @@ public sealed class PurchaseService(GymDbContext db, GymClock clock)
                     return new PurchaseItemTotalDto(
                         product.Id, product.NameEn, product.NameAr, product.Unit,
                         QuantityRules.Trim(g.Sum(x => x.Purchase.Kind == PurchaseKind.Return ? -x.Line.Quantity : x.Line.Quantity)),
-                        g.Sum(x => Value(x.Purchase, x.Line.LineTotal, money)));
+                        g.Sum(x => Value(x.Purchase, x.Net, money)));
                 })
                 .OrderByDescending(t => t.Total).ThenBy(t => t.NameEn, StringComparer.Ordinal)
                 .ToList());
@@ -197,7 +275,8 @@ public sealed class PurchaseService(GymDbContext db, GymClock clock)
 
     // The rules
 
-    private async Task<Purchase> AddAsync(Purchase bill, IReadOnlyList<PurchaseLineRequest>? lines, int staffId, CancellationToken ct)
+    /// <param name="returnOf">The bill whose goods go back: the return takes their share of its discount.</param>
+    private async Task<Purchase> AddAsync(Purchase bill, IReadOnlyList<PurchaseLineRequest>? lines, Purchase? returnOf, int staffId, CancellationToken ct)
     {
         if (lines is null || lines.Count == 0 || lines.Any(l => l is null))
         {
@@ -244,6 +323,15 @@ public sealed class PurchaseService(GymDbContext db, GymClock clock)
         }
 
         var subtotal = bill.Lines.Sum(l => l.LineTotal);
+        if (returnOf is not null)
+        {
+            // Counted over all its returns, so returning everything (in parts too) takes off exactly the bill's discount.
+            var earlier = await ReturnsAsync(returnOf.Id, ct);
+            var share = PurchaseMath.DiscountOf(
+                earlier.Sum(r => r.Lines.Sum(l => l.LineTotal)) + subtotal, returnOf.Lines.Sum(l => l.LineTotal), returnOf.Discount, bill.Currency);
+            bill.Discount = Math.Clamp(share - earlier.Sum(r => r.Discount), 0, subtotal);
+        }
+
         bill.Discount = CurrencyRules.Round(bill.Discount, bill.Currency);
         bill.Total = subtotal - bill.Discount;
         if (bill.Discount < 0 || bill.Total < 0 || subtotal > CurrencyRules.MaxAmount(bill.Currency))
@@ -308,6 +396,13 @@ public sealed class PurchaseService(GymDbContext db, GymClock clock)
                 r.Purchase.WarehouseId, r.Purchase.SectionId, r.Lines, r.Purchase.Total, paid.GetValueOrDefault(r.Purchase.Id), returned.GetValueOrDefault(r.Purchase.Id),
                 CashBoxService.Cancelled(r.Purchase, names)))
             .ToList();
+    }
+
+    /// <summary>What we owe a supplier now in one currency (below zero: our credit).</summary>
+    internal async Task<decimal> OwedAsync(int supplierId, Currency currency, CancellationToken ct)
+    {
+        var supplier = await db.Suppliers.AsNoTracking().SingleAsync(s => s.Id == supplierId, ct);
+        return (await EntriesAsync([supplier], ct))[supplierId].Where(e => e.Currency == currency).Sum(e => e.Amount);
     }
 
     /// <summary>Each supplier's account: + raises what we owe. Cancelled bills and vouchers are left out.</summary>
