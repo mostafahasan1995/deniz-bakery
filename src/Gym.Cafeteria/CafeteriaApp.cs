@@ -43,9 +43,10 @@ internal static class CafeteriaApp
         // H2 stage 2: the sidebar shows the pages the login's permissions allow (and follows a live change).
         CanOpenPage = CafeteriaPermissions.CanOpen,
 
-        // H2: the sample cashier may count stock (the manager ticked it for him), so the screenshots show the stock count.
+        // H2: the sample cashier may count stock and refund at the till (the manager ticked both for them), so the
+        // screenshots show them.
         SampleSetup = api => api.SetStaffPermissionsAsync(
-            4, new SetStaffPermissionsRequest([new PermissionOverrideDto(PermissionNames.CafeteriaStockCount, true)])),
+            4, new SetStaffPermissionsRequest([new PermissionOverrideDto(PermissionNames.CafeteriaStockCount, true), new PermissionOverrideDto(PermissionNames.CafeteriaRefund, true)])),
 
         // Extra screenshots (sample data): a sale just paid (in dollars, then in pounds), the stock that cannot go below
         // zero, the shift report, a receipt paid in pounds, and last the exchange rate warnings (they stay on).
@@ -61,6 +62,10 @@ internal static class CafeteriaApp
             new("stock-adjust", "stock", view => ((StockPage)view).OpenAdjustForScreenshotAsync()),
             new("shift-report", "shift-close", view => ((ShiftClosePage)view).OpenReportForScreenshot()),
             new("receipts-syp", "receipts", view => ((ReceiptsPage)view).ShowSypSaleForScreenshotAsync()),
+            // A2: giving money back at the till: the form, its receipt, and the shift with the refund in it.
+            new("receipts-refund", "receipts", view => ((ReceiptsPage)view).RefundForScreenshotAsync(done: false)),
+            new("receipts-refunded", "receipts", view => ((ReceiptsPage)view).RefundForScreenshotAsync(done: true)),
+            new("shift-close-refund", "shift-close", _ => Task.CompletedTask),
             // H2 stage 2: paid by card, the stock count (typing on the keypad, the differences, applying, the past counts, starting
             // one), the shift closed offline and its report.
             new("cashier-card", "cashier", view => ((CashierPage)view).PayByCardForScreenshotAsync()),

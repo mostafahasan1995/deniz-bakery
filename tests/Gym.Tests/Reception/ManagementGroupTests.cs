@@ -93,6 +93,7 @@ public sealed class ManagementGroupTests
     [InlineData(PermissionNames.FinanceExpenses, "expenses")]
     [InlineData(PermissionNames.FinanceProfit, "profit")]
     [InlineData(PermissionNames.AccountingBoxes, "cash-boxes")]
+    [InlineData(PermissionNames.AccountingTransfers, "cash-collections")]
     [InlineData(PermissionNames.AccountingVouchers, "vouchers")]
     [InlineData(PermissionNames.AccountingSuppliers, "suppliers")]
     [InlineData(PermissionNames.AccountingPurchases, "purchases")]

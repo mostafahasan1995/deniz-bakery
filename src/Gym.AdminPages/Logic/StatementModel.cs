@@ -9,9 +9,16 @@ namespace Gym.Admin.Logic;
 /// <summary>A total over a statement: its label and the amount in each currency.</summary>
 public sealed record StatementTotal(string Label, string Syp, string Usd, bool IsBad);
 
-/// <summary>A movement of a statement. <see cref="Source"/> is what can be opened (null: nothing).</summary>
-public sealed record StatementLine(string Date, string What, string Detail, string Amount, bool IsOut, string Last, object? Source)
+/// <summary>
+/// A movement of a statement. <see cref="Source"/> is what can be opened (null: nothing). <see cref="LastCaption"/> stands
+/// under <see cref="Last"/> (the employee under the box, when all boxes are shown together).
+/// </summary>
+public sealed record StatementLine(string Date, string What, string Detail, string Amount, bool IsOut, string Last, object? Source, string LastCaption = "")
 {
+    public bool HasDetail => Detail.Length > 0;
+
+    public bool HasCaption => LastCaption.Length > 0;
+
     public bool CanOpen => Source is not null;
 }
 
@@ -21,15 +28,24 @@ public enum StatementSourceKind
     Voucher,
     Transfer,
     Bill,
+
+    /// <summary>A sale's receipt (A2).</summary>
+    Sale,
+
+    /// <summary>The boxes emptied (A2).</summary>
+    Collection,
 }
 
-public sealed record StatementSource(StatementSourceKind Kind, int Id);
+public sealed record StatementSource(StatementSourceKind Kind, long Id);
 
 /// <summary>
 /// A statement as the screen shows it (A1): the totals and few columns that fit a small screen. The print-out and the CSV
 /// file use <see cref="AccountingTables"/> with every column. The movements are shown newest first.
 /// </summary>
-public sealed record StatementModel(IReadOnlyList<StatementTotal> Totals, string LastHeader, IReadOnlyList<StatementLine> Lines)
+/// <param name="Kinds">The totals per kind of operation; null: this statement has none.</param>
+/// <param name="Note">A line under the totals (the transfers that are not in them), or null.</param>
+public sealed record StatementModel(
+    IReadOnlyList<StatementTotal> Totals, string LastHeader, IReadOnlyList<StatementLine> Lines, IReadOnlyList<KindTotalRow>? Kinds = null, string? Note = null)
 {
     public static StatementModel OfBox(CashBoxStatementDto statement, AppLanguage language)
     {
@@ -42,21 +58,52 @@ public sealed record StatementModel(IReadOnlyList<StatementTotal> Totals, string
                 Total(AccountingText.Closing, statement.Closing, language),
             ],
             AccountingUiText.ColumnBy.For(language),
-            statement.Movements.Reverse().Select(m => new StatementLine(
-                Day(m.Day),
-                WithNumber(
-                    m.ReversesId is null
-                        ? AccountingText.Movement(m.Type).For(language)
-                        : AccountingText.Cancelled.Format(language, AccountingText.Movement(m.Type).For(language)),
-                    m.Number, language),
-                BidiText.FixNumbers(m.Note, language),
-                Money.Format(m.Currency, m.Amount, language),
-                m.Amount < 0,
-                m.StaffName,
-                m.TransferId is { } transfer ? new StatementSource(StatementSourceKind.Transfer, transfer)
-                : m.VoucherId is { } voucher ? new StatementSource(StatementSourceKind.Voucher, voucher)
-                : null)).ToList());
+            statement.Movements.Reverse().Select(m => Line(m, m.StaffName, "", language)).ToList(),
+            KindTotals.Rows(statement.Kinds, language));
     }
+
+    /// <summary>
+    /// The movements of all boxes together (A2). Opening and closing only without a filter; the transfers between boxes are not
+    /// money in or out, so they are named under the totals.
+    /// </summary>
+    public static StatementModel OfLog(CashLogDto log, AppLanguage language)
+    {
+        ArgumentNullException.ThrowIfNull(log);
+        var boxes = log.Boxes.ToDictionary(b => b.Id, b => HrFormat.Name(b.NameEn, b.NameAr, language));
+        var totals = new List<StatementTotal> { Total(AccountingText.In, log.In, language), Total(AccountingText.Out, log.Out, language) };
+        if (log.Opening is { } opening && log.Closing is { } closing)
+        {
+            totals.Insert(0, Total(AccountingText.Opening, opening, language));
+            totals.Add(Total(AccountingText.Closing, closing, language));
+        }
+
+        return new StatementModel(
+            totals,
+            CollectionsText.ColumnBoxBy.For(language),
+            log.Movements.Reverse().Select(m => Line(m, boxes.GetValueOrDefault(m.CashBoxId, ""), m.StaffName, language)).ToList(),
+            KindTotals.Rows(log.Kinds, language),
+            log.TransfersIn.IsZero && log.TransfersOut.IsZero
+                ? null
+                : CollectionsText.TransfersNote.Format(language, AccountingFormat.Pair(log.TransfersIn, language), AccountingFormat.Pair(log.TransfersOut, language)));
+    }
+
+    private static StatementLine Line(CashMovementDto m, string last, string caption, AppLanguage language) => new(
+        Day(m.Day),
+        WithNumber(MovementFormat.Kind(m, language), m.Number, language),
+        BidiText.FixNumbers(MovementFormat.Detail(m, language), language),
+        Money.Format(m.Currency, m.Amount, language),
+        m.Amount < 0,
+        last,
+        SourceOf(m),
+        caption);
+
+    /// <summary>What a movement opens: its document, or the receipt of its sale.</summary>
+    private static StatementSource? SourceOf(CashMovementDto m) =>
+        m.CollectionId is { } collection ? new StatementSource(StatementSourceKind.Collection, collection)
+        : m.TransferId is { } transfer ? new StatementSource(StatementSourceKind.Transfer, transfer)
+        : m.VoucherId is { } voucher ? new StatementSource(StatementSourceKind.Voucher, voucher)
+        : m.SaleId is { } sale ? new StatementSource(StatementSourceKind.Sale, sale)
+        : null;
 
     public static StatementModel OfSupplier(SupplierStatementDto statement, AppLanguage language)
     {
@@ -91,7 +138,7 @@ public sealed record StatementModel(IReadOnlyList<StatementTotal> Totals, string
                 Money.Format(e.Currency, e.Amount, language),
                 e.Amount < 0,
                 Money.Format(e.Currency, e.Balance, language),
-                e.DocumentId is { } id && source(e) is { } kind ? new StatementSource(kind, (int)id) : null)).ToList());
+                e.DocumentId is { } id && source(e) is { } kind ? new StatementSource(kind, id) : null)).ToList());
 
     /// <summary>The narrow date column: 2026/12/27, as the date pickers show it.</summary>
     private static string Day(DateOnly date) => date.ToString("yyyy/MM/dd", CultureInfo.InvariantCulture);

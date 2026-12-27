@@ -14,7 +14,7 @@ public sealed record SlipTable(IReadOnlyList<string> Headers, IReadOnlyList<IRea
 
 /// <summary>
 /// A document on paper (A1): a voucher, a transfer between boxes, a stock document, a purchase bill. The same record is
-/// drawn on screen and printed, in one language.
+/// drawn on screen and printed, in one language. <see cref="IsWide"/>: a table of many columns, on A4 instead of A5.
 /// </summary>
 public sealed record PaperSlip(
     AppLanguage Language,
@@ -26,7 +26,8 @@ public sealed record PaperSlip(
     SlipTable? Lines,
     IReadOnlyList<SlipRow> Sums,
     IReadOnlyList<string> Signatures,
-    string JobName);
+    string JobName,
+    bool IsWide = false);
 
 /// <summary>Builds the slips of the accounting documents.</summary>
 public static partial class SlipLayout

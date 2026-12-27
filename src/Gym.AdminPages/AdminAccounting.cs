@@ -13,6 +13,7 @@ namespace Gym.Admin;
 internal static class AdminAccounting
 {
     public const string CashBoxesId = "cash-boxes";
+    public const string CollectionsId = "cash-collections";
     public const string VouchersId = "vouchers";
     public const string SuppliersId = "suppliers";
     public const string PurchasesId = "purchases";
@@ -26,6 +27,7 @@ internal static class AdminAccounting
     public static IReadOnlyList<ShellPage> Pages { get; } =
     [
         new(CashBoxesId, AccountingIcons.Safe, AccountingUiText.CashBoxes, context => new CashBoxesPage(context)),
+        new(CollectionsId, FinanceIcons.Wallet, CollectionsText.Page, context => new CashCollectionsPage(context)),
         new(VouchersId, AccountingIcons.Exchange, AccountingUiText.Vouchers, context => new VouchersPage(context)),
         new(SuppliersId, AccountingIcons.Truck, AccountingUiText.Suppliers, context => new SuppliersPage(context)),
         new(PurchasesId, UiIcons.Receipt, AccountingUiText.Purchases, context => new PurchasesPage(context)),
@@ -39,11 +41,12 @@ internal static class AdminAccounting
 
     /// <summary>The page ids in the sidebar's order: the daily ones first.</summary>
     public static IReadOnlyList<string> Order { get; } =
-        [CashBoxesId, VouchersId, SuppliersId, PurchasesId, DebtsId, RefundsId, WarehousesId, SectionProfitId, MonthCloseId, SetupId];
+        [CashBoxesId, CollectionsId, VouchersId, SuppliersId, PurchasesId, DebtsId, RefundsId, WarehousesId, SectionProfitId, MonthCloseId, SetupId];
 
     public static IReadOnlyDictionary<string, IReadOnlyList<string>> Permissions { get; } = new Dictionary<string, IReadOnlyList<string>>(StringComparer.Ordinal)
     {
         [CashBoxesId] = [PermissionNames.AccountingBoxes],
+        [CollectionsId] = [PermissionNames.AccountingTransfers],
         [VouchersId] = [PermissionNames.AccountingVouchers],
         [SuppliersId] = [PermissionNames.AccountingSuppliers],
         [PurchasesId] = [PermissionNames.AccountingPurchases],
@@ -62,6 +65,12 @@ internal static class AdminAccounting
         new("cash-boxes-transfer-slip", CashBoxesId, view => Open(((CashBoxesPage)view).TransferSlipForSmoke)),
         new("cash-boxes-opening", CashBoxesId, view => Open(((CashBoxesPage)view).OpeningForSmoke)),
         new("cash-boxes-handovers", CashBoxesId, view => Open(((CashBoxesPage)view).HandoversForSmoke)),
+        new("cash-boxes-all", CashBoxesId, view => ((CashBoxesPage)view).AllForSmokeAsync()),
+        new("cash-boxes-all-filtered", CashBoxesId, view => ((CashBoxesPage)view).AllForSmokeAsync(CashMovementType.Sale)),
+        new("cash-boxes-all-kinds", CashBoxesId, view => ((CashBoxesPage)view).AllForSmokeAsync(kinds: true)),
+        new("cash-boxes-sale", CashBoxesId, view => ((CashBoxesPage)view).SaleForSmokeAsync()),
+        new("cash-collections-new", CollectionsId, view => Open(((CashCollectionsPage)view).NewForSmoke)),
+        new("cash-collections-receipt", CollectionsId, view => ((CashCollectionsPage)view).OpenForSmokeAsync()),
         new("vouchers-last-month", VouchersId, view => ((VouchersPage)view).ShowLastMonthForSmokeAsync()),
         new("vouchers-payment", VouchersId, view => ((VouchersPage)view).ShowThisMonthForSmokeAsync(((VouchersPage)view).NewPaymentForSmoke)),
         new("vouchers-expense", VouchersId, view => Open(() => ((VouchersPage)view).NewForSmoke(VoucherPurpose.Expense, 150_000m))),
@@ -76,6 +85,8 @@ internal static class AdminAccounting
         new("purchases-return", PurchasesId, view => Open(((PurchasesPage)view).ReturnForSmoke)),
         new("purchases-unpaid", PurchasesId, view => ((PurchasesPage)view).ShowUnpaidForSmokeAsync()),
         new("warehouses-movements", WarehousesId, view => ((WarehousesPage)view).DocumentsForSmokeAsync()),
+        new("warehouses-goods", WarehousesId, view => ((WarehousesPage)view).MovementForSmokeAsync(values: false)),
+        new("warehouses-goods-value", WarehousesId, view => ((WarehousesPage)view).MovementForSmokeAsync(values: true)),
         new("warehouses-transfer", WarehousesId, view => Open(((WarehousesPage)view).TransferForSmoke)),
         new("warehouses-waste", WarehousesId, view => Open(((WarehousesPage)view).WasteForSmoke)),
         new("warehouses-open", WarehousesId, view => ((WarehousesPage)view).OpenForSmokeAsync()),
@@ -96,6 +107,7 @@ internal static class AdminAccounting
     public static IReadOnlyList<SmokeState> SypStates { get; } =
     [
         new("cash-boxes-syp", CashBoxesId, _ => Task.CompletedTask),
+        new("cash-collections-syp", CollectionsId, _ => Task.CompletedTask),
         new("purchases-syp", PurchasesId, _ => Task.CompletedTask),
         new("section-profit-syp", SectionProfitId, _ => Task.CompletedTask),
     ];

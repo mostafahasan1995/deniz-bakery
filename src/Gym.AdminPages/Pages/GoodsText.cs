@@ -192,5 +192,56 @@ public static class WarehousesText
 
     public static LocalText EmptyDocuments { get; } = new("No movements in this period.", "لا توجد حركات في هذه الفترة.");
 
+    /// <summary>The goods movement report (A2).</summary>
+    public static LocalText TabMovement { get; } = new("In and out", "حركة المواد");
+
+    public static LocalText MovementTitle { get; } = new("Goods movement: {0}", "حركة المواد: {0}");
+
+    public static LocalText AllItems { get; } = new("All items", "كل الأصناف");
+
+    public static LocalText RawOnly { get; } = new("Raw materials", "المواد الأولية");
+
+    public static LocalText ForSaleOnly { get; } = new("Items for sale", "أصناف البيع");
+
+    public static LocalText ByQuantity { get; } = new("Quantity", "الكمية");
+
+    public static LocalText ByValue { get; } = new("Value", "القيمة");
+
+    public static LocalText Warehouse { get; } = new("Warehouse", "المستودع");
+
+    public static LocalText Opening { get; } = new("At start", "أول المدة");
+
+    public static LocalText Bought { get; } = new("Bought", "شراء");
+
+    public static LocalText Received { get; } = new("From others", "وارد من مستودع");
+
+    public static LocalText BroughtBack { get; } = new("Brought back", "مرتجع بيع");
+
+    public static LocalText Sold { get; } = new("Sold", "مبيع");
+
+    public static LocalText Used { get; } = new("Used, damaged", "إخراج وتالف");
+
+    public static LocalText Issued { get; } = new("Used", "إخراج");
+
+    public static LocalText ToSupplier { get; } = new("To supplier", "مرتجع شراء");
+
+    public static LocalText Sent { get; } = new("To others", "صادر لمستودع");
+
+    public static LocalText Counted { get; } = new("Count diff.", "فرق جرد");
+
+    public static LocalText Closing { get; } = new("At end", "آخر المدة");
+
+    public static LocalText Consumed { get; } = new("Consumed", "المستهلك");
+
+    public static LocalText ReceivedFrom { get; } = new("Came from", "ورد من");
+
+    /// <summary>0 = the value of what was used up, 1 = the value of what is left.</summary>
+    public static LocalText MovementTotals { get; } = new("Consumed: {0} · Left at the end: {1}", "المستهلك: {0} · الباقي آخر المدة: {1}");
+
+    public static LocalText ConsumedHint { get; } = new(
+        "Consumed = sold + used + damaged + missing at the count.", "المستهلك = المبيع + الإخراج + التالف + نقص الجرد.");
+
+    public static LocalText EmptyMovement { get; } = new("No goods here in this period.", "لا توجد مواد هنا في هذه الفترة.");
+
     public static LocalText EmptyStock { get; } = new("No items here.", "لا توجد أصناف هنا.");
 }

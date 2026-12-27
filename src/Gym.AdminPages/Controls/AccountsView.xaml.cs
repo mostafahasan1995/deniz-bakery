@@ -44,6 +44,14 @@ public partial class AccountsView : UserControl
         set => Search.Visibility = value ? Visibility.Visible : Visibility.Collapsed;
     }
 
+    /// <summary>The total over the list as a figure to read at a glance (the money in all boxes), not a caption.</summary>
+    public void EmphasizeTotal()
+    {
+        ListTotal.SetResourceReference(StyleProperty, "Text.Strong");
+        ListTotal.SetResourceReference(TextBlock.ForegroundProperty, "Brush.Gold");
+        ListTotal.FontSize = 17;
+    }
+
     /// <summary>Fills the list and keeps the choice (else the first row). The page then shows the statement.</summary>
     public void SetAccounts(string title, string total, IReadOnlyList<AccountRow> accounts, string empty, string? more = null)
     {

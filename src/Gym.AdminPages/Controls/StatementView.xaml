@@ -19,6 +19,8 @@
             </StackPanel>
             <controls:PeriodBar x:Name="Period" PeriodChanged="OnPeriodChanged" />
         </DockPanel>
+        <!-- The filters of the log of all boxes (A2). -->
+        <ContentControl x:Name="FilterHost" DockPanel.Dock="Top" Focusable="False" Margin="0,2,0,8" Visibility="Collapsed" />
         <ItemsControl x:Name="TotalsList" DockPanel.Dock="Top" Focusable="False" Margin="0,2,0,8">
             <ItemsControl.ItemsPanel>
                 <ItemsPanelTemplate>
@@ -50,7 +52,76 @@
                 </DataTemplate>
             </ItemsControl.ItemTemplate>
         </ItemsControl>
+        <WrapPanel x:Name="KindsBar" DockPanel.Dock="Top" Margin="0,0,0,2" Visibility="Collapsed">
+            <Border Padding="3" CornerRadius="12" BorderThickness="1" Margin="0,0,12,6" Background="{DynamicResource Brush.Panel}" BorderBrush="{DynamicResource Brush.Line}">
+                <StackPanel Orientation="Horizontal">
+                    <RadioButton x:Name="LinesButton" Style="{DynamicResource Lang.Toggle}" IsChecked="True" Content="{ui:Loc {x:Static pages:CollectionsText.ShowMovements}}"
+                                 Checked="OnShowChecked" />
+                    <RadioButton x:Name="KindsButton" Style="{DynamicResource Lang.Toggle}" Margin="4,0,0,0" Content="{ui:Loc {x:Static pages:CollectionsText.ShowKinds}}"
+                                 Checked="OnShowChecked" />
+                </StackPanel>
+            </Border>
+            <TextBlock x:Name="NoteText" Style="{DynamicResource Text.Caption}" VerticalAlignment="Center" TextWrapping="Wrap" TextTrimming="None" Margin="0,0,0,6" />
+        </WrapPanel>
         <Grid>
+            <DataGrid x:Name="KindsGrid" Visibility="Collapsed">
+                <DataGrid.CellStyle>
+                    <Style TargetType="DataGridCell" BasedOn="{StaticResource {x:Type DataGridCell}}">
+                        <Setter Property="Padding" Value="8,0" />
+                    </Style>
+                </DataGrid.CellStyle>
+                <DataGrid.Columns>
+                    <DataGridTemplateColumn Header="{ui:Loc {x:Static pages:CollectionsText.ColumnKind}}" Width="1.4*" MinWidth="110">
+                        <DataGridTemplateColumn.CellTemplate>
+                            <DataTemplate>
+                                <TextBlock x:Name="Kind" Text="{Binding Kind}" ToolTip="{Binding Kind}" Style="{DynamicResource Text.Strong}" FontSize="14" VerticalAlignment="Center"
+                                           TextWrapping="Wrap" />
+                                <DataTemplate.Triggers>
+                                    <DataTrigger Binding="{Binding IsTotal}" Value="True">
+                                        <Setter TargetName="Kind" Property="Foreground" Value="{DynamicResource Brush.Gold}" />
+                                    </DataTrigger>
+                                </DataTemplate.Triggers>
+                            </DataTemplate>
+                        </DataGridTemplateColumn.CellTemplate>
+                    </DataGridTemplateColumn>
+                    <DataGridTemplateColumn Header="{ui:Loc {x:Static pages:AccountingText.InSyp}}" Width="1.1*" MinWidth="96">
+                        <DataGridTemplateColumn.CellTemplate>
+                            <DataTemplate>
+                                <Viewbox StretchDirection="DownOnly" HorizontalAlignment="Left">
+                                    <TextBlock Text="{Binding InSyp}" Style="{DynamicResource Text.Strong}" FontSize="14" Foreground="{DynamicResource Brush.Good}" />
+                                </Viewbox>
+                            </DataTemplate>
+                        </DataGridTemplateColumn.CellTemplate>
+                    </DataGridTemplateColumn>
+                    <DataGridTemplateColumn Header="{ui:Loc {x:Static pages:AccountingText.OutSyp}}" Width="1.1*" MinWidth="96">
+                        <DataGridTemplateColumn.CellTemplate>
+                            <DataTemplate>
+                                <Viewbox StretchDirection="DownOnly" HorizontalAlignment="Left">
+                                    <TextBlock Text="{Binding OutSyp}" Style="{DynamicResource Text.Strong}" FontSize="14" Foreground="{DynamicResource Brush.Bad}" />
+                                </Viewbox>
+                            </DataTemplate>
+                        </DataGridTemplateColumn.CellTemplate>
+                    </DataGridTemplateColumn>
+                    <DataGridTemplateColumn Header="{ui:Loc {x:Static pages:AccountingText.InUsd}}" Width="*" MinWidth="86">
+                        <DataGridTemplateColumn.CellTemplate>
+                            <DataTemplate>
+                                <Viewbox StretchDirection="DownOnly" HorizontalAlignment="Left">
+                                    <TextBlock Text="{Binding InUsd}" Style="{DynamicResource Text.Strong}" FontSize="14" Foreground="{DynamicResource Brush.Good}" />
+                                </Viewbox>
+                            </DataTemplate>
+                        </DataGridTemplateColumn.CellTemplate>
+                    </DataGridTemplateColumn>
+                    <DataGridTemplateColumn Header="{ui:Loc {x:Static pages:AccountingText.OutUsd}}" Width="*" MinWidth="86">
+                        <DataGridTemplateColumn.CellTemplate>
+                            <DataTemplate>
+                                <Viewbox StretchDirection="DownOnly" HorizontalAlignment="Left">
+                                    <TextBlock Text="{Binding OutUsd}" Style="{DynamicResource Text.Strong}" FontSize="14" Foreground="{DynamicResource Brush.Bad}" />
+                                </Viewbox>
+                            </DataTemplate>
+                        </DataGridTemplateColumn.CellTemplate>
+                    </DataGridTemplateColumn>
+                </DataGrid.Columns>
+            </DataGrid>
             <DataGrid x:Name="LinesGrid">
                 <DataGrid.CellStyle>
                     <Style TargetType="DataGridCell" BasedOn="{StaticResource {x:Type DataGridCell}}">
@@ -65,7 +136,7 @@
                                     <TextBlock Text="{Binding What}" ToolTip="{Binding What}" Style="{DynamicResource Text.Strong}" FontSize="14"
                                                TextTrimming="CharacterEllipsis" />
                                     <TextBlock Text="{Binding Detail}" ToolTip="{Binding Detail}" Style="{DynamicResource Text.Caption}" FontSize="12"
-                                               TextTrimming="CharacterEllipsis" />
+                                               TextTrimming="CharacterEllipsis" Visibility="{Binding HasDetail, Converter={StaticResource Shown}}" />
                                 </StackPanel>
                             </DataTemplate>
                         </DataGridTemplateColumn.CellTemplate>
@@ -93,8 +164,12 @@
                     <DataGridTemplateColumn x:Name="LastColumn" Width="*" MinWidth="90">
                         <DataGridTemplateColumn.CellTemplate>
                             <DataTemplate>
-                                <TextBlock Text="{Binding Last}" ToolTip="{Binding Last}" Style="{DynamicResource Text.Body}" FontSize="13" VerticalAlignment="Center"
-                                           Foreground="{DynamicResource Brush.TextTertiary}" TextTrimming="CharacterEllipsis" />
+                                <StackPanel VerticalAlignment="Center">
+                                    <TextBlock Text="{Binding Last}" ToolTip="{Binding Last}" Style="{DynamicResource Text.Body}" FontSize="13"
+                                               Foreground="{DynamicResource Brush.TextTertiary}" TextTrimming="CharacterEllipsis" />
+                                    <TextBlock Text="{Binding LastCaption}" ToolTip="{Binding LastCaption}" Style="{DynamicResource Text.Caption}" FontSize="12"
+                                               TextTrimming="CharacterEllipsis" Visibility="{Binding HasCaption, Converter={StaticResource Shown}}" />
+                                </StackPanel>
                             </DataTemplate>
                         </DataGridTemplateColumn.CellTemplate>
                     </DataGridTemplateColumn>

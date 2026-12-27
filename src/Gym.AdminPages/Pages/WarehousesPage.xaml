@@ -1,6 +1,6 @@
 <!--
     Warehouses (A1): the stock of every item in each warehouse with its value, and the movements between them. Transfer goods,
-    goods used, damaged goods. The stock columns are built in code: one per warehouse.
+    goods used, damaged goods. A2: what came in, went out and was used up in a period, per warehouse. The stock columns are built in code: one per warehouse.
 -->
 <shell:PageView x:Class="Gym.Admin.Pages.WarehousesPage"
                 xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
@@ -21,6 +21,8 @@
                                          Content="{ui:Loc {x:Static pages:WarehousesText.TabStock}}" Checked="OnTabChecked" />
                             <RadioButton x:Name="DocumentsTab" Style="{DynamicResource Lang.Toggle}" GroupName="WarehouseTabs" Margin="4,0,0,0"
                                          Content="{ui:Loc {x:Static pages:WarehousesText.TabDocuments}}" Checked="OnTabChecked" />
+                            <RadioButton x:Name="MovementTab" Style="{DynamicResource Lang.Toggle}" GroupName="WarehouseTabs" Margin="4,0,0,0"
+                                         Content="{ui:Loc {x:Static pages:WarehousesText.TabMovement}}" Checked="OnTabChecked" />
                         </StackPanel>
                     </Border>
                     <StackPanel Orientation="Horizontal" Margin="0,0,0,6">
@@ -48,6 +50,32 @@
                             ToolTip="{ui:Loc {x:Static pages:ReportsText.ExportCsv}}" Click="OnExportClick" />
                 </Grid>
                 <controls:PeriodBar x:Name="Period" Visibility="Collapsed" PeriodChanged="OnPeriodChanged" />
+                <Grid x:Name="MovementBar" Margin="0,2,0,6" Visibility="Collapsed">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="*" MaxWidth="260" />
+                        <ColumnDefinition Width="*" MaxWidth="260" />
+                        <ColumnDefinition Width="Auto" />
+                        <ColumnDefinition Width="Auto" />
+                        <ColumnDefinition Width="Auto" />
+                    </Grid.ColumnDefinitions>
+                    <ComboBox x:Name="WarehousePicker" SelectionChanged="OnMovementFilterChanged"
+                              AutomationProperties.Name="{ui:Loc {x:Static pages:WarehousesText.Warehouse}}" />
+                    <ComboBox x:Name="KindPicker" Grid.Column="1" Margin="10,0,0,0" SelectionChanged="OnMovementFilterChanged"
+                              AutomationProperties.Name="{ui:Loc {x:Static pages:WarehousesText.AllItems}}" />
+                    <Border Grid.Column="2" Padding="3" CornerRadius="12" BorderThickness="1" Margin="12,0,12,0" VerticalAlignment="Center"
+                            Background="{DynamicResource Brush.Panel}" BorderBrush="{DynamicResource Brush.Line}">
+                        <StackPanel Orientation="Horizontal">
+                            <RadioButton x:Name="QuantityButton" Style="{DynamicResource Lang.Toggle}" GroupName="WarehouseAmounts" IsChecked="True"
+                                         Content="{ui:Loc {x:Static pages:WarehousesText.ByQuantity}}" Checked="OnTabChecked" />
+                            <RadioButton x:Name="ValueButton" Style="{DynamicResource Lang.Toggle}" GroupName="WarehouseAmounts" Margin="4,0,0,0"
+                                         Content="{ui:Loc {x:Static pages:WarehousesText.ByValue}}" Checked="OnTabChecked" />
+                        </StackPanel>
+                    </Border>
+                    <Button Grid.Column="3" Style="{DynamicResource Button.Icon}" ui:ThemeAssist.Icon="{x:Static ui:UiIcons.Printer}"
+                            ToolTip="{ui:Loc {x:Static pages:ReportsText.Print}}" Click="OnPrintClick" />
+                    <Button Grid.Column="4" Style="{DynamicResource Button.Icon}" Margin="6,0,0,0" ui:ThemeAssist.Icon="{x:Static ui:UiIcons.Reports}"
+                            ToolTip="{ui:Loc {x:Static pages:ReportsText.ExportCsv}}" Click="OnExportClick" />
+                </Grid>
             </StackPanel>
         </Border>
 
@@ -56,8 +84,7 @@
                 <WrapPanel x:Name="ValueBar" DockPanel.Dock="Top" Margin="12,0,12,8">
                     <TextBlock x:Name="ValueText" Style="{DynamicResource Text.Strong}" FontSize="15" Foreground="{DynamicResource Brush.Gold}" Margin="0,0,16,0"
                                TextWrapping="Wrap" TextTrimming="None" />
-                    <TextBlock Style="{DynamicResource Text.Caption}" VerticalAlignment="Center" TextWrapping="Wrap" TextTrimming="None"
-                               Text="{ui:Loc {x:Static pages:WarehousesText.StockValueHint}}" />
+                    <TextBlock x:Name="HintText" Style="{DynamicResource Text.Caption}" VerticalAlignment="Center" TextWrapping="Wrap" TextTrimming="None" />
                 </WrapPanel>
                 <Grid>
                     <DataGrid x:Name="StockGrid">
@@ -66,6 +93,151 @@
                                 <Setter Property="Padding" Value="8,0" />
                             </Style>
                         </DataGrid.CellStyle>
+                    </DataGrid>
+                    <DataGrid x:Name="MovementGrid" Visibility="Collapsed" CanUserSortColumns="False">
+                        <DataGrid.ColumnHeaderStyle>
+                            <Style TargetType="DataGridColumnHeader" BasedOn="{StaticResource {x:Type DataGridColumnHeader}}">
+                                <Setter Property="Padding" Value="5,4" />
+                                <Setter Property="FontSize" Value="12" />
+                            </Style>
+                        </DataGrid.ColumnHeaderStyle>
+                        <DataGrid.CellStyle>
+                            <Style TargetType="DataGridCell" BasedOn="{StaticResource {x:Type DataGridCell}}">
+                                <Setter Property="Padding" Value="5,0" />
+                            </Style>
+                        </DataGrid.CellStyle>
+                        <DataGrid.Columns>
+                            <DataGridTemplateColumn Header="{ui:Loc {x:Static pages:GoodsText.Item}}" Width="2*" MinWidth="112">
+                                <DataGridTemplateColumn.CellTemplate>
+                                    <DataTemplate>
+                                        <StackPanel VerticalAlignment="Center">
+                                            <TextBlock Text="{Binding Name}" ToolTip="{Binding Name}" Style="{DynamicResource Text.Strong}" FontSize="14" TextTrimming="CharacterEllipsis" />
+                                            <TextBlock Text="{Binding Unit}" Style="{DynamicResource Text.Caption}" FontSize="12" TextTrimming="CharacterEllipsis" />
+                                        </StackPanel>
+                                    </DataTemplate>
+                                </DataGridTemplateColumn.CellTemplate>
+                            </DataGridTemplateColumn>
+                            <DataGridTemplateColumn Width="*" MinWidth="62">
+                                <DataGridTemplateColumn.Header>
+                                    <TextBlock Text="{ui:Loc {x:Static pages:WarehousesText.Opening}}" ToolTip="{ui:Loc {x:Static pages:WarehousesText.Opening}}" MaxWidth="56" TextWrapping="Wrap" />
+                                </DataGridTemplateColumn.Header>
+                                <DataGridTemplateColumn.CellTemplate>
+                                    <DataTemplate>
+                                        <Viewbox StretchDirection="DownOnly" HorizontalAlignment="Left">
+                                            <TextBlock Text="{Binding Opening}" Style="{DynamicResource Text.Strong}" FontSize="14" />
+                                        </Viewbox>
+                                    </DataTemplate>
+                                </DataGridTemplateColumn.CellTemplate>
+                            </DataGridTemplateColumn>
+                            <DataGridTemplateColumn Width="*" MinWidth="62">
+                                <DataGridTemplateColumn.Header>
+                                    <TextBlock Text="{ui:Loc {x:Static pages:WarehousesText.Bought}}" ToolTip="{ui:Loc {x:Static pages:WarehousesText.Bought}}" MaxWidth="56" TextWrapping="Wrap" />
+                                </DataGridTemplateColumn.Header>
+                                <DataGridTemplateColumn.CellTemplate>
+                                    <DataTemplate>
+                                        <Viewbox StretchDirection="DownOnly" HorizontalAlignment="Left">
+                                            <TextBlock Text="{Binding Bought}" Style="{DynamicResource Text.Body}" FontSize="14" />
+                                        </Viewbox>
+                                    </DataTemplate>
+                                </DataGridTemplateColumn.CellTemplate>
+                            </DataGridTemplateColumn>
+                            <DataGridTemplateColumn Width="*" MinWidth="66">
+                                <DataGridTemplateColumn.Header>
+                                    <TextBlock Text="{ui:Loc {x:Static pages:WarehousesText.Received}}" ToolTip="{ui:Loc {x:Static pages:WarehousesText.Received}}" MaxWidth="60" TextWrapping="Wrap" />
+                                </DataGridTemplateColumn.Header>
+                                <DataGridTemplateColumn.CellTemplate>
+                                    <DataTemplate>
+                                        <Viewbox StretchDirection="DownOnly" HorizontalAlignment="Left">
+                                            <TextBlock Text="{Binding Received}" Style="{DynamicResource Text.Body}" FontSize="14" ToolTip="{Binding ReceivedFrom}" />
+                                        </Viewbox>
+                                    </DataTemplate>
+                                </DataGridTemplateColumn.CellTemplate>
+                            </DataGridTemplateColumn>
+                            <DataGridTemplateColumn Width="*" MinWidth="62">
+                                <DataGridTemplateColumn.Header>
+                                    <TextBlock Text="{ui:Loc {x:Static pages:WarehousesText.Sold}}" ToolTip="{ui:Loc {x:Static pages:WarehousesText.Sold}}" MaxWidth="56" TextWrapping="Wrap" />
+                                </DataGridTemplateColumn.Header>
+                                <DataGridTemplateColumn.CellTemplate>
+                                    <DataTemplate>
+                                        <Viewbox StretchDirection="DownOnly" HorizontalAlignment="Left">
+                                            <TextBlock Text="{Binding Sold}" Style="{DynamicResource Text.Body}" FontSize="14" />
+                                        </Viewbox>
+                                    </DataTemplate>
+                                </DataGridTemplateColumn.CellTemplate>
+                            </DataGridTemplateColumn>
+                            <DataGridTemplateColumn Width="*" MinWidth="66">
+                                <DataGridTemplateColumn.Header>
+                                    <TextBlock Text="{ui:Loc {x:Static pages:WarehousesText.Used}}" ToolTip="{ui:Loc {x:Static pages:WarehousesText.Used}}" MaxWidth="60" TextWrapping="Wrap" />
+                                </DataGridTemplateColumn.Header>
+                                <DataGridTemplateColumn.CellTemplate>
+                                    <DataTemplate>
+                                        <Viewbox StretchDirection="DownOnly" HorizontalAlignment="Left">
+                                            <TextBlock Text="{Binding Used}" Style="{DynamicResource Text.Body}" FontSize="14" />
+                                        </Viewbox>
+                                    </DataTemplate>
+                                </DataGridTemplateColumn.CellTemplate>
+                            </DataGridTemplateColumn>
+                            <DataGridTemplateColumn Width="*" MinWidth="62">
+                                <DataGridTemplateColumn.Header>
+                                    <TextBlock Text="{ui:Loc {x:Static pages:WarehousesText.ToSupplier}}" ToolTip="{ui:Loc {x:Static pages:WarehousesText.ToSupplier}}" MaxWidth="56" TextWrapping="Wrap" />
+                                </DataGridTemplateColumn.Header>
+                                <DataGridTemplateColumn.CellTemplate>
+                                    <DataTemplate>
+                                        <Viewbox StretchDirection="DownOnly" HorizontalAlignment="Left">
+                                            <TextBlock Text="{Binding ToSupplier}" Style="{DynamicResource Text.Body}" FontSize="14" />
+                                        </Viewbox>
+                                    </DataTemplate>
+                                </DataGridTemplateColumn.CellTemplate>
+                            </DataGridTemplateColumn>
+                            <DataGridTemplateColumn Width="*" MinWidth="66">
+                                <DataGridTemplateColumn.Header>
+                                    <TextBlock Text="{ui:Loc {x:Static pages:WarehousesText.Sent}}" ToolTip="{ui:Loc {x:Static pages:WarehousesText.Sent}}" MaxWidth="60" TextWrapping="Wrap" />
+                                </DataGridTemplateColumn.Header>
+                                <DataGridTemplateColumn.CellTemplate>
+                                    <DataTemplate>
+                                        <Viewbox StretchDirection="DownOnly" HorizontalAlignment="Left">
+                                            <TextBlock Text="{Binding Sent}" Style="{DynamicResource Text.Body}" FontSize="14" />
+                                        </Viewbox>
+                                    </DataTemplate>
+                                </DataGridTemplateColumn.CellTemplate>
+                            </DataGridTemplateColumn>
+                            <DataGridTemplateColumn Width="*" MinWidth="62">
+                                <DataGridTemplateColumn.Header>
+                                    <TextBlock Text="{ui:Loc {x:Static pages:WarehousesText.Counted}}" ToolTip="{ui:Loc {x:Static pages:WarehousesText.Counted}}" MaxWidth="56" TextWrapping="Wrap" />
+                                </DataGridTemplateColumn.Header>
+                                <DataGridTemplateColumn.CellTemplate>
+                                    <DataTemplate>
+                                        <Viewbox StretchDirection="DownOnly" HorizontalAlignment="Left">
+                                            <TextBlock Text="{Binding Counted}" Style="{DynamicResource Text.Body}" FontSize="14" />
+                                        </Viewbox>
+                                    </DataTemplate>
+                                </DataGridTemplateColumn.CellTemplate>
+                            </DataGridTemplateColumn>
+                            <DataGridTemplateColumn Width="*" MinWidth="62">
+                                <DataGridTemplateColumn.Header>
+                                    <TextBlock Text="{ui:Loc {x:Static pages:WarehousesText.Closing}}" ToolTip="{ui:Loc {x:Static pages:WarehousesText.Closing}}" MaxWidth="56" TextWrapping="Wrap" />
+                                </DataGridTemplateColumn.Header>
+                                <DataGridTemplateColumn.CellTemplate>
+                                    <DataTemplate>
+                                        <Viewbox StretchDirection="DownOnly" HorizontalAlignment="Left">
+                                            <TextBlock Text="{Binding Closing}" Style="{DynamicResource Text.Strong}" FontSize="14" />
+                                        </Viewbox>
+                                    </DataTemplate>
+                                </DataGridTemplateColumn.CellTemplate>
+                            </DataGridTemplateColumn>
+                            <DataGridTemplateColumn Width="1.1*" MinWidth="68">
+                                <DataGridTemplateColumn.Header>
+                                    <TextBlock Text="{ui:Loc {x:Static pages:WarehousesText.Consumed}}" ToolTip="{ui:Loc {x:Static pages:WarehousesText.Consumed}}" MaxWidth="62" TextWrapping="Wrap" />
+                                </DataGridTemplateColumn.Header>
+                                <DataGridTemplateColumn.CellTemplate>
+                                    <DataTemplate>
+                                        <Viewbox StretchDirection="DownOnly" HorizontalAlignment="Left">
+                                            <TextBlock Text="{Binding Consumed}" Style="{DynamicResource Text.Strong}" FontSize="14" Foreground="{DynamicResource Brush.Gold}" />
+                                        </Viewbox>
+                                    </DataTemplate>
+                                </DataGridTemplateColumn.CellTemplate>
+                            </DataGridTemplateColumn>
+                        </DataGrid.Columns>
                     </DataGrid>
                     <DataGrid x:Name="DocumentsGrid" Visibility="Collapsed" MouseDoubleClick="OnGridDoubleClick">
                         <DataGrid.CellStyle>

@@ -17,29 +17,6 @@ public static class AccountingTables
     public static ReportDocument BoxStatement(CashBoxStatementDto statement, AppLanguage language)
     {
         ArgumentNullException.ThrowIfNull(statement);
-        var movements = new ReportTable(
-            AccountingText.Movements.For(language),
-            [
-                Text(ReportsText.ColumnDate, language),
-                Text(AccountingText.ColumnType, language),
-                Text(AccountingText.ColumnNumber, language),
-                Text(AccountingText.ColumnNote, language),
-                Text(ReportsText.ColumnStaff, language),
-                MoneyColumn(AccountingText.InUsd, language),
-                MoneyColumn(AccountingText.OutUsd, language),
-                MoneyColumn(AccountingText.InSyp, language),
-                MoneyColumn(AccountingText.OutSyp, language),
-            ],
-            statement.Movements.Select(m => Row(
-                ReportTables.DateCell(m.Day, language),
-                ReportTables.TextCell((m.ReversesId is null ? AccountingText.Movement(m.Type).For(language) : AccountingText.Cancelled.Format(language, AccountingText.Movement(m.Type).For(language)))),
-                NumberOrEmpty(m.Number),
-                ReportTables.TextCell(m.Note ?? ""),
-                ReportTables.TextCell(m.StaffName),
-                Part(m, Currency.Usd, into: true, language),
-                Part(m, Currency.Usd, into: false, language),
-                Part(m, Currency.Syp, into: true, language),
-                Part(m, Currency.Syp, into: false, language))).ToList());
         return new ReportDocument(
             "box-statement",
             AccountingText.BoxStatementTitle.Format(language, Name(statement.Box.NameEn, statement.Box.NameAr, language)),
@@ -52,8 +29,117 @@ public static class AccountingTables
                 .. Totals(AccountingText.Out, statement.Out, language),
                 .. Totals(AccountingText.Closing, statement.Closing, language),
             ],
-            [movements]);
+            [.. Kinds(statement.Kinds, language), MovementTable(statement.Movements, null, language)]);
     }
+
+    /// <summary>
+    /// The movements of all boxes together as the filter left them (A2), with the totals per kind of operation. The transfers
+    /// between boxes are totals of their own. <paramref name="filter"/>: what was chosen, written under the title.
+    /// </summary>
+    public static ReportDocument CashLog(CashLogDto log, string filter, AppLanguage language)
+    {
+        ArgumentNullException.ThrowIfNull(log);
+        var range = ReportTables.RangeText(log.From, log.To, language);
+        var totals = new List<ReportTotal>();
+        if (log.Opening is { } opening)
+        {
+            totals.AddRange(Totals(AccountingText.Opening, opening, language));
+        }
+
+        totals.AddRange(Totals(AccountingText.In, log.In, language));
+        totals.AddRange(Totals(AccountingText.Out, log.Out, language));
+        totals.AddRange(Totals(AccountingText.MovementTransferIn, log.TransfersIn, language));
+        totals.AddRange(Totals(AccountingText.MovementTransferOut, log.TransfersOut, language));
+        if (log.Closing is { } closing)
+        {
+            totals.AddRange(Totals(AccountingText.Closing, closing, language));
+        }
+
+        return new ReportDocument(
+            "cash-log",
+            CollectionsText.LogTitle.For(language),
+            string.IsNullOrWhiteSpace(filter) ? range : AccountingUiText.Joined.Format(language, range, filter),
+            log.From,
+            log.To,
+            totals,
+            [.. Kinds(log.Kinds, language), MovementTable(log.Movements, log.Boxes, language)]);
+    }
+
+    /// <summary>Every movement; with <paramref name="boxes"/> a column says in which box.</summary>
+    private static ReportTable MovementTable(IReadOnlyList<CashMovementDto> movements, IReadOnlyList<CashBoxDto>? boxes, AppLanguage language)
+    {
+        var names = boxes?.ToDictionary(b => b.Id, b => Name(b.NameEn, b.NameAr, language));
+        ReportCell Details(CashMovementDto movement)
+        {
+            var text = MovementFormat.Detail(movement, language);
+            return new ReportCell(BidiText.FixNumbers(text, language), text);
+        }
+
+        List<ReportColumn> columns =
+        [
+            Text(ReportsText.ColumnDate, language),
+            Text(AccountingText.ColumnType, language),
+            Text(AccountingText.ColumnNumber, language),
+            Text(CollectionsText.ColumnDetails, language),
+            Text(ReportsText.ColumnStaff, language),
+            MoneyColumn(AccountingText.InUsd, language),
+            MoneyColumn(AccountingText.OutUsd, language),
+            MoneyColumn(AccountingText.InSyp, language),
+            MoneyColumn(AccountingText.OutSyp, language),
+        ];
+        if (names is not null)
+        {
+            columns.Insert(1, Text(CollectionsText.ColumnBox, language));
+        }
+
+        return new ReportTable(
+            AccountingText.Movements.For(language),
+            columns,
+            movements.Select(m =>
+            {
+                List<ReportCell> cells =
+                [
+                    ReportTables.DateCell(m.Day, language),
+                    ReportTables.TextCell(MovementFormat.Kind(m, language)),
+                    NumberOrEmpty(m.Number),
+                    Details(m),
+                    ReportTables.TextCell(m.StaffName),
+                    Part(m, Currency.Usd, into: true, language),
+                    Part(m, Currency.Usd, into: false, language),
+                    Part(m, Currency.Syp, into: true, language),
+                    Part(m, Currency.Syp, into: false, language),
+                ];
+                if (names is not null)
+                {
+                    cells.Insert(1, ReportTables.TextCell(names.GetValueOrDefault(m.CashBoxId, "")));
+                }
+
+                return (IReadOnlyList<ReportCell>)cells;
+            }).ToList(),
+            Wide: names is null ? 3 : 4);
+    }
+
+    /// <summary>In and out per kind of operation, per currency (none when the server sent no totals).</summary>
+    private static IReadOnlyList<ReportTable> Kinds(IReadOnlyList<CashKindTotalDto>? kinds, AppLanguage language) =>
+        kinds is not { Count: > 0 } ? [] :
+        [
+            new ReportTable(
+                CollectionsText.ShowKinds.For(language),
+                [
+                    Text(CollectionsText.ColumnKind, language),
+                    MoneyColumn(AccountingText.InUsd, language),
+                    MoneyColumn(AccountingText.OutUsd, language),
+                    MoneyColumn(AccountingText.InSyp, language),
+                    MoneyColumn(AccountingText.OutSyp, language),
+                ],
+                kinds.Select(k => Row(
+                    ReportTables.TextCell(AccountingText.Movement(k.Type).For(language)),
+                    ReportTables.MoneyCell(k.In.Usd, language),
+                    ReportTables.MoneyCell(k.Out.Usd, language),
+                    ReportTables.SypCell(k.In.Syp, language),
+                    ReportTables.SypCell(k.Out.Syp, language))).ToList(),
+                Wide: 0),
+        ];
 
     /// <summary>A supplier's account: what we owe him before, the bills, returns and payments, and after.</summary>
     public static ReportDocument SupplierStatement(SupplierStatementDto statement, AppLanguage language)
@@ -166,6 +252,60 @@ public static class AccountingTables
     }
 
     /// <summary>
+    /// The goods movement of a warehouse (A2): every column of the report as quantities, then the same as values.
+    /// <paramref name="filter"/>: raw materials or items for sale, empty: all.
+    /// </summary>
+    public static ReportDocument GoodsMovement(GoodsMovementReportDto report, IReadOnlyList<WarehouseDto> warehouses, string filter, AppLanguage language)
+    {
+        ArgumentNullException.ThrowIfNull(report);
+        (LocalText Header, Func<GoodsAmountsDto, decimal> Of)[] parts =
+        [
+            (WarehousesText.Opening, a => a.Opening), (WarehousesText.Bought, a => a.Bought), (WarehousesText.Received, a => a.Received),
+            (WarehousesText.BroughtBack, a => a.BroughtBack), (WarehousesText.Sold, a => a.Sold), (WarehousesText.Issued, a => a.Issued),
+            (WarehousesText.Waste, a => a.Wasted), (WarehousesText.ToSupplier, a => a.ReturnedToSupplier), (WarehousesText.Sent, a => a.Sent),
+            (WarehousesText.Counted, a => a.Counted), (WarehousesText.Closing, a => a.Closing), (WarehousesText.Consumed, a => a.Consumed),
+        ];
+        var rows = report.Rows.OrderBy(r => r.IsForSale).ThenBy(r => Name(r.NameEn, r.NameAr, language), StringComparer.CurrentCulture).ToList();
+        var quantities = new ReportTable(
+            WarehousesText.ByQuantity.For(language),
+            [
+                Text(ReportsText.ColumnItem, language), Text(AccountingText.ColumnUnit, language),
+                .. parts.Select(p => new ReportColumn(p.Header.For(language), ReportColumnKind.Number)),
+                Text(WarehousesText.ReceivedFrom, language),
+            ],
+            rows.Select(r => (IReadOnlyList<ReportCell>)
+            [
+                ReportTables.TextCell(Name(r.NameEn, r.NameAr, language)), ReportTables.TextCell(AccountingText.Unit(r.Unit).For(language)),
+                .. parts.Select(p => QuantityCell(p.Of(r.Quantity))),
+                ReportTables.TextCell(GoodsMovementRows.From(r, warehouses, language) ?? ""),
+            ]).ToList(),
+            Wide: 0);
+        var values = new ReportTable(
+            WarehousesText.ByValue.For(language),
+            [Text(ReportsText.ColumnItem, language), .. parts.Select(p => MoneyColumn(p.Header, language))],
+            rows.Select(r => (IReadOnlyList<ReportCell>)
+            [
+                ReportTables.TextCell(Name(r.NameEn, r.NameAr, language)),
+                .. parts.Select(p => MoneyOrEmpty(r.Value is { } value ? p.Of(value) : null, report.Currency, language)),
+            ])
+                .Append([ReportTables.TextCell(ReportsText.ColumnTotal.For(language)), .. parts.Select(p => ReportTables.MoneyCell(p.Of(report.TotalValue), report.Currency, language))])
+                .ToList(),
+            Wide: 0);
+        var range = ReportTables.RangeText(report.From, report.To, language);
+        return new ReportDocument(
+            "goods-movement",
+            WarehousesText.MovementTitle.Format(language, Name(report.Warehouse.NameEn, report.Warehouse.NameAr, language)),
+            string.IsNullOrWhiteSpace(filter) ? range : AccountingUiText.Joined.Format(language, range, filter),
+            report.From,
+            report.To,
+            [
+                Total(WarehousesText.Consumed, report.TotalValue.Consumed, report.Currency, language),
+                Total(WarehousesText.Closing, report.TotalValue.Closing, report.Currency, language),
+            ],
+            [quantities, values]);
+    }
+
+    /// <summary>
     /// Income and costs of each section and General, and the whole gym in the last row. Goods bought for no section are
     /// General's purchases and also a total of their own.
     /// </summary>
@@ -173,11 +313,11 @@ public static class AccountingTables
     {
         ArgumentNullException.ThrowIfNull(report);
         ReportCell Amount(decimal value) => ReportTables.MoneyCell(value, report.Currency, language);
-        IReadOnlyList<ReportCell> Line(string name, decimal subscriptions, decimal training, decimal sales, decimal purchases, decimal salaries, decimal expenses, decimal profit) =>
-            Row(ReportTables.TextCell(name), Amount(subscriptions), Amount(training), Amount(sales), Amount(purchases), Amount(salaries), Amount(expenses), Amount(profit));
+        IReadOnlyList<ReportCell> Line(string name, decimal subscriptions, decimal training, decimal sales, decimal purchases, decimal goodsMoved, decimal salaries, decimal expenses, decimal profit) =>
+            Row(ReportTables.TextCell(name), Amount(subscriptions), Amount(training), Amount(sales), Amount(purchases), Amount(goodsMoved), Amount(salaries), Amount(expenses), Amount(profit));
 
         var rows = report.Sections
-            .Select(s => Line(Name(s.NameEn, s.NameAr, language), s.Subscriptions, s.PrivateTraining, s.Sales, s.Purchases, s.Salaries, s.Expenses, s.Profit))
+            .Select(s => Line(Name(s.NameEn, s.NameAr, language), s.Subscriptions, s.PrivateTraining, s.Sales, s.Purchases, s.GoodsMoved, s.Salaries, s.Expenses, s.Profit))
             .ToList();
         rows.Add(Line(
             AccountingText.WholeGym.For(language),
@@ -185,6 +325,7 @@ public static class AccountingTables
             report.Sections.Sum(s => s.PrivateTraining),
             report.Sections.Sum(s => s.Sales),
             report.Purchases,
+            report.Sections.Sum(s => s.GoodsMoved),
             report.Salaries,
             report.Expenses,
             report.Profit));
@@ -219,6 +360,7 @@ public static class AccountingTables
                         MoneyColumn(ProfitText.PrivateTraining, language),
                         MoneyColumn(ReportsText.ColumnSales, language),
                         MoneyColumn(ProfitText.Purchases, language),
+                        MoneyColumn(SectionProfitText.GoodsMoved, language),
                         MoneyColumn(AccountingText.Salaries, language),
                         MoneyColumn(ProfitText.Expenses, language),
                         MoneyColumn(SectionProfitText.Net, language),

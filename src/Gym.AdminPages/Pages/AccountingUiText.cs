@@ -109,6 +109,10 @@ public static class AccountingUiText
     /// <summary>0 = the item, 1 = the quantity.</summary>
     public static LocalText WarnStockBelowZero { get; } = new("Saved. The stock of {0} is now below zero: {1}.", "تم الحفظ. أصبح مخزون {0} تحت الصفر: {1}.");
 
+    /// <summary>0 = the item.</summary>
+    public static LocalText WarnCostUnknown { get; } = new(
+        "Saved. The cost of {0} is not known, so it moved to the other section with no cost.", "تم الحفظ. كلفة {0} غير معروفة، فانتقل إلى القسم الآخر بلا كلفة.");
+
     /// <summary>0 = the name, 1 = the credit.</summary>
     public static LocalText WarnOverpaid { get; } = new("Saved. {0}: paid more than owed, {1} stays as credit.", "تم الحفظ. {0}: دُفع أكثر من المطلوب، ويبقى رصيد {1}.");
 }
@@ -350,8 +354,15 @@ public static class DebtsText
 public static class SectionProfitText
 {
     public static LocalText Hint { get; } = new(
-        "Net = revenue − purchases − salaries − expenses. A bill counts on its date, paid or not.",
-        "الصافي = الإيرادات − المشتريات − الرواتب − المصاريف. تُحسب الفاتورة بتاريخها، دُفعت أو لم تُدفع.");
+        "Net = revenue − purchases − goods from other sections − salaries − expenses. A bill counts on its date, paid or not.",
+        "الصافي = الإيرادات − المشتريات − بضاعة من أقسام أخرى − الرواتب − المصاريف. تُحسب الفاتورة بتاريخها، دُفعت أو لم تُدفع.");
+
+    /// <summary>The cost of the goods a section got from other sections; below zero: it gave more than it got.</summary>
+    public static LocalText GoodsMoved { get; } = new("Goods moved", "بضاعة منقولة");
+
+    public static LocalText GoodsMovedHint { get; } = new(
+        "Goods moved: the cost of what the section got from other sections (+) or gave them (−). Over the whole gym it is 0.",
+        "بضاعة منقولة: كلفة ما استلمه القسم من أقسام أخرى (+) أو أعطاها (−). مجموعها في النادي كله صفر.");
 
     /// <summary>The last column: what is left of the section's income after its costs.</summary>
     public static LocalText Net { get; } = new("Net", "الصافي");

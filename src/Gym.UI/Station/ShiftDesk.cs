@@ -96,6 +96,14 @@ public static class ShiftDesk
         return cash.OpeningDifference is { IsZero: false } gap ? ShiftText.OpeningDifferenceLine.Format(language, DifferenceText(gap, language)) : null;
     }
 
+    /// <summary>What was given back out of the box during the shift (A2); null: nothing.</summary>
+    public static CurrencyAmounts? Refunded(ShiftSummaryDto summary)
+    {
+        ArgumentNullException.ThrowIfNull(summary);
+        var given = (summary.CashLines ?? []).Where(l => l.Type == CashMovementType.Refund).Aggregate(CurrencyAmounts.Zero, (sum, l) => sum.Plus(CurrencyAmounts.Of(l.Currency, -l.Amount)));
+        return given.IsZero ? null : given;
+    }
+
     /// <summary>"Short 5,000 SYP · Extra $2.00", or "Matches".</summary>
     public static string DifferenceText(CurrencyAmounts difference, AppLanguage language)
     {

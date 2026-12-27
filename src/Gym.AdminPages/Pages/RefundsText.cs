@@ -1,4 +1,5 @@
 using Gym.UI;
+using Gym.UI.Station;
 
 namespace Gym.Admin.Pages;
 
@@ -11,38 +12,37 @@ public static class RefundsText
 
     public static LocalText TabRefunds { get; } = new("Refunds", "المسترجعات");
 
-    public static LocalText Refund { get; } = new("Refund", "إرجاع");
+    public static LocalText Refund => RefundText.Refund;
 
     public static LocalText RefundMoney { get; } = new("Give the money back", "إعادة المبلغ");
 
     /// <summary>0 = the receipt number.</summary>
-    public static LocalText SaleTitle { get; } = new("Refund receipt {0}", "إرجاع الإيصال {0}");
+    public static LocalText SaleTitle => RefundText.SaleTitle;
 
     /// <summary>0 = "Membership · 1 month".</summary>
     public static LocalText SubscriptionTitle { get; } = new("Refund · {0}", "إعادة مبلغ · {0}");
 
-    public static LocalText SaleMessage { get; } = new(
-        "Write how many of each item came back. Damaged ones do not go back to the stock.", "اكتب عدد القطع المُرجعة من كل صنف. القطع التالفة لا تعود إلى المخزون.");
+    public static LocalText SaleMessage => RefundText.SaleMessage;
 
     /// <summary>0 = left to refund.</summary>
-    public static LocalText Left { get; } = new("up to {0}", "حتى {0}");
+    public static LocalText Left => RefundText.Left;
 
-    public static LocalText AlreadyRefunded { get; } = new("Already refunded", "أُرجع سابقًا");
+    public static LocalText AlreadyRefunded => RefundText.AlreadyRefunded;
 
-    public static LocalText UpToLeft { get; } = new("Not more than was sold.", "ليس أكثر مما بيع.");
+    public static LocalText UpToLeft => RefundText.UpToLeft;
 
-    public static LocalText Damaged { get; } = new("Damaged", "تالف");
+    public static LocalText Damaged => RefundText.Damaged;
 
     /// <summary>0 = the amount.</summary>
-    public static LocalText GivesBack { get; } = new("To give back: {0}", "المبلغ المُعاد: {0}");
+    public static LocalText GivesBack => RefundText.GivesBack;
 
     /// <summary>0 = the amount, 1 = the name.</summary>
-    public static LocalText OffDebt { get; } = new("Taken off what {1} owes: {0}", "يُخصم من دين {1}: {0}");
+    public static LocalText OffDebt => RefundText.OffDebt;
 
-    public static LocalText NothingLeft { get; } = new("Everything in this receipt was refunded already.", "كل أصناف هذا الإيصال أُرجعت سابقًا.");
+    public static LocalText NothingLeft => RefundText.NothingLeft;
 
     /// <summary>0 = the refund's number.</summary>
-    public static LocalText Saved { get; } = new("Refund no. {0} saved.", "تم حفظ الاسترجاع رقم {0}.");
+    public static LocalText Saved => RefundText.Saved;
 
     /// <summary>0 = what was paid.</summary>
     public static LocalText Paid { get; } = new("Paid: {0}", "المدفوع: {0}");

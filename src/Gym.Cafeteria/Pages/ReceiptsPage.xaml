@@ -1,5 +1,5 @@
 <!--
-    Receipts: the day's sales (a cashier sees his own), the selected receipt as it prints (80 mm), Reprint, and the
+    Receipts: the day's sales (a cashier sees his own), the selected receipt as it prints (80 mm), Reprint, Refund (A2, with the permission), and the
     station's hardware settings: the receipt printer (saved as printerName in station.json, Test print) and a barcode
     scanner test field.
 -->
@@ -9,6 +9,7 @@
                 xmlns:ui="clr-namespace:Gym.UI;assembly=Gym.UI"
                 xmlns:shell="clr-namespace:Gym.UI.Shell;assembly=Gym.UI"
                 xmlns:controls="clr-namespace:Gym.UI.Controls;assembly=Gym.UI"
+                xmlns:station="clr-namespace:Gym.UI.Station;assembly=Gym.UI"
                 xmlns:local="clr-namespace:Gym.Cafeteria"
                 xmlns:pages="clr-namespace:Gym.Cafeteria.Pages">
     <Grid>
@@ -59,14 +60,19 @@
         <!-- The receipt as it prints -->
         <Border Grid.Column="2" Style="{DynamicResource Card}" Padding="20">
             <DockPanel>
-                <DockPanel DockPanel.Dock="Top" Margin="0,0,0,14">
-                    <Button x:Name="ReprintButton" DockPanel.Dock="Right" Style="{DynamicResource Button.Primary}" ui:ThemeAssist.Icon="{x:Static ui:UiIcons.Printer}"
-                            Content="{ui:Loc {x:Static local:CafeteriaText.Reprint}}" Click="OnReprintClick" />
+                <controls:SplitRow DockPanel.Dock="Top" Margin="0,0,0,14" Gap="12" RowGap="10">
                     <StackPanel VerticalAlignment="Center">
                         <TextBlock Style="{DynamicResource Text.H2}" FontWeight="Bold" Text="{ui:Loc {x:Static local:CafeteriaText.ReceiptPreview}}" />
                         <TextBlock Style="{DynamicResource Text.Caption}" Margin="0,2,0,0" Text="{ui:Loc {x:Static local:CafeteriaText.ReceiptPreviewText}}" />
                     </StackPanel>
-                </DockPanel>
+                    <StackPanel Orientation="Horizontal">
+                        <!-- A2: only with the permission cafeteria.refund. -->
+                        <Button x:Name="RefundButton" Style="{DynamicResource Button.Secondary}" Padding="12,0" Margin="0,0,10,0" ui:ThemeAssist.Icon="{x:Static ui:UiIcons.Minus}"
+                                Content="{ui:Loc {x:Static station:RefundText.Refund}}" Visibility="Collapsed" Click="OnRefundClick" />
+                        <Button x:Name="ReprintButton" Style="{DynamicResource Button.Primary}" Padding="14,0" ui:ThemeAssist.Icon="{x:Static ui:UiIcons.Printer}"
+                                Content="{ui:Loc {x:Static local:CafeteriaText.Reprint}}" Click="OnReprintClick" />
+                    </StackPanel>
+                </controls:SplitRow>
                 <Border CornerRadius="14" Background="{DynamicResource Brush.Background}" BorderBrush="{DynamicResource Brush.Line}" BorderThickness="1">
                     <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" Focusable="False">
                         <!-- The 80 mm paper shrinks to fit a narrow column. -->

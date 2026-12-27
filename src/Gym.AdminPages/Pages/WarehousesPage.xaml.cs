@@ -11,12 +11,14 @@ using Gym.UI.Shell;
 
 namespace Gym.Admin.Pages;
 
-/// <summary>Accounting > Warehouses: stock per warehouse, transfers, goods used and thrown away.</summary>
+/// <summary>Accounting > Warehouses: stock per warehouse, transfers, goods used and thrown away, and the goods movement of a period (A2).</summary>
 public partial class WarehousesPage : PageView
 {
     private readonly bool ready;
     private WarehouseStockReportDto? report;
     private IReadOnlyList<StockDocumentDto> documents = [];
+    private GoodsMovementReportDto? movement;
+    private bool filling;
     private int version;
 
     public WarehousesPage(PageContext context)
@@ -28,13 +30,28 @@ public partial class WarehousesPage : PageView
 
     private bool ShowsDocuments => DocumentsTab.IsChecked == true;
 
+    private bool ShowsMovement => MovementTab.IsChecked == true;
+
     public override async Task OnShownAsync(CancellationToken cancellationToken)
     {
         report = await Context.Api.GetWarehouseStockAsync(cancellationToken).ConfigureAwait(true);
-        await LoadDocumentsAsync(cancellationToken).ConfigureAwait(true);
+        FillPickers();
+        await LoadPeriodAsync(cancellationToken).ConfigureAwait(true);
     }
 
-    public override void OnLanguageChanged() => Render();
+    public override void OnLanguageChanged()
+    {
+        FillPickers();
+        Render();
+    }
+
+    /// <summary>Smoke screenshots: the goods movement of the month, as quantities or as values.</summary>
+    internal async Task MovementForSmokeAsync(bool values)
+    {
+        MovementTab.IsChecked = true;
+        (values ? ValueButton : QuantityButton).IsChecked = true;
+        await LoadPeriodAsync(CancellationToken.None).ConfigureAwait(true);
+    }
 
     internal async Task DocumentsForSmokeAsync()
     {
@@ -54,6 +71,39 @@ public partial class WarehousesPage : PageView
         if (all.FirstOrDefault(d => d.Kind == StockDocumentKind.Transfer) is { } document)
         {
             _ = OpenAsync(document);
+        }
+    }
+
+    /// <summary>The warehouses and the kinds of items in the language; the choice stays.</summary>
+    private void FillPickers()
+    {
+        var language = Context.Language;
+        var warehouse = FinanceUi.SelectedId(WarehousePicker);
+        var kind = (KindPicker.SelectedItem as Choice)?.Value;
+        filling = true;
+        var warehouses = (report?.Warehouses ?? []).Select(w => new Choice(w.Id, HrFormat.Name(w.NameEn, w.NameAr, language))).ToList();
+        WarehousePicker.ItemsSource = warehouses;
+        WarehousePicker.SelectedItem = warehouses.FirstOrDefault(c => Equals(c.Value, warehouse))
+            ?? warehouses.FirstOrDefault(c => Equals(c.Value, report?.Warehouses.FirstOrDefault(w => !w.IsMain)?.Id)) ?? warehouses.FirstOrDefault();
+        var kinds = new[] { new Choice(null, WarehousesText.AllItems.For(language)), new(false, WarehousesText.RawOnly.For(language)), new(true, WarehousesText.ForSaleOnly.For(language)) };
+        KindPicker.ItemsSource = kinds;
+        KindPicker.SelectedItem = kinds.First(c => Equals(c.Value, kind));
+        filling = false;
+    }
+
+    /// <summary>What the open tab shows of the period.</summary>
+    private Task LoadPeriodAsync(CancellationToken cancellationToken) => ShowsMovement ? LoadMovementAsync(cancellationToken) : LoadDocumentsAsync(cancellationToken);
+
+    private async Task LoadMovementAsync(CancellationToken cancellationToken)
+    {
+        var mine = ++version;
+        var result = FinanceUi.SelectedId(WarehousePicker) is { } warehouse
+            ? await Context.Api.GetGoodsMovementAsync(warehouse, Period.From, Period.To, (KindPicker.SelectedItem as Choice)?.Value as bool?, cancellationToken).ConfigureAwait(true)
+            : null;
+        if (mine == version)
+        {
+            movement = result;
+            Render();
         }
     }
 
@@ -85,14 +135,21 @@ public partial class WarehousesPage : PageView
     private void Render()
     {
         var language = Context.Language;
+        static Visibility When(bool shown) => shown ? Visibility.Visible : Visibility.Collapsed;
         var shown = ShowsDocuments;
-        StockBar.Visibility = shown ? Visibility.Collapsed : Visibility.Visible;
-        ValueBar.Visibility = StockBar.Visibility;
-        StockGrid.Visibility = StockBar.Visibility;
-        Period.Visibility = shown ? Visibility.Visible : Visibility.Collapsed;
-        DocumentsGrid.Visibility = Period.Visibility;
+        var moves = ShowsMovement;
+        StockBar.Visibility = StockGrid.Visibility = When(!shown && !moves);
+        ValueBar.Visibility = When(!shown);
+        Period.Visibility = When(shown || moves);
+        DocumentsGrid.Visibility = When(shown);
+        MovementBar.Visibility = MovementGrid.Visibility = When(moves);
+        HintText.Text = (moves ? WarehousesText.ConsumedHint : WarehousesText.StockValueHint).For(language);
         int count;
-        if (shown)
+        if (moves)
+        {
+            count = RenderMovement(language);
+        }
+        else if (shown)
         {
             DocumentsGrid.ItemsSource = documents.Select(d => new DocumentRow(
                 d,
@@ -113,9 +170,28 @@ public partial class WarehousesPage : PageView
             count = RenderStock(language);
         }
 
-        EmptyText.Text = (shown ? WarehousesText.EmptyDocuments : WarehousesText.EmptyStock).For(language);
+        EmptyText.Text = (moves ? WarehousesText.EmptyMovement : shown ? WarehousesText.EmptyDocuments : WarehousesText.EmptyStock).For(language);
         EmptyText.Visibility = count == 0 ? Visibility.Visible : Visibility.Collapsed;
     }
+
+    private int RenderMovement(AppLanguage language)
+    {
+        var rows = movement is { } m ? GoodsMovementRows.Lines(m, report?.Warehouses ?? [], ValueButton.IsChecked == true, language) : [];
+        ValueText.Text = movement is { } r
+            ? WarehousesText.MovementTotals.Format(
+                language, Money.Format(r.Currency, r.TotalValue.Consumed, language), Money.Format(r.Currency, r.TotalValue.Closing, language))
+            : "";
+        MovementGrid.ItemsSource = rows;
+        return rows.Count;
+    }
+
+    /// <summary>What is on screen as a report: the goods movement, or the stock.</summary>
+    private ReportDocument? Document() =>
+        ShowsMovement
+            ? movement is { } m
+                ? AccountingTables.GoodsMovement(m, report?.Warehouses ?? [], KindPicker.SelectedItem is Choice { Value: not null } kind ? kind.Text : "", Context.Language)
+                : null
+            : report is { } r ? AccountingTables.WarehouseStock(r, FinanceUi.Today, Context.Language) : null;
 
     private int RenderStock(AppLanguage language)
     {
@@ -315,11 +391,23 @@ public partial class WarehousesPage : PageView
         }
     }
 
-    private void OnTabChecked(object sender, RoutedEventArgs e)
+    private async void OnTabChecked(object sender, RoutedEventArgs e)
     {
         if (ready)
         {
             Render();
+            if (ReferenceEquals(sender, DocumentsTab) || ReferenceEquals(sender, MovementTab))
+            {
+                await RunAsync(() => LoadPeriodAsync(CancellationToken.None)).ConfigureAwait(true); // the period may have changed on the other tab
+            }
+        }
+    }
+
+    private async void OnMovementFilterChanged(object sender, SelectionChangedEventArgs e)
+    {
+        if (ready && !filling)
+        {
+            await RunAsync(() => LoadMovementAsync(CancellationToken.None)).ConfigureAwait(true);
         }
     }
 
@@ -327,7 +415,7 @@ public partial class WarehousesPage : PageView
 
     private void OnLowClick(object sender, RoutedEventArgs e) => Render();
 
-    private async void OnPeriodChanged(object? sender, EventArgs e) => await RunAsync(() => LoadDocumentsAsync(CancellationToken.None)).ConfigureAwait(true);
+    private async void OnPeriodChanged(object? sender, EventArgs e) => await RunAsync(() => LoadPeriodAsync(CancellationToken.None)).ConfigureAwait(true);
 
     private async void OnTransferClick(object sender, RoutedEventArgs e) => await TransferAsync().ConfigureAwait(true);
 
@@ -337,17 +425,17 @@ public partial class WarehousesPage : PageView
 
     private void OnPrintClick(object sender, RoutedEventArgs e)
     {
-        if (report is { } r)
+        if (Document() is { } document)
         {
-            FinanceOutput.PrintReport(this, Context, AccountingTables.WarehouseStock(r, FinanceUi.Today, Context.Language));
+            FinanceOutput.PrintReport(this, Context, document);
         }
     }
 
     private async void OnExportClick(object sender, RoutedEventArgs e)
     {
-        if (report is { } r)
+        if (Document() is { } document)
         {
-            await FinanceOutput.SaveCsvAsync(this, Context, AccountingTables.WarehouseStock(r, FinanceUi.Today, Context.Language)).ConfigureAwait(true);
+            await FinanceOutput.SaveCsvAsync(this, Context, document).ConfigureAwait(true);
         }
     }
 

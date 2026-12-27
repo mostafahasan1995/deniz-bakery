@@ -70,6 +70,11 @@ internal static class FinanceOutput
         }
 
         var dialog = new PrintDialog();
+        if (report.Tables.Any(t => t.Columns.Count > 10))
+        {
+            dialog.PrintTicket.PageOrientation = PageOrientation.Landscape; // a table of many columns needs the long side
+        }
+
         if (dialog.ShowDialog() != true)
         {
             return;
@@ -93,7 +98,8 @@ internal static class FinanceOutput
             flow.Blocks.Add(PrintTable(
                 table.Columns.Select(c => c.Header).ToList(),
                 table.Rows.Select(r => (IReadOnlyList<string>)r.Select(c => c.Display).ToList()),
-                boldLast: false));
+                boldLast: false,
+                wide: table.Wide));
         }
 
         flow.Blocks.Add(Printed(language));
@@ -450,12 +456,12 @@ internal static class FinanceOutput
         FontWeight = bold ? FontWeights.Bold : FontWeights.Normal,
     };
 
-    internal static Table PrintTable(IReadOnlyList<string> headers, IEnumerable<IReadOnlyList<string>> rows, bool boldLast, bool header = true)
+    internal static Table PrintTable(IReadOnlyList<string> headers, IEnumerable<IReadOnlyList<string>> rows, bool boldLast, bool header = true, int wide = 1)
     {
         var table = new Table { CellSpacing = 0 };
         for (var i = 0; i < headers.Count; i++)
         {
-            table.Columns.Add(new TableColumn { Width = new GridLength(i == 1 || headers.Count == 2 && i == 0 ? 2 : 1, GridUnitType.Star) });
+            table.Columns.Add(new TableColumn { Width = new GridLength(i == wide || headers.Count == 2 && i == 0 ? 2 : 1, GridUnitType.Star) });
         }
 
         var group = new TableRowGroup();

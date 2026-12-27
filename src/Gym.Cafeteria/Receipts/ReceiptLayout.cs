@@ -135,6 +135,11 @@ public sealed record ReceiptLayout(AppLanguage Language, IReadOnlyList<ReceiptRo
             rows.Add(new(ReceiptRowKind.Amount, CafeteriaStationText.OnAccount.For(language), Money.Format(cash, summary.OnAccountTotal, language)));
         }
 
+        if (ShiftDesk.Refunded(summary) is { } givenBack)
+        {
+            Pair(RefundText.Refunds, givenBack);
+        }
+
         if (summary.Cash is { } box)
         {
             // A1: the box, each currency on its own line.
@@ -226,6 +231,48 @@ public sealed record ReceiptLayout(AppLanguage Language, IReadOnlyList<ReceiptRo
                 }
             }
         }
+    }
+
+    /// <summary>A2: the money given back at the till: the items, the amount, why, and the employee who gave it.</summary>
+    public static ReceiptLayout ForRefund(RefundDto refund, ReceiptDto sale, string station, AppLanguage language)
+    {
+        ArgumentNullException.ThrowIfNull(refund);
+        ArgumentNullException.ThrowIfNull(sale);
+        var rows = new List<ReceiptRow>
+        {
+            new(ReceiptRowKind.Brand, BrandName),
+            new(ReceiptRowKind.Title, RefundText.ReceiptTitle.For(language)),
+            new(ReceiptRowKind.Separator),
+            new(ReceiptRowKind.Info, RefundText.Number.For(language), Number(refund.Number)),
+            new(ReceiptRowKind.Info, RefundText.OfReceipt.For(language), SyncText.ReceiptNumber(sale.Number, sale.LocalNumber, language)),
+            new(ReceiptRowKind.Info, CafeteriaText.ReceiptDate.For(language), DateText.DateAndTime(refund.At, language)),
+            new(ReceiptRowKind.Info, CafeteriaText.ReceiptStation.For(language), station),
+            new(ReceiptRowKind.Info, RefundText.By.For(language), refund.CreatedBy),
+            new(ReceiptRowKind.Separator),
+        };
+        foreach (var line in refund.Lines ?? [])
+        {
+            rows.Add(new(ReceiptRowKind.Item, ProductName(line.NameEn, line.NameAr, language)));
+            rows.Add(new(
+                ReceiptRowKind.ItemDetail,
+                Number(line.Quantity) + (line.Waste ? " · " + RefundText.Damaged.For(language) : ""),
+                Money.Format(refund.Currency, line.Amount, language)));
+        }
+
+        rows.Add(new(ReceiptRowKind.Separator));
+        rows.Add(new(
+            ReceiptRowKind.Total,
+            (refund.OnAccount ? RefundText.OffTheDebt : RefundText.GivenBack).For(language),
+            Money.Format(refund.Currency, refund.Amount, language)));
+        if (sale.DebtorName is { } debtor)
+        {
+            rows.Add(new(ReceiptRowKind.Info, CafeteriaStationText.OnAccountOf.For(language), debtor));
+        }
+
+        rows.Add(new(ReceiptRowKind.Info, RefundText.Reason.For(language), refund.Reason));
+        rows.Add(new(ReceiptRowKind.Separator));
+        rows.Add(new(ReceiptRowKind.Footer, RefundText.Signature.For(language)));
+        return new ReceiptLayout(language, rows);
     }
 
     /// <summary>A short page in both languages to check a printer (Arabic shaping, width, cut).</summary>

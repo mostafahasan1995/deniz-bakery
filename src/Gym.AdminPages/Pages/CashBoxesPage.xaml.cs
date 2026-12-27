@@ -11,11 +11,20 @@ using Gym.UI.Shell;
 
 namespace Gym.Admin.Pages;
 
-/// <summary>Accounting > Cash boxes: balances, statement, transfer, opening balance, handovers.</summary>
+/// <summary>
+/// Accounting > Cash boxes: balances and their total, a box's statement or all boxes together with filters (A2), emptying
+/// the boxes, transfer, opening balance, handovers.
+/// </summary>
 public partial class CashBoxesPage : PageView
 {
+    /// <summary>The line of the list that shows all boxes together.</summary>
+    private const string AllKey = "all";
+
+    private readonly LogFilterBar filters = new();
     private IReadOnlyList<CashBoxDto> boxes = [];
+    private IReadOnlyList<StaffNameDto> people = [];
     private CashBoxStatementDto? statement;
+    private CashLogDto? log;
     private int version;
 
     public CashBoxesPage(PageContext context)
@@ -23,28 +32,43 @@ public partial class CashBoxesPage : PageView
     {
         InitializeComponent();
         Accounts.HasSearch = false;
+        Accounts.EmphasizeTotal();
+        filters.Changed += async (_, _) => await ReloadAsync(withBoxes: false).ConfigureAwait(true);
         Accounts.SelectedChanged += async (_, _) => await ReloadAsync(withBoxes: false).ConfigureAwait(true);
         Accounts.Statement.PeriodChanged += async (_, _) => await ReloadAsync(withBoxes: false).ConfigureAwait(true);
         Accounts.Statement.SourceOpened += async source => await OpenAsync(source).ConfigureAwait(true);
         Accounts.Statement.PrintRequested += (_, _) =>
         {
-            if (statement is { } s)
+            if (Document() is { } document)
             {
-                FinanceOutput.PrintReport(this, Context, AccountingTables.BoxStatement(s, Context.Language));
+                FinanceOutput.PrintReport(this, Context, document);
             }
         };
         Accounts.Statement.ExportRequested += async (_, _) =>
         {
-            if (statement is { } s)
+            if (Document() is { } document)
             {
-                await FinanceOutput.SaveCsvAsync(this, Context, AccountingTables.BoxStatement(s, Context.Language)).ConfigureAwait(true);
+                await FinanceOutput.SaveCsvAsync(this, Context, document).ConfigureAwait(true);
             }
         };
     }
 
+    private bool ShowsAll => Accounts.SelectedKey == AllKey;
+
+    /// <summary>What is on screen as a report: the box, or all boxes as the filter left them.</summary>
+    private ReportDocument? Document() =>
+        ShowsAll ? (log is null ? null : AccountingTables.CashLog(log, filters.Describe(), Context.Language))
+        : statement is null ? null : AccountingTables.BoxStatement(statement, Context.Language);
+
     public override async Task OnShownAsync(CancellationToken cancellationToken)
     {
         boxes = await Context.Api.GetCashBoxesAsync(ct: cancellationToken).ConfigureAwait(true);
+        people = await Context.Api.GetColleaguesAsync(cancellationToken).ConfigureAwait(true);
+        if (Accounts.SelectedKey is null && boxes.Count > 0)
+        {
+            Accounts.Select(Key(Ordered[0])); // opens on the first box, not on all of them
+        }
+
         RenderBoxes();
         await LoadStatementAsync(cancellationToken).ConfigureAwait(true);
     }
@@ -66,16 +90,52 @@ public partial class CashBoxesPage : PageView
         _ = HandoversAsync(all: true);
     }
 
+    /// <summary>Smoke screenshots: all boxes together: every movement, one kind, or the totals per kind.</summary>
+    internal async Task AllForSmokeAsync(CashMovementType? type = null, bool kinds = false)
+    {
+        Accounts.Select(AllKey);
+        Accounts.Statement.ShowPeriod(ReportPreset.ThisMonth);
+        filters.ChooseKind(type);
+        Accounts.Statement.ShowKinds(kinds);
+        await LoadStatementAsync(CancellationToken.None).ConfigureAwait(true);
+    }
+
+    /// <summary>Smoke screenshots: a sale's receipt opened from its line in the log.</summary>
+    internal async Task SaleForSmokeAsync()
+    {
+        await AllForSmokeAsync().ConfigureAwait(true);
+        if (log?.Movements.LastOrDefault(m => m is { SaleId: not null, Type: CashMovementType.Sale }) is { SaleId: { } sale })
+        {
+            _ = SaleReceiptDialog.OpenAsync(this, sale);
+        }
+    }
+
     /// <summary>Smoke screenshots: a transfer opened from its movement (the paper with Cancel).</summary>
     internal void TransferSlipForSmoke() => _ = OpenFirstAsync(StatementSourceKind.Transfer);
 
     private CashBoxDto? Selected => boxes.FirstOrDefault(b => Key(b) == Accounts.SelectedKey);
+
+    private IReadOnlyList<CashBoxDto> Ordered => boxes.OrderBy(b => b.Kind).ThenBy(b => b.Id).ToList();
 
     private static string Key(CashBoxDto box) => box.Id.ToString(CultureInfo.InvariantCulture);
 
     private async Task LoadStatementAsync(CancellationToken cancellationToken)
     {
         var mine = ++version;
+        if (ShowsAll)
+        {
+            var filter = filters.Value;
+            var all = await Context.Api.GetCashLogAsync(
+                Accounts.Statement.From, Accounts.Statement.To, filter.BoxId, filter.Type, filter.StaffId, filter.Text, cancellationToken).ConfigureAwait(true);
+            if (mine == version)
+            {
+                log = all;
+                RenderStatement();
+            }
+
+            return;
+        }
+
         var result = Selected is { } box
             ? await Context.Api.GetCashBoxStatementAsync(box.Id, Accounts.Statement.From, Accounts.Statement.To, cancellationToken).ConfigureAwait(true)
             : null;
@@ -113,10 +173,11 @@ public partial class CashBoxesPage : PageView
     {
         var language = Context.Language;
         var total = boxes.Aggregate(CurrencyAmounts.Zero, (sum, b) => sum.Plus(b.Balance));
+        filters.Fill(boxes, people, language);
         Accounts.SetAccounts(
             CashBoxesText.AllBoxes.For(language),
             AccountingUiText.AllTotal.Format(language, AccountingFormat.Pair(total, language)),
-            boxes.OrderBy(b => b.Kind).ThenBy(b => b.Id).Select(b => new AccountRow(
+            Ordered.Select(b => new AccountRow(
                 Key(b),
                 HrFormat.Name(b.NameEn, b.NameAr, language),
                 b.BalanceHidden ? "" : AccountingFormat.Pair(b.Balance, language),
@@ -126,7 +187,9 @@ public partial class CashBoxesPage : PageView
                 PillText: b.Kind == CashBoxKind.Bank ? CashBoxesText.KindBank.For(language) : null,
                 PillTone: PillTone.Info,
                 IsBad: AccountingFormat.IsBelowZero(b.Balance),
-                IsQuiet: b.Balance.IsZero)).ToList(),
+                IsQuiet: b.Balance.IsZero))
+                .Prepend(new AccountRow(AllKey, CollectionsText.AllTogether.For(language), "", CollectionsText.AllTogetherHint.For(language)))
+                .ToList(),
             CommonText.NothingHere.For(language));
     }
 
@@ -135,14 +198,16 @@ public partial class CashBoxesPage : PageView
         var language = Context.Language;
         var box = Selected;
         Accounts.SetHeader(
-            box is null ? AccountingUiText.CashBoxes.For(language) : HrFormat.Name(box.NameEn, box.NameAr, language),
+            box is null ? (ShowsAll ? CollectionsText.AllTogether : AccountingUiText.CashBoxes).For(language) : HrFormat.Name(box.NameEn, box.NameAr, language),
             box?.LastCount is { } count
                 ? CashBoxesText.LastCount.Format(language, DateText.ShortDate(HrFormat.LocalDay(count.At), language), count.By)
                 : "");
         var buttons = new List<Button>();
+        var over = new List<Button>();
         if (AccountingUi.Allows(this, PermissionNames.AccountingTransfers))
         {
-            buttons.Add(AccountingUi.Button(CashBoxesText.Transfer, AccountingIcons.Exchange, "Button.Primary", () => TransferAsync()));
+            over.Add(AccountingUi.Button(CollectionsText.Empty, AccountingIcons.Safe, "Button.Primary", EmptyAsync));
+            buttons.Add(AccountingUi.Button(CashBoxesText.Transfer, AccountingIcons.Exchange, "Button.Secondary", () => TransferAsync()));
         }
 
         buttons.Add(AccountingUi.Button(CashBoxesText.Counts, UiIcons.Users, "Button.Secondary", () => HandoversAsync(all: false)));
@@ -151,8 +216,25 @@ public partial class CashBoxesPage : PageView
             buttons.Add(AccountingUi.Button(CashBoxesText.OpeningBalance, UiIcons.Cash, "Button.Secondary", OpeningAsync));
         }
 
-        Accounts.SetActions([], buttons);
-        Accounts.Statement.Show(statement is null ? null : StatementModel.OfBox(statement, language), language);
+        Accounts.SetActions(over, buttons);
+        Accounts.Statement.SetFilters(ShowsAll ? filters.View : null);
+        Accounts.Statement.Show(
+            ShowsAll ? (log is null ? null : StatementModel.OfLog(log, language)) : statement is null ? null : StatementModel.OfBox(statement, language), language);
+    }
+
+    /// <summary>Counts and empties the boxes, then shows the receipt to print and sign (A2).</summary>
+    private async Task EmptyAsync()
+    {
+        if (await CollectionDialog.ShowAsync(this).ConfigureAwait(true) is not { } saved)
+        {
+            return;
+        }
+
+        await ReloadAsync(withBoxes: true).ConfigureAwait(true);
+        if (await CollectionDialog.OpenAsync(this, saved).ConfigureAwait(true))
+        {
+            await ReloadAsync(withBoxes: true).ConfigureAwait(true);
+        }
     }
 
     /// <summary>Money from one box to another: two movements in one record.</summary>
@@ -301,9 +383,19 @@ public partial class CashBoxesPage : PageView
 
     private async Task OpenAsync(StatementSource source)
     {
-        var changed = source.Kind == StatementSourceKind.Transfer
-            ? await OpenTransferAsync(source.Id).ConfigureAwait(true)
-            : await VoucherDialog.OpenAsync(this, source.Id).ConfigureAwait(true);
+        if (source.Kind == StatementSourceKind.Sale)
+        {
+            await SaleReceiptDialog.OpenAsync(this, source.Id).ConfigureAwait(true);
+            return;
+        }
+
+        var id = (int)source.Id;
+        var changed = source.Kind switch
+        {
+            StatementSourceKind.Transfer => await OpenTransferAsync(id).ConfigureAwait(true),
+            StatementSourceKind.Collection => await CollectionDialog.OpenAsync(this, id).ConfigureAwait(true),
+            _ => await VoucherDialog.OpenAsync(this, id).ConfigureAwait(true),
+        };
         if (changed)
         {
             await ReloadAsync(withBoxes: true).ConfigureAwait(true);

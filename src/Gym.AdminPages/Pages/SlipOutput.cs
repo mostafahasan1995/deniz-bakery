@@ -103,12 +103,29 @@ internal static class SlipOutput
         if (slip.Signatures.Count > 0)
         {
             var signatures = new Grid { Margin = new Thickness(0, 18, 0, 8) };
-            for (var i = 0; i < slip.Signatures.Count; i++)
+            const int PerRow = 3;
+            for (var i = 0; i < Math.Min(PerRow, slip.Signatures.Count); i++)
             {
                 signatures.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+            }
+
+            for (var i = 0; i < slip.Signatures.Count; i++)
+            {
+                if (i % PerRow == 0)
+                {
+                    signatures.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
+                }
+
                 var text = Text(slip.Signatures[i], 12, null, Brushes.DimGray);
-                Grid.SetColumn(text, i);
-                signatures.Children.Add(text);
+                FrameworkElement cell = slip.IsWide
+                    ? new Border
+                    {
+                        Child = text, Padding = new Thickness(0, 0, 0, 34), Margin = new Thickness(0, 0, 18, 12), BorderBrush = Brushes.DimGray, BorderThickness = new Thickness(0, 0, 0, 0.8),
+                    }
+                    : text;
+                Grid.SetColumn(cell, i % PerRow);
+                Grid.SetRow(cell, i / PerRow);
+                signatures.Children.Add(cell);
             }
 
             panel.Children.Add(signatures);
@@ -124,7 +141,7 @@ internal static class SlipOutput
         };
     }
 
-    /// <summary>Prints the slip on A5 on the printer the person picks. False when it was not printed.</summary>
+    /// <summary>Prints the slip on A5 (a wide one on A4) on the printer the person picks. False when it was not printed.</summary>
     public static bool Print(FrameworkElement owner, PageContext context, PaperSlip slip)
     {
         if (context.IsSample)
@@ -133,8 +150,8 @@ internal static class SlipOutput
         }
 
         var dialog = new PrintDialog();
-        var (width, height) = FinanceOutput.PageSize(PaperSize.A5);
-        dialog.PrintTicket.PageMediaSize = new PageMediaSize(PageMediaSizeName.ISOA5, width, height);
+        var (width, height) = FinanceOutput.PageSize(slip.IsWide ? PaperSize.A4 : PaperSize.A5);
+        dialog.PrintTicket.PageMediaSize = new PageMediaSize(slip.IsWide ? PageMediaSizeName.ISOA4 : PageMediaSizeName.ISOA5, width, height);
         if (dialog.ShowDialog() != true)
         {
             return false;
@@ -163,7 +180,7 @@ internal static class SlipOutput
         flow.Blocks.Add(Pairs(slip.Rows));
         if (slip.Lines is { } lines)
         {
-            var table = FinanceOutput.PrintTable(lines.Headers, lines.Rows, boldLast: false);
+            var table = FinanceOutput.PrintTable(lines.Headers, lines.Rows, boldLast: false, wide: slip.IsWide ? 0 : 1);
             table.Margin = new Thickness(0, 10, 0, 10);
             flow.Blocks.Add(table);
         }
@@ -294,7 +311,7 @@ internal static class SlipDialog
             Content = content,
             PrimaryText = AccountingUiText.Print,
             SecondaryText = CommonText.Close,
-            Width = 640,
+            Width = build(current, language).IsWide ? 860 : 640,
             OnPrimary = () =>
             {
                 SlipOutput.Print(page, context, build(current, language));

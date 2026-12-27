@@ -43,6 +43,9 @@
                                     <DataTrigger Binding="{Binding IsBad}" Value="True">
                                         <Setter TargetName="Balance" Property="Foreground" Value="{DynamicResource Brush.Bad}" />
                                     </DataTrigger>
+                                    <DataTrigger Binding="{Binding Balance}" Value="">
+                                        <Setter TargetName="Balance" Property="Visibility" Value="Collapsed" />
+                                    </DataTrigger>
                                     <DataTrigger Binding="{Binding IsQuiet}" Value="True">
                                         <Setter TargetName="Balance" Property="Foreground" Value="{DynamicResource Brush.TextSecondary}" />
                                     </DataTrigger>

@@ -76,11 +76,11 @@ public sealed class AccountingTablesTests
     {
         var report = new SectionProfitReportDto(From, To, Currency.Usd,
         [
-            new(3, "Cafeteria", "الكافتيريا", 0, 0, 500m, 200m, 100m, 20m),
-            new(null, "General", "عام", 900m, 100m, 0, 50m, 300m, 80m),
+            new(3, "Cafeteria", "الكافتيريا", 0, 0, 500m, 200m, 100m, 20m, GoodsMoved: 40m),
+            new(null, "General", "عام", 900m, 100m, 0, 50m, 300m, 80m, GoodsMoved: -40m),
         ], 75m, RawMaterialsExpenses: 30m);
         var document = AccountingTables.SectionProfit(report, AppLanguage.English);
-        Assert.Equal(new[] { "180.00", "570.00", "750.00" }, document.Tables[0].Rows.Select(r => r[7].Raw));
+        Assert.Equal(new[] { "140.00", "610.00", "750.00" }, document.Tables[0].Rows.Select(r => r[8].Raw));
         Assert.Equal("50.00", document.Totals.Single(t => t.Label == AccountingText.UnassignedPurchases.En).Raw);
         Assert.Equal("30.00", document.Totals.Single(t => t.Label == AccountingText.RawMaterialsNote.En).Raw);
     }
@@ -114,6 +114,8 @@ public sealed class AccountingTablesTests
             AccountingTables.Receivables(debtors, today, language),
             AccountingTables.Purchases(await api.GetPurchasesReportAsync(from, today), language),
             AccountingTables.WarehouseStock(await api.GetWarehouseStockAsync(), today, language),
+            AccountingTables.CashLog(await api.GetCashLogAsync(from, today), "", language),
+            AccountingTables.GoodsMovement(await api.GetGoodsMovementAsync(AccountingIds.MainWarehouse, from, today), await api.GetWarehousesAsync(), "", language),
             AccountingTables.SectionProfit(await api.GetSectionProfitAsync(from, today), language),
         ];
         Assert.Equal(documents.Length, documents.Select(CsvExport.FileName).Distinct().Count());
@@ -128,7 +130,7 @@ public sealed class AccountingTablesTests
     [Fact]
     public void Boxes_and_sections_never_speak_of_profit()
     {
-        string[] classes = ["AccountingText.", "AccountingUiText.", "CashBoxesText.", "SectionProfitText.", "AccountingSetupText."];
+        string[] classes = ["AccountingText.", "AccountingUiText.", "CashBoxesText.", "SectionProfitText.", "AccountingSetupText.", "CollectionsText."];
         var texts = LocalTextAudit.FindTexts(typeof(AccountingText).Assembly)
             .Where(t => classes.Any(c => t.Name.StartsWith(c, StringComparison.Ordinal)))
             .ToList();

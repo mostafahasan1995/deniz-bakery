@@ -43,6 +43,7 @@ public partial class ReceiptsPage : PageView
     private readonly IReceiptPrinter printer;
     private List<SaleListItem> sales = [];
     private ReceiptDto? shown;
+    private RefundDto? refund; // just given back: its receipt is on screen instead of the sale's
     private IReadOnlyList<PaymentMethodDto> methods = [];
     private bool syncing;
 
@@ -55,6 +56,7 @@ public partial class ReceiptsPage : PageView
         DayPicker.SelectedDate = DateTime.Today;
         DayPicker.DisplayDateEnd = DateTime.Today;
         syncing = false;
+        StationAccess.For(context).Changed += (_, _) => ShowReceipt();
         Context.Live.SaleCompleted += sale => _ = Dispatcher.InvokeAsync(async () =>
         {
             if (IsVisible && DayPicker.SelectedDate?.Date == DateTime.Today)
@@ -88,6 +90,38 @@ public partial class ReceiptsPage : PageView
         syncing = false;
         shown = await Context.Api.GetSaleAsync(item.Sale.Id).ConfigureAwait(true);
         ShowReceipt();
+    }
+
+    /// <summary>Smoke screenshots: the refund form of a sale, or the refund done and its receipt.</summary>
+    internal async Task RefundForScreenshotAsync(bool done)
+    {
+        foreach (var item in sales.Where(s => s.Sale is { IsOnAccount: false, IsProvisional: false }))
+        {
+            var sale = await Context.Api.GetSaleAsync(item.Sale.Id).ConfigureAwait(true);
+            var line = SaleRefunds.Lines(sale, await Context.Api.GetSaleRefundsAsync(sale.Id).ConfigureAwait(true)).FirstOrDefault(l => l.Left > 0);
+            if (line is null)
+            {
+                continue;
+            }
+
+            syncing = true;
+            SalesList.SelectedItem = item;
+            syncing = false;
+            shown = sale;
+            if (done)
+            {
+                var request = SaleRefunds.AtTill([new RefundLineInput(line, "1", true)], RefundText.Damaged.For(Context.Language), Guid.NewGuid()).Request!;
+                refund = (await Context.Api.RefundSaleAsync(sale.Id, request).ConfigureAwait(true)).Item;
+            }
+
+            ShowReceipt();
+            if (!done)
+            {
+                _ = RefundAtTillDialog.ShowAsync(Context, sale.Id, fill: true);
+            }
+
+            return;
+        }
     }
 
     public override async Task OnShownAsync(CancellationToken cancellationToken)
@@ -126,6 +160,7 @@ public partial class ReceiptsPage : PageView
         var list = await Context.Api.GetSalesAsync(day, day, cashier, ct).ConfigureAwait(true);
         sales = list.OrderByDescending(s => s.At).Select(s => new SaleListItem(s, Context.Language)).ToList();
         ShowList();
+        refund = null;
         var keep = shown is { } current ? sales.FirstOrDefault(s => s.Sale.Id == current.Id) : null;
         var pick = keep ?? sales.FirstOrDefault();
         syncing = true;
@@ -161,10 +196,17 @@ public partial class ReceiptsPage : PageView
 
     private void ShowReceipt()
     {
-        Paper.Child = shown is null ? null : ReceiptView.Create(ReceiptLayout.ForSale(shown, Context.Language, MethodName(shown), ExchangeRates.Current.RoundingStep), ReceiptView.PaperWidth);
+        Paper.Child = Layout() is { } layout ? ReceiptView.Create(layout, ReceiptView.PaperWidth) : null;
         Paper.Visibility = shown is null ? Visibility.Collapsed : Visibility.Visible;
         ReprintButton.IsEnabled = shown is not null && !Context.IsSample;
+        RefundButton.Visibility = CafeteriaPermissions.CanRefund(Context.Session.Access, shown) ? Visibility.Visible : Visibility.Collapsed;
     }
+
+    /// <summary>What is on the paper: the refund just made, else the sale.</summary>
+    private ReceiptLayout? Layout() =>
+        shown is null ? null
+        : refund is { } given ? ReceiptLayout.ForRefund(given, shown, Context.StationName, Context.Language)
+        : ReceiptLayout.ForSale(shown, Context.Language, MethodName(shown), ExchangeRates.Current.RoundingStep);
 
     private void FillPrinters()
     {
@@ -242,6 +284,7 @@ public partial class ReceiptsPage : PageView
         try
         {
             shown = await Context.Api.GetSaleAsync(item.Sale.Id).ConfigureAwait(true);
+            refund = null;
             ShowReceipt();
         }
 #pragma warning disable CA1031 // Show it; the list stays usable.
@@ -254,9 +297,29 @@ public partial class ReceiptsPage : PageView
 
     private void OnReprintClick(object sender, RoutedEventArgs e)
     {
-        if (shown is not null && !Context.IsSample)
+        if (Layout() is { } layout && !Context.IsSample)
         {
-            Print(ReceiptLayout.ForSale(shown, Context.Language, MethodName(shown), ExchangeRates.Current.RoundingStep), Context.Station.PrinterName);
+            Print(layout, Context.Station.PrinterName);
+        }
+    }
+
+    /// <summary>A2: gives the money back out of the employee's own box, then shows and prints the refund's receipt.</summary>
+    private async void OnRefundClick(object sender, RoutedEventArgs e)
+    {
+        if (shown is not { } sale || await RefundAtTillDialog.ShowAsync(Context, sale.Id).ConfigureAwait(true) is not { } saved)
+        {
+            return;
+        }
+
+        if (shown?.Id == sale.Id)
+        {
+            refund = saved;
+            ShowReceipt();
+        }
+
+        if (!Context.IsSample)
+        {
+            Print(ReceiptLayout.ForRefund(saved, sale, Context.StationName, Context.Language), Context.Station.PrinterName);
         }
     }
 

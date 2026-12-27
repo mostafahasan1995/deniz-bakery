@@ -25,7 +25,7 @@ public partial class DebtsPage : PageView
         Accounts.Statement.PeriodChanged += async (_, _) => await ReloadAsync(withList: false).ConfigureAwait(true);
         Accounts.Statement.SourceOpened += async source =>
         {
-            if (await VoucherDialog.OpenAsync(this, source.Id).ConfigureAwait(true))
+            if (await VoucherDialog.OpenAsync(this, (int)source.Id).ConfigureAwait(true))
             {
                 await ReloadAsync(withList: true).ConfigureAwait(true);
             }

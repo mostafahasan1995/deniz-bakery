@@ -19,7 +19,8 @@ public sealed record ReportColumn(string Header, ReportColumnKind Kind);
 /// <summary>A value as shown on screen and on paper (<see cref="Display"/>) and as written to the CSV file (<see cref="Raw"/>).</summary>
 public sealed record ReportCell(string Display, string Raw);
 
-public sealed record ReportTable(string Title, IReadOnlyList<ReportColumn> Columns, IReadOnlyList<IReadOnlyList<ReportCell>> Rows);
+/// <param name="Wide">The column that gets twice the width on paper.</param>
+public sealed record ReportTable(string Title, IReadOnlyList<ReportColumn> Columns, IReadOnlyList<IReadOnlyList<ReportCell>> Rows, int Wide = 1);
 
 public sealed record ReportTotal(string Label, string Display, string Raw, bool IsMoney);
 

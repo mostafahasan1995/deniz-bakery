@@ -41,7 +41,7 @@ internal static class RefundDialog
         var total = Forms.Note("");
         total.SetResourceReference(FrameworkElement.StyleProperty, "Text.Strong");
         total.SetResourceReference(TextBlock.ForegroundProperty, "Brush.Gold");
-        var rows = lines.Select(l => new LineRow(l, language, fill)).ToList();
+        var rows = lines.Select(l => new RefundLineRow(l, language, fill ? 1 : 0)).ToList();
         void ShowTotal()
         {
             var (wanted, _) = RefundForms.Wanted(rows.Select(r => r.Input).ToList());
@@ -155,45 +155,5 @@ internal static class RefundDialog
             },
         }).ConfigureAwait(true);
         return saved;
-    }
-
-    /// <summary>One item: its name, how many come back, and whether they are damaged.</summary>
-    private sealed class LineRow
-    {
-        private readonly RefundableLine line;
-        private readonly CheckBox damaged;
-
-        public LineRow(RefundableLine line, AppLanguage language, bool fill)
-        {
-            this.line = line;
-            var name = new TextBlock { TextTrimming = TextTrimming.CharacterEllipsis };
-            name.SetResourceReference(FrameworkElement.StyleProperty, "Text.Strong");
-            BidiText.SetText(name, HrFormat.Name(line.NameEn, line.NameAr, language));
-            var left = Forms.Note(line.Left == 0 ? RefundsText.AlreadyRefunded.For(language) : RefundsText.Left.Format(language, NumberText.Format(line.Left)));
-            var texts = new StackPanel { VerticalAlignment = VerticalAlignment.Center };
-            texts.Children.Add(name);
-            texts.Children.Add(left);
-            Quantity = new TextBox
-            {
-                Width = 84, Margin = new Thickness(12, 0, 12, 0), VerticalAlignment = VerticalAlignment.Center, FlowDirection = FlowDirection.LeftToRight, MaxLength = 5,
-                IsEnabled = line.Left > 0, Text = fill && line.Left > 0 ? "1" : "",
-            };
-            damaged = Forms.Check(RefundsText.Damaged, false);
-            damaged.IsEnabled = line.Left > 0;
-            damaged.VerticalAlignment = VerticalAlignment.Center;
-            var view = new DockPanel { Margin = new Thickness(0, 0, 0, 10) };
-            DockPanel.SetDock(damaged, Dock.Right);
-            DockPanel.SetDock(Quantity, Dock.Right);
-            view.Children.Add(damaged);
-            view.Children.Add(Quantity);
-            view.Children.Add(texts);
-            View = view;
-        }
-
-        public UIElement View { get; }
-
-        public TextBox Quantity { get; }
-
-        public RefundLineInput Input => new(line, Quantity.Text, damaged.IsChecked == true);
     }
 }

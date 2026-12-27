@@ -166,6 +166,13 @@ public partial class ShiftClosePage : PageView
             PaidSplitText.Visibility = Visibility.Visible;
         }
 
+        if (ShiftDesk.Refunded(shown) is { } givenBack)
+        {
+            var refunds = RefundText.InShift.Format(language, Money.Format(givenBack, language));
+            PaidSplitText.Text = PaidSplitText.Visibility == Visibility.Visible ? PaidSplitText.Text + " · " + refunds : refunds;
+            PaidSplitText.Visibility = Visibility.Visible;
+        }
+
         CountedBox.Visibility = !isOpen ? Visibility.Visible : Visibility.Collapsed;
         var handed = shift.HandedTo is { } receiver ? " · " + ShiftText.HandedTo.Format(language, receiver) : "";
         if (box.Counted is { } counted)

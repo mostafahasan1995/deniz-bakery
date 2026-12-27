@@ -18,6 +18,16 @@ public static class CafeteriaPermissions
         _ => null,
     };
 
+    /// <summary>
+    /// A2: whether the Refund button is on this sale: only with <c>cafeteria.refund</c>, and once the server knows the sale (one
+    /// made offline has no number yet).
+    /// </summary>
+    public static bool CanRefund(AccessDto access, ReceiptDto? sale)
+    {
+        ArgumentNullException.ThrowIfNull(access);
+        return sale is { IsProvisional: false } && access.Allows(PermissionNames.CafeteriaRefund);
+    }
+
     /// <summary>Whether the login may open the page (every page without a permission).</summary>
     public static bool CanOpen(string pageId, AccessDto access)
     {

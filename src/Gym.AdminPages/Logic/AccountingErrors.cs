@@ -1,3 +1,4 @@
+using Gym.Admin.Pages;
 using Gym.UI;
 
 namespace Gym.Admin.Logic;
@@ -67,6 +68,8 @@ public static class AccountingErrors
         ["sale_not_found"] = NotFound,
         ["subscription_not_found"] = NotFound,
         ["stock_document_not_found"] = NotFound,
+        ["cash_collection_not_found"] = NotFound,
+        ["empty_collection"] = CollectionsText.ChooseBox,
     };
 
     /// <summary>The message for an error code, or null when it is not an accounting one.</summary>

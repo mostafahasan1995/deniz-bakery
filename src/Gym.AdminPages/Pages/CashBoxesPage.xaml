@@ -1,8 +1,9 @@
 <!--
     Cash boxes (A1): every box with what it holds in pounds and dollars, and the chosen one's statement (opening, in, out,
     closing, the movements). Transfer between boxes, the opening balance, and the handovers between employees.
+    A2: the total of all boxes, all boxes together with filters, and the button that empties them.
 -->
-<shell:PageView x:Class="Gym.Admin.Pages.CashBoxesPage" MinHeight="480"
+<shell:PageView x:Class="Gym.Admin.Pages.CashBoxesPage" MinHeight="600"
                 xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
                 xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
                 xmlns:shell="clr-namespace:Gym.UI.Shell;assembly=Gym.UI"

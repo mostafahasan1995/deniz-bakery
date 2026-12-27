@@ -1,5 +1,5 @@
 <!--
-    Section income and costs (A1): net = revenue − purchases − salaries − expenses of each section, General and the whole gym, and next to
+    Section income and costs (A1): net = revenue − purchases − goods moved − salaries − expenses of each section, General and the whole gym, and next to
     it (not inside) the goods bought for no section and the value of the goods in stock. Print and CSV.
 -->
 <shell:PageView x:Class="Gym.Admin.Pages.SectionProfitPage"
@@ -40,6 +40,8 @@
                             </DataTemplate>
                         </ItemsControl.ItemTemplate>
                     </ItemsControl>
+                    <TextBlock Style="{DynamicResource Text.Caption}" TextWrapping="Wrap" TextTrimming="None"
+                               Text="{ui:Loc {x:Static pages:SectionProfitText.GoodsMovedHint}}" />
                     <TextBlock x:Name="RawMaterialsText" Style="{DynamicResource Text.Caption}" TextWrapping="Wrap" TextTrimming="None"
                                Foreground="{DynamicResource Brush.Warning}" />
                 </StackPanel>
@@ -69,6 +71,14 @@
                             <DataGridTemplateColumn.CellTemplate>
                                 <DataTemplate>
                                     <TextBlock Text="{Binding Purchases}" Style="{DynamicResource Text.Body}" FontSize="14" VerticalAlignment="Center" />
+                                </DataTemplate>
+                            </DataGridTemplateColumn.CellTemplate>
+                        </DataGridTemplateColumn>
+                        <DataGridTemplateColumn Header="{ui:Loc {x:Static pages:SectionProfitText.GoodsMoved}}" Width="*" MinWidth="104">
+                            <DataGridTemplateColumn.CellTemplate>
+                                <DataTemplate>
+                                    <TextBlock Text="{Binding GoodsMoved}" ToolTip="{ui:Loc {x:Static pages:SectionProfitText.GoodsMovedHint}}" Style="{DynamicResource Text.Body}"
+                                               FontSize="14" VerticalAlignment="Center" />
                                 </DataTemplate>
                             </DataGridTemplateColumn.CellTemplate>
                         </DataGridTemplateColumn>
