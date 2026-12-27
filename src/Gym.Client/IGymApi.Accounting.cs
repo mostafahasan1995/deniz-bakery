@@ -35,6 +35,26 @@ public partial interface IGymApi
 
     Task<CashBoxStatementDto> GetCashBoxStatementAsync(int id, DateOnly from, DateOnly to, CancellationToken ct = default);
 
+    /// <summary>
+    /// The movements of all boxes together (A2), filtered by box, kind (a transfer is one kind, whichever side is given),
+    /// employee and text (the items, the member, the party, the note, a number).
+    /// </summary>
+    Task<CashLogDto> GetCashLogAsync(
+        DateOnly from, DateOnly to, int? cashBoxId = null, CashMovementType? type = null, int? staffId = null, string? text = null, CancellationToken ct = default);
+
+    // Emptying the boxes (A2)
+
+    /// <summary>The past collections, newest first; <paramref name="cashBoxId"/>: the ones that counted or received into this box.</summary>
+    Task<IReadOnlyList<CashCollectionDto>> GetCashCollectionsAsync(DateOnly from, DateOnly to, int? cashBoxId = null, CancellationToken ct = default);
+
+    Task<CashCollectionDto> GetCashCollectionAsync(int id, CancellationToken ct = default);
+
+    /// <summary>Counts the chosen boxes and moves what was taken to the target box, all as one record.</summary>
+    Task<AccountingResult<CashCollectionDto>> CreateCashCollectionAsync(CreateCashCollectionRequest request, CancellationToken ct = default);
+
+    /// <summary>Takes back the whole collection: the amounts taken and the differences.</summary>
+    Task<CashCollectionDto> CancelCashCollectionAsync(int id, CancelRequest request, CancellationToken ct = default);
+
     // Transfers between boxes
 
     Task<IReadOnlyList<CashTransferDto>> GetCashTransfersAsync(DateOnly from, DateOnly to, int? cashBoxId = null, CancellationToken ct = default);
@@ -123,6 +143,12 @@ public partial interface IGymApi
 
     Task<AccountingResult<StockDocumentDto>> CancelStockDocumentAsync(int id, CancelRequest request, CancellationToken ct = default);
 
+    /// <summary>
+    /// What came into and went out of a warehouse over local days, per item (A2). <paramref name="forSale"/>: true only the
+    /// items for sale, false only the raw materials, null all.
+    /// </summary>
+    Task<GoodsMovementReportDto> GetGoodsMovementAsync(int warehouseId, DateOnly from, DateOnly to, bool? forSale = null, CancellationToken ct = default);
+
     /// <summary>The items' estimated costs, last purchase costs and margins.</summary>
     Task<IReadOnlyList<ProductCostDto>> GetProductCostsAsync(CancellationToken ct = default);
 
@@ -132,6 +158,7 @@ public partial interface IGymApi
 
     Task<IReadOnlyList<RefundDto>> GetRefundsAsync(DateOnly from, DateOnly to, RefundKind? kind = null, CancellationToken ct = default);
 
+    /// <summary>What was already refunded of a sale; also with <c>cafeteria.refund</c>.</summary>
     Task<IReadOnlyList<RefundDto>> GetSaleRefundsAsync(long saleId, CancellationToken ct = default);
 
     Task<AccountingResult<RefundDto>> RefundSaleAsync(long saleId, RefundSaleRequest request, CancellationToken ct = default);

@@ -36,6 +36,26 @@ public sealed partial class GymApiClient
     public Task<CashBoxStatementDto> GetCashBoxStatementAsync(int id, DateOnly from, DateOnly to, CancellationToken ct = default) =>
         GetAsync<CashBoxStatementDto>(FormattableString.Invariant($"api/accounting/cash-boxes/{id}/statement") + Query(("from", from), ("to", to)), ct);
 
+    public Task<CashLogDto> GetCashLogAsync(
+        DateOnly from, DateOnly to, int? cashBoxId = null, CashMovementType? type = null, int? staffId = null, string? text = null, CancellationToken ct = default) =>
+        GetAsync<CashLogDto>("api/accounting/cash-log"
+            + Query(("from", from), ("to", to), ("cashBoxId", cashBoxId), ("type", type), ("staffId", staffId), ("text", string.IsNullOrWhiteSpace(text) ? null : text)), ct);
+
+    public Task<IReadOnlyList<CashCollectionDto>> GetCashCollectionsAsync(DateOnly from, DateOnly to, int? cashBoxId = null, CancellationToken ct = default) =>
+        GetAsync<IReadOnlyList<CashCollectionDto>>("api/accounting/cash-collections" + Query(("from", from), ("to", to), ("cashBoxId", cashBoxId)), ct);
+
+    public Task<CashCollectionDto> GetCashCollectionAsync(int id, CancellationToken ct = default) =>
+        GetAsync<CashCollectionDto>(FormattableString.Invariant($"api/accounting/cash-collections/{id}"), ct);
+
+    public Task<AccountingResult<CashCollectionDto>> CreateCashCollectionAsync(CreateCashCollectionRequest request, CancellationToken ct = default) =>
+        PostAsync<AccountingResult<CashCollectionDto>>("api/accounting/cash-collections", request, ct);
+
+    public Task<CashCollectionDto> CancelCashCollectionAsync(int id, CancelRequest request, CancellationToken ct = default) =>
+        PostAsync<CashCollectionDto>(FormattableString.Invariant($"api/accounting/cash-collections/{id}/cancel"), request, ct);
+
+    public Task<GoodsMovementReportDto> GetGoodsMovementAsync(int warehouseId, DateOnly from, DateOnly to, bool? forSale = null, CancellationToken ct = default) =>
+        GetAsync<GoodsMovementReportDto>("api/accounting/reports/goods" + Query(("warehouseId", warehouseId), ("from", from), ("to", to), ("forSale", forSale)), ct);
+
     public Task<IReadOnlyList<CashTransferDto>> GetCashTransfersAsync(DateOnly from, DateOnly to, int? cashBoxId = null, CancellationToken ct = default) =>
         GetAsync<IReadOnlyList<CashTransferDto>>("api/accounting/cash-transfers" + Query(("from", from), ("to", to), ("cashBoxId", cashBoxId)), ct);
 

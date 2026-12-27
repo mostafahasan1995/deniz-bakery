@@ -195,8 +195,14 @@ public sealed record WarehouseStockReportDto(Currency Currency, IReadOnlyList<Wa
 
 public sealed record StockLineRequest(int ProductId, [property: JsonConverter(typeof(QuantityJsonConverter))] decimal Quantity);
 
+/// <summary>
+/// One item of a stock document. On a transfer (A2) <see cref="Cost"/> is what the goods cost, in <see cref="CostCurrency"/>
+/// (null: unknown), and it moved from <see cref="FromSectionId"/> to <see cref="ToSectionId"/> (null: General; the same: no
+/// section gave or got anything).
+/// </summary>
 public sealed record StockLineDto(
-    int ProductId, string NameEn, string NameAr, ProductUnit Unit, [property: JsonConverter(typeof(QuantityJsonConverter))] decimal Quantity);
+    int ProductId, string NameEn, string NameAr, ProductUnit Unit, [property: JsonConverter(typeof(QuantityJsonConverter))] decimal Quantity,
+    decimal? Cost = null, Currency? CostCurrency = null, int? FromSectionId = null, int? ToSectionId = null);
 
 /// <summary>A stock transfer (who gave, who received), or goods taken out (issue, waste) with the reason in <see cref="Note"/>.</summary>
 public sealed record StockDocumentDto(
@@ -263,3 +269,92 @@ public sealed record StaffNameDto(int Id, string FullName);
 
 /// <summary>The section a staff member works in (null: General): where his salary counts in the section profit.</summary>
 public sealed record SetStaffSectionRequest(int? SectionId);
+
+/// <summary>
+/// What happened to an item in one warehouse, as quantities or as their value. Every field but <see cref="Counted"/> (signed:
+/// counts and manual corrections) is positive the way goods normally go. <see cref="Bought"/>: bills and goods entered without one.
+/// <see cref="BroughtBack"/>: by customers (refunds). <see cref="Received"/> and <see cref="Sent"/>: from and to other warehouses.
+/// </summary>
+public sealed record GoodsAmountsDto(
+    [property: JsonConverter(typeof(QuantityJsonConverter))] decimal Opening = 0,
+    [property: JsonConverter(typeof(QuantityJsonConverter))] decimal Bought = 0,
+    [property: JsonConverter(typeof(QuantityJsonConverter))] decimal Received = 0,
+    [property: JsonConverter(typeof(QuantityJsonConverter))] decimal BroughtBack = 0,
+    [property: JsonConverter(typeof(QuantityJsonConverter))] decimal Sold = 0,
+    [property: JsonConverter(typeof(QuantityJsonConverter))] decimal Issued = 0,
+    [property: JsonConverter(typeof(QuantityJsonConverter))] decimal Wasted = 0,
+    [property: JsonConverter(typeof(QuantityJsonConverter))] decimal ReturnedToSupplier = 0,
+    [property: JsonConverter(typeof(QuantityJsonConverter))] decimal Sent = 0,
+    [property: JsonConverter(typeof(QuantityJsonConverter))] decimal Counted = 0)
+{
+    /// <summary>Opening + everything in − everything out.</summary>
+    [JsonConverter(typeof(QuantityJsonConverter))]
+    public decimal Closing => Opening + Bought + Received + BroughtBack - Sold - Issued - Wasted - ReturnedToSupplier - Sent + Counted;
+
+    /// <summary>Used up: sold (less what customers brought back), issued, wasted, and missing at the counts.</summary>
+    [JsonConverter(typeof(QuantityJsonConverter))]
+    public decimal Consumed => Sold - BroughtBack + Issued + Wasted + Math.Max(0, -Counted);
+
+    public bool IsZero => Opening == 0 && Bought == 0 && Received == 0 && BroughtBack == 0 && Sold == 0 && Issued == 0 && Wasted == 0
+                          && ReturnedToSupplier == 0 && Sent == 0 && Counted == 0;
+
+    public GoodsAmountsDto Plus(GoodsAmountsDto other)
+    {
+        ArgumentNullException.ThrowIfNull(other);
+        return new GoodsAmountsDto(
+            Opening + other.Opening, Bought + other.Bought, Received + other.Received, BroughtBack + other.BroughtBack, Sold + other.Sold, Issued + other.Issued,
+            Wasted + other.Wasted, ReturnedToSupplier + other.ReturnedToSupplier, Sent + other.Sent, Counted + other.Counted);
+    }
+
+    /// <summary>Every field through <paramref name="value"/> (a quantity to its value); the closing still follows from them.</summary>
+    public GoodsAmountsDto Select(Func<decimal, decimal> value)
+    {
+        ArgumentNullException.ThrowIfNull(value);
+        return new GoodsAmountsDto(
+            value(Opening), value(Bought), value(Received), value(BroughtBack), value(Sold), value(Issued), value(Wasted), value(ReturnedToSupplier), value(Sent), value(Counted));
+    }
+}
+
+/// <summary>
+/// One item of the goods movement report. <see cref="UnitCost"/>: the last purchase cost, else the typed estimate, in the
+/// report's currency; null: unknown, so no <see cref="Value"/>. <see cref="ReceivedFrom"/>: the warehouses
+/// <see cref="GoodsAmountsDto.Received"/> came from.
+/// </summary>
+public sealed record GoodsMovementRowDto(
+    int ProductId,
+    string NameEn,
+    string NameAr,
+    int CategoryId,
+    ProductUnit Unit,
+    bool IsForSale,
+    GoodsAmountsDto Quantity,
+    decimal? UnitCost,
+    GoodsAmountsDto? Value,
+    IReadOnlyList<WarehouseQuantityDto> ReceivedFrom);
+
+/// <summary>The goods movement of one warehouse over local days: every item that has stock or moved. <see cref="TotalValue"/>: the rows' values added up.</summary>
+public sealed record GoodsMovementReportDto(
+    DateOnly From, DateOnly To, Currency Currency, WarehouseDto Warehouse, IReadOnlyList<GoodsMovementRowDto> Rows, GoodsAmountsDto TotalValue);
+
+/// <summary>Where each kind of stock movement belongs in the goods movement report (shared by the server and the sample).</summary>
+public static class GoodsMovementRules
+{
+    /// <summary>The amounts of an item from its stock before the period and the sum of its movements per type in it (signed, as stored).</summary>
+    public static GoodsAmountsDto Of(decimal opening, IEnumerable<(StockMovementType Type, decimal Quantity)> movements)
+    {
+        ArgumentNullException.ThrowIfNull(movements);
+        var sums = movements.GroupBy(m => m.Type).ToDictionary(g => g.Key, g => g.Sum(m => m.Quantity));
+        decimal Sum(params StockMovementType[] types) => types.Sum(t => sums.GetValueOrDefault(t));
+        return new GoodsAmountsDto(
+            opening,
+            Bought: Sum(StockMovementType.StockIn, StockMovementType.Purchase),
+            Received: Sum(StockMovementType.TransferIn),
+            BroughtBack: Sum(StockMovementType.SaleReturn),
+            Sold: -Sum(StockMovementType.Sale),
+            Issued: -Sum(StockMovementType.Issue),
+            Wasted: -Sum(StockMovementType.Waste),
+            ReturnedToSupplier: -Sum(StockMovementType.PurchaseReturn),
+            Sent: -Sum(StockMovementType.TransferOut),
+            Counted: Sum(StockMovementType.Adjustment, StockMovementType.CountAdjustment));
+    }
+}

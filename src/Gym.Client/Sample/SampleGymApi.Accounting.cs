@@ -66,7 +66,10 @@ public sealed partial class SampleGymApi
     public Task<WorkplaceDto> GetWorkplaceAsync(int? sectionId = null, CancellationToken ct = default)
     {
         var section = sectionId is { } id ? Section(id) : SectionOf(current?.Role == StaffRole.Reception ? AccountingCodes.Reception : AccountingCodes.Cafeteria);
-        return Task.FromResult(new WorkplaceDto(section, ToDto(BoxOf(section.Id)), warehouses.FirstOrDefault(w => w.Id == section.WarehouseId)));
+        var box = ToDto(BoxOf(section.Id));
+        return Task.FromResult(new WorkplaceDto(
+            section, box, warehouses.FirstOrDefault(w => w.Id == section.WarehouseId),
+            IsFirstCount: box.LastCount is null && !cash.Any(m => m.CashBoxId == box.Id && m.Type == CashMovementType.OpeningBalance)));
     }
 
     public async Task<IReadOnlyList<StaffNameDto>> GetColleaguesAsync(CancellationToken ct = default) =>
@@ -124,7 +127,8 @@ public sealed partial class SampleGymApi
         var period = rows.Where(m => m.Day >= from && m.Day <= to).ToList();
         var into = CurrencyAmounts.Sum(period.Where(m => m.Amount > 0).Select(m => (m.Currency, m.Amount)));
         var outOf = CurrencyAmounts.Sum(period.Where(m => m.Amount < 0).Select(m => (m.Currency, -m.Amount)));
-        return Task.FromResult(new CashBoxStatementDto(ToDto(box), from, to, opening, into, outOf, opening.Plus(into).Minus(outOf), period));
+        return Task.FromResult(new CashBoxStatementDto(
+            ToDto(box), from, to, opening, into, outOf, opening.Plus(into).Minus(outOf), period.Select(WithDetail).ToList(), CashLogRules.Kinds(period)));
     }
 
     // Transfers
@@ -254,10 +258,14 @@ public sealed partial class SampleGymApi
     private CashBoxDto ToDto(BoxRow box)
     {
         var open = shifts.LastOrDefault(s => s.CashBoxId == box.Id && s.ClosedAt is null);
-        var last = shifts.Where(s => s.CashBoxId == box.Id && s.ClosedAt is not null && s.Counted is not null).OrderByDescending(s => s.ClosedAt).FirstOrDefault();
+        var last = shifts.Where(s => s.CashBoxId == box.Id && s.ClosedAt is not null && s.Counted is not null)
+            .Select(s => new CashBoxCountDto(s.ClosedAt!.Value, s.CashierName, s.Counted!))
+            .Concat(cashCollections.Where(c => c.Cancelled is null)
+                .SelectMany(c => c.Lines.Where(l => l.CashBoxId == box.Id).Select(l => new CashBoxCountDto(c.At, c.TakenBy, l.Remaining))))
+            .MaxBy(c => c.At);
         return new CashBoxDto(
             box.Id, box.Code, box.NameEn, box.NameAr, box.Kind, box.SectionId, box.HolderId, box.HolderId is { } holder ? StaffName(holder) : null, box.IsActive,
-            BalanceOf(box.Id), open?.Id, open?.CashierName, last is null ? null : new CashBoxCountDto(last.ClosedAt!.Value, last.CashierName, last.Counted!));
+            BalanceOf(box.Id), open?.Id, open?.CashierName, last);
     }
 
     /// <summary>Records one movement; in a box with an open shift it belongs to that shift (the person's own first).</summary>
@@ -266,7 +274,7 @@ public sealed partial class SampleGymApi
         shiftId ??= shifts
             .Where(s => s.CashBoxId == boxId && s.OpenedAt <= at && (s.ClosedAt is null || s.ClosedAt >= at))
             .OrderByDescending(s => s.CashierId == by.Id).ThenByDescending(s => s.OpenedAt).FirstOrDefault()?.Id;
-        var movement = new CashMovementDto(NextId(), boxId, day, at, type, currency, amount, RateOn(day), by.FullName, note, ShiftId: shiftId);
+        var movement = new CashMovementDto(NextId(), boxId, day, at, type, currency, amount, RateOn(day), by.FullName, note, ShiftId: shiftId, StaffId: by.Id);
         cash.Add(movement);
         return movement;
     }
@@ -282,7 +290,7 @@ public sealed partial class SampleGymApi
         Link(reversal, m => m with
         {
             ReversesId = movement.Id, Number = movement.Number, SaleId = movement.SaleId, SubscriptionId = movement.SubscriptionId, VoucherId = movement.VoucherId,
-            TransferId = movement.TransferId, ExpenseId = movement.ExpenseId,
+            TransferId = movement.TransferId, ExpenseId = movement.ExpenseId, PayrollRunId = movement.PayrollRunId, RefundId = movement.RefundId, CollectionId = movement.CollectionId,
         });
     }
 
