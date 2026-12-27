@@ -253,6 +253,8 @@ public sealed class BoxCountTests(ApiFactory fx) : IClassFixture<ApiFactory>
         var first = await cashier.OpenShiftAsync(new OpenShiftRequest("Cafeteria", Opening: CurrencyAmounts.Zero, CashBoxId: cafeteria));
         Later();
         var second = await cashier.OpenShiftAsync(new OpenShiftRequest("Bar", Opening: CurrencyAmounts.Zero, CashBoxId: bar));
+        Assert.NotEqual(first.Id, second.Id); // a shift of its own, not the open one of the other box
+        Assert.Equal((cafeteria, bar), (first.CashBoxId, second.CashBoxId));
         Later();
 
         var atBar = await SellAsync(cashier, item.Id, bar, 2);
