@@ -170,7 +170,9 @@ public partial class SuppliersPage : PageView
 
     private async Task OpenAsync(StatementSource source)
     {
-        var changed = source.Kind == StatementSourceKind.Voucher && await VoucherDialog.OpenAsync(this, source.Id).ConfigureAwait(true);
+        var changed = source.Kind == StatementSourceKind.Bill
+            ? await PurchaseDialog.OpenAsync(this, source.Id).ConfigureAwait(true)
+            : await VoucherDialog.OpenAsync(this, source.Id).ConfigureAwait(true);
         if (changed)
         {
             await ReloadAsync(withList: true).ConfigureAwait(true);

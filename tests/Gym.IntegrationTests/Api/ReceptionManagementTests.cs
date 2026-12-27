@@ -134,6 +134,22 @@ public sealed class ReceptionManagementTests(ApiFactory fx, ITestOutputHelper ou
             {
                 await reception.GetSuppliersAsync(includeInactive: true);
             }),
+            (PermissionNames.AccountingPurchases, async () =>
+            {
+                await reception.GetSuppliersAsync(includeInactive: true);
+                await reception.GetWarehousesAsync(includeInactive: true);
+                await reception.GetPurchasesAsync(from, fx.Today);
+                await reception.GetSectionsAsync();
+                await reception.GetCashBoxesAsync();
+                await reception.GetPurchasesReportAsync(from, fx.Today);
+            }),
+            (PermissionNames.AccountingWarehouses, async () =>
+            {
+                await reception.GetWarehouseStockAsync();
+                await reception.GetWarehousesAsync();
+                await reception.GetEmployeesAsync(includeInactive: false);
+                await reception.GetStockDocumentsAsync(from, fx.Today);
+            }),
             (PermissionNames.AccountingDebts, async () =>
             {
                 await reception.GetDebtorsAsync(includeSettled: true);

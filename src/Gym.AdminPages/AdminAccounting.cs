@@ -15,6 +15,8 @@ internal static class AdminAccounting
     public const string CashBoxesId = "cash-boxes";
     public const string VouchersId = "vouchers";
     public const string SuppliersId = "suppliers";
+    public const string PurchasesId = "purchases";
+    public const string WarehousesId = "warehouses";
     public const string DebtsId = "debts";
     public const string SectionProfitId = "section-profit";
     public const string MonthCloseId = "month-close";
@@ -25,6 +27,8 @@ internal static class AdminAccounting
         new(CashBoxesId, AccountingIcons.Safe, AccountingUiText.CashBoxes, context => new CashBoxesPage(context)),
         new(VouchersId, AccountingIcons.Exchange, AccountingUiText.Vouchers, context => new VouchersPage(context)),
         new(SuppliersId, AccountingIcons.Truck, AccountingUiText.Suppliers, context => new SuppliersPage(context)),
+        new(PurchasesId, UiIcons.Receipt, AccountingUiText.Purchases, context => new PurchasesPage(context)),
+        new(WarehousesId, AccountingIcons.Warehouse, AccountingUiText.Warehouses, context => new WarehousesPage(context)),
         new(DebtsId, UiIcons.Users, AccountingUiText.Debts, context => new DebtsPage(context)) { Title = AccountingUiText.DebtsTitle },
         new(SectionProfitId, AccountingIcons.Pie, AccountingUiText.SectionProfit, context => new SectionProfitPage(context)),
         new(MonthCloseId, UiIcons.Lock, AccountingUiText.MonthClose, context => new MonthClosePage(context)),
@@ -33,13 +37,15 @@ internal static class AdminAccounting
 
     /// <summary>The page ids in the sidebar's order: the daily ones first.</summary>
     public static IReadOnlyList<string> Order { get; } =
-        [CashBoxesId, VouchersId, SuppliersId, DebtsId, SectionProfitId, MonthCloseId, SetupId];
+        [CashBoxesId, VouchersId, SuppliersId, PurchasesId, DebtsId, WarehousesId, SectionProfitId, MonthCloseId, SetupId];
 
     public static IReadOnlyDictionary<string, IReadOnlyList<string>> Permissions { get; } = new Dictionary<string, IReadOnlyList<string>>(StringComparer.Ordinal)
     {
         [CashBoxesId] = [PermissionNames.AccountingBoxes],
         [VouchersId] = [PermissionNames.AccountingVouchers],
         [SuppliersId] = [PermissionNames.AccountingSuppliers],
+        [PurchasesId] = [PermissionNames.AccountingPurchases],
+        [WarehousesId] = [PermissionNames.AccountingWarehouses],
         [DebtsId] = [PermissionNames.AccountingDebts],
         [SectionProfitId] = [PermissionNames.AccountingSections],
         [MonthCloseId] = [PermissionNames.AccountingMonthClose],
@@ -62,6 +68,14 @@ internal static class AdminAccounting
         new("suppliers-pay", SuppliersId, view => Open(((SuppliersPage)view).PayForSmoke)),
         new("suppliers-edit", SuppliersId, view => Open(((SuppliersPage)view).EditForSmoke)),
         new("suppliers-payables", SuppliersId, view => Open(((SuppliersPage)view).PayablesForSmoke)),
+        new("purchases-new", PurchasesId, view => Open(((PurchasesPage)view).NewForSmoke)),
+        new("purchases-open", PurchasesId, view => Open(((PurchasesPage)view).OpenForSmoke)),
+        new("purchases-return", PurchasesId, view => Open(((PurchasesPage)view).ReturnForSmoke)),
+        new("purchases-unpaid", PurchasesId, view => ((PurchasesPage)view).ShowUnpaidForSmokeAsync()),
+        new("warehouses-movements", WarehousesId, view => ((WarehousesPage)view).DocumentsForSmokeAsync()),
+        new("warehouses-transfer", WarehousesId, view => Open(((WarehousesPage)view).TransferForSmoke)),
+        new("warehouses-waste", WarehousesId, view => Open(((WarehousesPage)view).WasteForSmoke)),
+        new("warehouses-open", WarehousesId, view => ((WarehousesPage)view).OpenForSmokeAsync()),
         new("debts-receive", DebtsId, view => Open(((DebtsPage)view).ReceiveForSmoke)),
         new("debts-advance", DebtsId, view => Open(((DebtsPage)view).AdvanceForSmoke)),
         new("debts-person", DebtsId, view => Open(((DebtsPage)view).AddPersonForSmoke)),
@@ -77,6 +91,7 @@ internal static class AdminAccounting
     public static IReadOnlyList<SmokeState> SypStates { get; } =
     [
         new("cash-boxes-syp", CashBoxesId, _ => Task.CompletedTask),
+        new("purchases-syp", PurchasesId, _ => Task.CompletedTask),
         new("section-profit-syp", SectionProfitId, _ => Task.CompletedTask),
     ];
 

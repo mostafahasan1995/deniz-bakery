@@ -1,0 +1,115 @@
+<!--
+    Purchase bills (A1): bills and returns of a period and a supplier, or every bill with something left to pay. New bill,
+    return goods, open (the paper: pay, return, cancel). The purchases report prints and exports.
+-->
+<shell:PageView x:Class="Gym.Admin.Pages.PurchasesPage"
+                xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+                xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+                xmlns:ui="clr-namespace:Gym.UI;assembly=Gym.UI"
+                xmlns:shell="clr-namespace:Gym.UI.Shell;assembly=Gym.UI"
+                xmlns:shared="clr-namespace:Gym.UI.Controls;assembly=Gym.UI"
+                xmlns:controls="clr-namespace:Gym.Admin.Controls"
+                xmlns:pages="clr-namespace:Gym.Admin.Pages">
+    <DockPanel>
+        <Border DockPanel.Dock="Top" Style="{DynamicResource Card}" Padding="18,12,18,6" Margin="0,0,0,14">
+            <StackPanel>
+                <shared:SplitRow Gap="16" RowGap="6">
+                    <WrapPanel>
+                        <ComboBox x:Name="SupplierFilter" Width="210" Margin="0,0,14,6" VerticalAlignment="Center" SelectionChanged="OnSupplierChanged" />
+                        <CheckBox x:Name="UnpaidCheck" Margin="0,0,0,6" VerticalAlignment="Center" Content="{ui:Loc {x:Static pages:PurchasesText.UnpaidOnly}}"
+                                  Click="OnUnpaidClick" />
+                    </WrapPanel>
+                    <StackPanel Orientation="Horizontal" Margin="0,0,0,6" VerticalAlignment="Center">
+                        <Button x:Name="ReportButton" Style="{DynamicResource Button.Icon}" ui:ThemeAssist.Icon="{x:Static ui:UiIcons.Printer}"
+                                ToolTip="{ui:Loc {x:Static pages:PurchasesText.Report}}" Click="OnReportClick" />
+                        <Button x:Name="ExportButton" Style="{DynamicResource Button.Icon}" Margin="6,0,10,0" ui:ThemeAssist.Icon="{x:Static ui:UiIcons.Reports}"
+                                ToolTip="{ui:Loc {x:Static pages:ReportsText.ExportCsv}}" Click="OnExportClick" />
+                        <Button Style="{DynamicResource Button.Secondary}" ui:ThemeAssist.Icon="{x:Static ui:UiIcons.Renew}"
+                                Content="{ui:Loc {x:Static pages:PurchasesText.NewReturn}}" Click="OnReturnClick" />
+                        <Button Style="{DynamicResource Button.Primary}" Margin="10,0,0,0" ui:ThemeAssist.Icon="{x:Static ui:UiIcons.Plus}"
+                                Content="{ui:Loc {x:Static pages:PurchasesText.NewBill}}" Click="OnNewClick" />
+                    </StackPanel>
+                </shared:SplitRow>
+                <controls:PeriodBar x:Name="Period" PeriodChanged="OnPeriodChanged" />
+            </StackPanel>
+        </Border>
+
+        <Border Style="{DynamicResource Card}" Padding="12,14,12,8">
+            <DockPanel>
+                <WrapPanel DockPanel.Dock="Top" Margin="12,0,12,8">
+                    <TextBlock x:Name="TotalText" Style="{DynamicResource Text.Strong}" FontSize="15" Margin="0,0,24,0" TextWrapping="Wrap" TextTrimming="None" />
+                    <TextBlock x:Name="LeftText" Style="{DynamicResource Text.Strong}" FontSize="15" Foreground="{DynamicResource Brush.Gold}"
+                               TextWrapping="Wrap" TextTrimming="None" />
+                </WrapPanel>
+                <Grid>
+                    <DataGrid x:Name="BillsGrid" MouseDoubleClick="OnGridDoubleClick">
+                        <DataGrid.CellStyle>
+                            <Style TargetType="DataGridCell" BasedOn="{StaticResource {x:Type DataGridCell}}">
+                                <Setter Property="Padding" Value="10,0" />
+                            </Style>
+                        </DataGrid.CellStyle>
+                        <DataGrid.Columns>
+                            <DataGridTemplateColumn Header="{ui:Loc {x:Static pages:VouchersText.Supplier}}" Width="1.5*" MinWidth="130">
+                                <DataGridTemplateColumn.CellTemplate>
+                                    <DataTemplate>
+                                        <StackPanel VerticalAlignment="Center">
+                                            <TextBlock Text="{Binding Supplier}" ToolTip="{Binding Supplier}" Style="{DynamicResource Text.Strong}" FontSize="14"
+                                                       TextTrimming="CharacterEllipsis" />
+                                            <TextBlock Text="{Binding Number}" ToolTip="{Binding Number}" Style="{DynamicResource Text.Caption}" FontSize="12"
+                                                       TextTrimming="CharacterEllipsis" />
+                                        </StackPanel>
+                                    </DataTemplate>
+                                </DataGridTemplateColumn.CellTemplate>
+                            </DataGridTemplateColumn>
+                            <DataGridTemplateColumn Header="{ui:Loc {x:Static pages:PurchasesText.ColumnPlace}}" Width="*" MinWidth="110">
+                                <DataGridTemplateColumn.CellTemplate>
+                                    <DataTemplate>
+                                        <StackPanel VerticalAlignment="Center">
+                                            <TextBlock Text="{Binding Place}" ToolTip="{Binding Place}" Style="{DynamicResource Text.Body}" FontSize="14"
+                                                       TextTrimming="CharacterEllipsis" />
+                                            <TextBlock Text="{Binding Date}" ToolTip="{Binding Date}" Style="{DynamicResource Text.Caption}" FontSize="12"
+                                                       TextTrimming="CharacterEllipsis" />
+                                        </StackPanel>
+                                    </DataTemplate>
+                                </DataGridTemplateColumn.CellTemplate>
+                            </DataGridTemplateColumn>
+                            <DataGridTemplateColumn Header="{ui:Loc {x:Static pages:FinanceText.ColumnAmount}}" Width="*" MinWidth="118">
+                                <DataGridTemplateColumn.CellTemplate>
+                                    <DataTemplate>
+                                        <StackPanel VerticalAlignment="Center">
+                                            <TextBlock Text="{Binding Total}" ToolTip="{Binding Total}" Style="{DynamicResource Text.Strong}" FontSize="14"
+                                                       TextTrimming="CharacterEllipsis" />
+                                            <TextBlock Text="{Binding Kind}" ToolTip="{Binding Kind}" Style="{DynamicResource Text.Caption}" FontSize="12"
+                                                       TextTrimming="CharacterEllipsis" />
+                                        </StackPanel>
+                                    </DataTemplate>
+                                </DataGridTemplateColumn.CellTemplate>
+                            </DataGridTemplateColumn>
+                            <DataGridTemplateColumn Header="{ui:Loc {x:Static pages:PurchasesText.ColumnState}}" Width="1.3*" MinWidth="142">
+                                <DataGridTemplateColumn.CellTemplate>
+                                    <DataTemplate>
+                                        <StackPanel VerticalAlignment="Center">
+                                            <shared:StatusPill Tone="{Binding Tone}" Text="{Binding State}" HorizontalAlignment="Left" />
+                                            <TextBlock Text="{Binding Left}" Visibility="{Binding LeftVisibility}" Style="{DynamicResource Text.Caption}" FontSize="12"
+                                                       Foreground="{DynamicResource Brush.Gold}" Margin="0,2,0,0" TextTrimming="CharacterEllipsis" />
+                                        </StackPanel>
+                                    </DataTemplate>
+                                </DataGridTemplateColumn.CellTemplate>
+                            </DataGridTemplateColumn>
+                            <DataGridTemplateColumn Width="96">
+                                <DataGridTemplateColumn.CellTemplate>
+                                    <DataTemplate>
+                                        <Button Style="{DynamicResource Button.Ghost}" Content="{ui:Loc {x:Static pages:AccountingUiText.Open}}" Tag="{Binding}"
+                                                HorizontalAlignment="Right" Click="OnOpenClick" />
+                                    </DataTemplate>
+                                </DataGridTemplateColumn.CellTemplate>
+                            </DataGridTemplateColumn>
+                        </DataGrid.Columns>
+                    </DataGrid>
+                    <TextBlock x:Name="EmptyText" Style="{DynamicResource Text.Caption}" HorizontalAlignment="Center" VerticalAlignment="Center"
+                               Visibility="Collapsed" Text="{ui:Loc {x:Static pages:PurchasesText.Empty}}" />
+                </Grid>
+            </DockPanel>
+        </Border>
+    </DockPanel>
+</shell:PageView>

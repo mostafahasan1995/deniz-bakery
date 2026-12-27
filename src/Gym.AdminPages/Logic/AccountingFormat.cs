@@ -94,6 +94,9 @@ public static class AccountingFormat
     /// <summary>A quantity that may be negative, kept left-to-right in Arabic text.</summary>
     public static string Quantity(decimal quantity) => quantity < 0 ? BidiText.Ltr(NumberText.Format(quantity)) : NumberText.Format(quantity);
 
+    /// <summary>A number as the person would type it ("15000", "0.0125").</summary>
+    public static string Plain(decimal value) => QuantityRules.Trim(value).ToString("0.####", System.Globalization.CultureInfo.InvariantCulture);
+
     /// <summary>"2.5 kg".</summary>
     public static string QuantityWithUnit(decimal quantity, ProductUnit unit, AppLanguage language) =>
         Quantity(quantity) + " " + AccountingText.Unit(unit).For(language);

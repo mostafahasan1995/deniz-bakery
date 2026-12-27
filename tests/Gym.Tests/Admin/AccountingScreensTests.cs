@@ -1,3 +1,4 @@
+using Gym.Admin;
 using Gym.Admin.Logic;
 using Gym.Admin.Pages;
 using Gym.Client.Sample;
