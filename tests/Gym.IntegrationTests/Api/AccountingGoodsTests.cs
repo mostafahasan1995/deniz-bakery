@@ -109,6 +109,25 @@ public sealed class AccountingGoodsTests(ApiFactory fx) : IClassFixture<ApiFacto
         Assert.Equal(-25m, (await admin.GetSuppliersAsync()).Single(s => s.Id == supplier.Id).Balance.Usd); // 20 − 45 paid: our credit
     }
 
+    /// <summary>The owner's other example: a coach takes something now and pays later, in parts.</summary>
+    [Fact]
+    public async Task A_coach_buys_on_account_and_pays_in_parts()
+    {
+        var admin = await fx.AdminAsync();
+        var cashier = await fx.CashierAsync();
+        var box = await BoxAsync(admin);
+        var item = await cashier.NewProductAsync(price: 6m, stock: 5);
+        var coach = await admin.CreateStaffAsync(new CreateStaffRequest("Coach " + Guid.NewGuid().ToString("N")[..6], StaffType.ClubTrainer));
+        var sale = await cashier.CreateSaleAsync(new CreateSaleRequest("Till", [new(item.Id, 2)], OnAccount: new OnAccountRequest(StaffId: coach.Id)));
+        Assert.Equal((coach.Id, coach.FullName, (int?)null), (sale.DebtorStaffId, sale.DebtorName, sale.CashBoxId));
+
+        await admin.CreateVoucherAsync(new CreateVoucherRequest(VoucherPurpose.DebtPayment, box, Currency.Usd, 5m, SaleId: sale.Id));
+        Assert.Equal(7m, Assert.Single(await admin.GetDebtorsAsync(), d => d.StaffId == coach.Id).Balance.Usd);
+        await admin.CreateVoucherAsync(new CreateVoucherRequest(VoucherPurpose.DebtPayment, box, Currency.Usd, 7m, StaffId: coach.Id));
+        Assert.DoesNotContain(await admin.GetDebtorsAsync(), d => d.StaffId == coach.Id);
+        Assert.Equal(12m, await UsdAsync(admin, box));
+    }
+
     /// <summary>The owner's example: a bill of 3,000,000, 2,000,000 paid, 1,000,000 left, then paid off.</summary>
     [Fact]
     public async Task A_bill_of_three_million_is_paid_two_and_then_one()
