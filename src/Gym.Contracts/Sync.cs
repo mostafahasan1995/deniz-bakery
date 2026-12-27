@@ -182,9 +182,9 @@ public sealed record StockAdjustOp(StockAdjustmentRequest Adjustment, decimal? C
 /// <summary>
 /// A shift close made on a cafeteria PC (H2, also offline): the PC closes it at once on its copy and prints the report;
 /// the server closes it as of the operation's time. <see cref="ShiftId"/> is the server's shift, or null for a shift
-/// opened on the PC while offline (then the cashier's open shift on the server).
+/// opened on the PC while offline (then the cashier's open shift on the server, on the box <see cref="CashBoxId"/>).
 /// </summary>
-public sealed record ShiftCloseOp(int? ShiftId, CloseShiftRequest Close);
+public sealed record ShiftCloseOp(int? ShiftId, CloseShiftRequest Close, int? CashBoxId = null);
 
 /// <summary>The kinds of admin alerts (<see cref="AlertDto.Kind"/>).</summary>
 public static class AlertKinds
@@ -205,13 +205,25 @@ public static class AlertKinds
     public const string QrCodeReplaced = "qr_code_replaced";
 
     /// <summary>
-    /// Sales made offline on a till arrived after the cashier's shift was closed (on another till): they count in a later
+    /// Sales made offline on a till arrived after the cashier's shift was closed (on another till): they are kept, in no
     /// shift. Detail: <c>shift=;count=;total=;currency=</c>, one alert per closed shift, till and currency.
     /// </summary>
     public const string SalesAfterShiftClose = "sales_after_shift_close";
 
     /// <summary>A1: work a station sent late is dated in a month the manager closed: it was accepted. Detail: <c>month=yyyy-MM</c>.</summary>
     public const string LateInClosedMonth = "late_in_closed_month";
+
+    /// <summary>
+    /// A1: cash a station sent late is dated before a count of its box: the count already had it, so a count difference takes
+    /// it out again and the balance stays what was counted. Detail: <c>box=;boxAr=;amount=;currency=;counted=</c> (UTC, ISO 8601).
+    /// </summary>
+    public const string CashAfterCount = "cash_after_count";
+
+    /// <summary>
+    /// A1: a station's operation named a cash box its login may not use (the main box, a bank, an inactive one): the box of
+    /// the section was used. Detail: <c>box=;boxAr=;used=;usedAr=</c>.
+    /// </summary>
+    public const string CashBoxReplaced = "cash_box_replaced";
 }
 
 /// <summary>An alert for the admin (Admin app, Dashboard).</summary>

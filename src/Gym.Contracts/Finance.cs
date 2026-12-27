@@ -27,6 +27,7 @@ public sealed record SaveExpenseCategoryRequest(string NameEn, string NameAr, in
 /// <summary>
 /// An expense on a day, in the input currency of its time. A paid payroll adds one Salaries expense
 /// (<see cref="PayrollYear"/>, <see cref="PayrollMonth"/>): it changes only through the payroll (<c>expense_from_payroll</c>).
+/// <see cref="ExchangeRate"/>: the rate of its day, kept with it, so its value in the reports never changes later.
 /// </summary>
 public sealed record ExpenseDto(
     long Id,
@@ -44,7 +45,8 @@ public sealed record ExpenseDto(
     int? PaymentMethodId = null,
     int? SectionId = null,
     int? CashBoxId = null,
-    int? VoucherId = null)
+    int? VoucherId = null,
+    decimal? ExchangeRate = null)
 {
     public bool IsFromPayroll => PayrollYear is not null;
 }

@@ -79,7 +79,7 @@ public sealed record SavePayAdjustmentRequest(int StaffId, int Year, int Month, 
 /// rate × multiplier; bonuses and deductions = the month's one-off amounts; penalty deductions; unjustified absences and
 /// unpaid leave days = hourly rate × that day's planned hours. Notices are shown, never block. A1: <see cref="Debt"/> is
 /// what he owes now and <see cref="DebtDeduction"/> what this payroll takes of it (proposed: all of it, up to the net; the
-/// manager can type another amount).
+/// manager can type another amount, never more than the net).
 /// </summary>
 public sealed record PayrollLineDto(
     int StaffId,
@@ -154,7 +154,8 @@ public sealed record PayrollDto(
 
     public decimal TotalDebtDeductions => Lines.Sum(l => l.DebtDeduction);
 
-    public decimal TotalToPay => Lines.Sum(l => l.ToPay);
+    /// <summary>The cash that leaves the box: nobody's minus lowers what the others get.</summary>
+    public decimal TotalToPay => Lines.Sum(l => Math.Max(0, l.ToPay));
 }
 
 /// <summary>A month in the payroll list (paid ones and the drafts), newest first.</summary>

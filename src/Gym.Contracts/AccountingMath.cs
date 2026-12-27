@@ -41,6 +41,34 @@ public static class ShiftCashRules
     }
 }
 
+/// <summary>A bill's discount over its items and its returns.</summary>
+public static class PurchaseMath
+{
+    /// <summary>The part of a bill's discount that goods worth <paramref name="part"/> of its <paramref name="subtotal"/> had (all of it for the whole bill).</summary>
+    public static decimal DiscountOf(decimal part, decimal subtotal, decimal discount, Currency currency) =>
+        discount <= 0 || subtotal <= 0 || part <= 0 ? 0
+        : part >= subtotal ? discount
+        : CurrencyRules.Round(discount * part / subtotal, currency);
+
+    /// <summary>What each line cost after its share of the discount; the lines add up to the bill's total.</summary>
+    public static IReadOnlyList<decimal> NetLines(IReadOnlyList<decimal> lineTotals, decimal discount, Currency currency)
+    {
+        ArgumentNullException.ThrowIfNull(lineTotals);
+        var subtotal = lineTotals.Sum();
+        var (seen, taken) = (0m, 0m);
+        var result = new List<decimal>(lineTotals.Count);
+        foreach (var line in lineTotals)
+        {
+            seen += line;
+            var share = DiscountOf(seen, subtotal, discount, currency) - taken;
+            taken += share;
+            result.Add(line - share);
+        }
+
+        return result;
+    }
+}
+
 /// <summary>An account statement (a supplier's, a debtor's) from its dated entries.</summary>
 public static class AccountStatementRules
 {

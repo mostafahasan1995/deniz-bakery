@@ -65,6 +65,11 @@ public sealed partial class SampleGymApi
     public Task<AccountingResult<PurchaseBillDto>> CreatePurchaseBillAsync(CreatePurchaseBillRequest request, CancellationToken ct = default)
     {
         ArgumentNullException.ThrowIfNull(request);
+        return Task.FromResult(Once(request.RequestId, () => CreateBill(request)));
+    }
+
+    private AccountingResult<PurchaseBillDto> CreateBill(CreatePurchaseBillRequest request)
+    {
         var bill = AddPurchase(
             PurchaseKind.Bill, request.SupplierId, request.Currency, request.WarehouseId, request.Lines, request.Date, request.SectionId, request.SupplierBillNo,
             request.Discount, request.Note, null, DateTime.UtcNow, Me);
@@ -76,29 +81,60 @@ public sealed partial class SampleGymApi
         }
 
         PublishStock(bill.Lines.Select(l => l.ProductId));
-        return Task.FromResult(new AccountingResult<PurchaseBillDto>(ToDto(bill), warnings));
+        return new AccountingResult<PurchaseBillDto>(ToDto(bill), warnings);
     }
 
     public Task<AccountingResult<PurchaseBillDto>> CreatePurchaseReturnAsync(CreatePurchaseReturnRequest request, CancellationToken ct = default)
     {
         ArgumentNullException.ThrowIfNull(request);
+        return Task.FromResult(Once(request.RequestId, () => CreateReturn(request)));
+    }
+
+    private AccountingResult<PurchaseBillDto> CreateReturn(CreatePurchaseReturnRequest request)
+    {
         var of = request.BillId is { } billId ? Purchase(billId) : null;
+        if (of?.Cancelled is not null)
+        {
+            throw new GymApiException(HttpStatusCode.Conflict, "purchase_cancelled", "This bill is cancelled: its goods already went back.");
+        }
+
         var back = AddPurchase(
             PurchaseKind.Return, of?.Supplier.Id ?? request.SupplierId, of?.Currency ?? request.Currency, request.WarehouseId, request.Lines, request.Date,
             of is null ? request.SectionId : of.SectionId, null, 0, request.Note, of?.Id, DateTime.UtcNow, Me);
         PublishStock(back.Lines.Select(l => l.ProductId));
-        return Task.FromResult(new AccountingResult<PurchaseBillDto>(ToDto(back), StockWarnings(back.WarehouseId, back.Lines.Select(l => l.ProductId))));
+        return new AccountingResult<PurchaseBillDto>(
+            ToDto(back), [.. StockWarnings(back.WarehouseId, back.Lines.Select(l => l.ProductId)), .. of is null ? [] : ReturnWarnings(of, back)]);
     }
+
+    private IEnumerable<PurchaseRow> ReturnsOf(PurchaseRow bill) => purchases.Where(p => p.ReturnOfId == bill.Id && p.Cancelled is null);
+
+    /// <summary>The items of a return that now went back in a larger quantity than the bill has.</summary>
+    private IEnumerable<AccountingWarningDto> ReturnWarnings(PurchaseRow bill, PurchaseRow back) =>
+        back.Lines.Select(l => l.ProductId).Distinct()
+            .Select(id => (Product: Product(id), Extra: ReturnsOf(bill).SelectMany(r => r.Lines).Where(l => l.ProductId == id).Sum(l => l.Quantity)
+                                                        - bill.Lines.Where(l => l.ProductId == id).Sum(l => l.Quantity)))
+            .Where(x => x.Extra > 0)
+            .Select(x => new AccountingWarningDto(AccountingWarningKind.ReturnAboveBought, x.Product.NameEn, x.Product.NameAr, QuantityRules.Trim(x.Extra), Id: x.Product.Id));
 
     public Task<AccountingResult<PurchaseBillDto>> CancelPurchaseAsync(int id, CancelRequest request, CancellationToken ct = default)
     {
         var bill = Purchase(id);
-        CheckMonthOpen(bill.Date);
-        bill.Cancelled = Cancelled(request, bill.Cancelled);
-        foreach (var line in bill.Lines)
+        var cancelled = new List<PurchaseRow> { bill };
+        if (bill.Kind == PurchaseKind.Bill && bill.Cancelled is null)
         {
-            AddMovement(Product(line.ProductId), bill.Kind == PurchaseKind.Bill ? -line.Quantity : line.Quantity,
-                bill.Kind == PurchaseKind.Bill ? StockMovementType.Purchase : StockMovementType.PurchaseReturn, null, bill.Cancelled.Reason, DateTime.UtcNow, warehouseId: bill.WarehouseId);
+            cancelled.AddRange(ReturnsOf(bill)); // a cancelled bill takes its returns with it
+        }
+
+        cancelled.ForEach(p => CheckMonthOpen(p.Date));
+        foreach (var purchase in cancelled)
+        {
+            purchase.Cancelled = Cancelled(request, purchase.Cancelled);
+            foreach (var line in purchase.Lines)
+            {
+                AddMovement(Product(line.ProductId), purchase.Kind == PurchaseKind.Bill ? -line.Quantity : line.Quantity,
+                    purchase.Kind == PurchaseKind.Bill ? StockMovementType.Purchase : StockMovementType.PurchaseReturn, null, purchase.Cancelled.Reason, DateTime.UtcNow,
+                    warehouseId: purchase.WarehouseId);
+            }
         }
 
         return Task.FromResult(new AccountingResult<PurchaseBillDto>(ToDto(bill), StockWarnings(bill.WarehouseId, bill.Lines.Select(l => l.ProductId))));
@@ -114,14 +150,14 @@ public sealed partial class SampleGymApi
             rows.GroupBy(p => p.SectionId)
                 .Select(g => new PurchaseTotalDto(g.Key, g.Key is { } s ? Section(s).NameEn : "No section", g.Key is { } a ? Section(a).NameAr : "بلا قسم", g.Sum(p => Value(p, p.Total))))
                 .OrderByDescending(t => t.Total).ToList(),
-            rows.SelectMany(p => p.Lines.Select(l => (Purchase: p, Line: l)))
+            rows.SelectMany(p => p.Lines.Zip(PurchaseMath.NetLines(p.Lines.Select(l => l.LineTotal).ToList(), p.Discount, p.Currency), (l, net) => (Purchase: p, Line: l, Net: net)))
                 .GroupBy(x => x.Line.ProductId)
                 .Select(g =>
                 {
                     var product = Product(g.Key);
                     return new PurchaseItemTotalDto(
                         product.Id, product.NameEn, product.NameAr, product.Unit, g.Sum(x => x.Purchase.Kind == PurchaseKind.Return ? -x.Line.Quantity : x.Line.Quantity),
-                        g.Sum(x => Value(x.Purchase, x.Line.LineTotal)));
+                        g.Sum(x => Value(x.Purchase, x.Net)));
                 })
                 .OrderByDescending(t => t.Total).ToList()));
     }
@@ -204,7 +240,7 @@ public sealed partial class SampleGymApi
             .OrderBy(p => Category(p.CategoryId).SortOrder).ThenBy(p => p.NameEn, StringComparer.OrdinalIgnoreCase)
             .Select(p => new WarehouseStockRowDto(
                 p.Id, p.NameEn, p.NameAr, p.CategoryId, p.Unit, p.IsForSale, p.MinStock,
-                warehouses.Select(w => new WarehouseQuantityDto(w.Id, StockIn(p.Id, w.Id))).Where(q => q.Quantity != 0).ToList(), UnitCostOf(p.Id)))
+                warehouses.Select(w => new WarehouseQuantityDto(w.Id, StockIn(p.Id, w.Id))).Where(q => q.Quantity != 0).ToList(), UnitCostOf(p.Id), ValueOfStock(p.Id)))
             .ToList()));
 
     public Task<IReadOnlyList<StockDocumentDto>> GetStockDocumentsAsync(
@@ -224,10 +260,13 @@ public sealed partial class SampleGymApi
             throw Bad("same_warehouse", "Choose two different warehouses.");
         }
 
-        var document = AddStockDocument(
-            StockDocumentKind.Transfer, request.FromWarehouseId, request.ToWarehouseId, request.Lines, request.Date, request.Note, request.GivenById, request.ReceivedById,
-            DateTime.UtcNow, Me);
-        return Task.FromResult(new AccountingResult<StockDocumentDto>(document, StockWarnings(document.FromWarehouseId, document.Lines.Select(l => l.ProductId))));
+        return Task.FromResult(Once(request.RequestId, () =>
+        {
+            var document = AddStockDocument(
+                StockDocumentKind.Transfer, request.FromWarehouseId, request.ToWarehouseId, request.Lines, request.Date, request.Note, request.GivenById, request.ReceivedById,
+                DateTime.UtcNow, Me);
+            return new AccountingResult<StockDocumentDto>(document, StockWarnings(document.FromWarehouseId, document.Lines.Select(l => l.ProductId)));
+        }));
     }
 
     public Task<AccountingResult<StockDocumentDto>> CreateStockIssueAsync(CreateStockIssueRequest request, CancellationToken ct = default)
@@ -243,8 +282,11 @@ public sealed partial class SampleGymApi
             throw Bad("reason_required", "Write the reason.");
         }
 
-        var document = AddStockDocument(request.Kind, request.WarehouseId, null, request.Lines, request.Date, request.Reason, null, null, DateTime.UtcNow, Me);
-        return Task.FromResult(new AccountingResult<StockDocumentDto>(document, StockWarnings(document.FromWarehouseId, document.Lines.Select(l => l.ProductId))));
+        return Task.FromResult(Once(request.RequestId, () =>
+        {
+            var document = AddStockDocument(request.Kind, request.WarehouseId, null, request.Lines, request.Date, request.Reason, null, null, DateTime.UtcNow, Me);
+            return new AccountingResult<StockDocumentDto>(document, StockWarnings(document.FromWarehouseId, document.Lines.Select(l => l.ProductId)));
+        }));
     }
 
     public Task<AccountingResult<StockDocumentDto>> CancelStockDocumentAsync(int id, CancelRequest request, CancellationToken ct = default)
@@ -288,16 +330,22 @@ public sealed partial class SampleGymApi
     public Task<AccountingResult<RefundDto>> RefundSaleAsync(long saleId, RefundSaleRequest request, CancellationToken ct = default)
     {
         ArgumentNullException.ThrowIfNull(request);
-        var refund = AddSaleRefund(saleId, request, DateTime.UtcNow, Me);
-        PublishStock(refund.Lines!.Select(l => l.ProductId));
-        return Task.FromResult(new AccountingResult<RefundDto>(refund, refund.CashBoxId is { } box ? BoxWarnings(box, refund.Currency) : []));
+        return Task.FromResult(Once(request.RequestId, () =>
+        {
+            var refund = AddSaleRefund(saleId, request, DateTime.UtcNow, Me);
+            PublishStock(refund.Lines!.Select(l => l.ProductId));
+            return new AccountingResult<RefundDto>(refund, refund.CashBoxId is { } box ? BoxWarnings(box, refund.Currency) : []);
+        }));
     }
 
     public Task<AccountingResult<RefundDto>> RefundSubscriptionAsync(int subscriptionId, RefundSubscriptionRequest request, CancellationToken ct = default)
     {
         ArgumentNullException.ThrowIfNull(request);
-        var refund = AddSubscriptionRefund(subscriptionId, request, DateTime.UtcNow, Me);
-        return Task.FromResult(new AccountingResult<RefundDto>(refund, BoxWarnings(request.CashBoxId, refund.Currency)));
+        return Task.FromResult(Once(request.RequestId, () =>
+        {
+            var refund = AddSubscriptionRefund(subscriptionId, request, DateTime.UtcNow, Me);
+            return new AccountingResult<RefundDto>(refund, BoxWarnings(request.CashBoxId, refund.Currency));
+        }));
     }
 
     // Section profit and month close
@@ -330,7 +378,7 @@ public sealed partial class SampleGymApi
         decimal SalaryOf(ExpenseDto x, int? section)
         {
             var payroll = paidPayrolls.Values.First(p => p.ExpenseId == x.Id);
-            return In(target, payroll.Lines.Where(l => l.SectionId == section).Sum(l => l.Net), x.Currency, x.CreatedAt);
+            return money.Amount(x.Currency, payroll.Lines.Where(l => l.SectionId == section).Sum(l => l.Net), x.ExchangeRate, x.CreatedAt);
         }
 
         SectionProfitDto Row(int? id, string nameEn, string nameAr)
@@ -345,7 +393,7 @@ public sealed partial class SampleGymApi
                 sold.Where(s => s.SectionId == id).Sum(s => ValueOf(s, money)) - refundSale,
                 PurchasesIn(from, to, p => p.SectionId == id),
                 spent.Where(x => x.IsFromPayroll).Sum(x => SalaryOf(x, id)),
-                spent.Where(x => !x.IsFromPayroll && x.SectionId == id).Sum(x => In(target, x.Amount, x.Currency, x.CreatedAt)),
+                spent.Where(x => !x.IsFromPayroll && x.SectionId == id).Sum(x => money.Amount(x.Currency, x.Amount, x.ExchangeRate, x.CreatedAt)),
                 refundSale + refundMembership + refundPrivate);
         }
 
@@ -363,6 +411,11 @@ public sealed partial class SampleGymApi
         if (monthCloses.Any(m => m.Year == year && m.Month == month && m.IsClosed))
         {
             throw new GymApiException(HttpStatusCode.Conflict, "month_already_closed", "This month is already closed.");
+        }
+
+        if (new DateOnly(year, month, 1).AddMonths(1) > Today)
+        {
+            throw Bad("month_not_finished", "Only a finished month can be closed.");
         }
 
         monthCloses.RemoveAll(m => m.Year == year && m.Month == month);
@@ -478,6 +531,15 @@ public sealed partial class SampleGymApi
             var quantity = Quantity(l.Quantity);
             return new PurchaseLineDto(product.Id, product.NameEn, product.NameAr, product.Unit, quantity, l.UnitCost, CurrencyRules.Round(quantity * l.UnitCost, currency));
         }));
+        if (purchases.FirstOrDefault(p => p.Id == returnOfId) is { } of)
+        {
+            // The goods go back for what they cost after the bill's discount.
+            var subtotal = of.Lines.Sum(l => l.LineTotal);
+            var before = ReturnsOf(of).ToList();
+            var share = PurchaseMath.DiscountOf(before.Sum(r => r.Lines.Sum(l => l.LineTotal)) + bill.Lines.Sum(l => l.LineTotal), subtotal, of.Discount, currency);
+            bill.Discount = Math.Clamp(share - before.Sum(r => r.Discount), 0, bill.Lines.Sum(l => l.LineTotal));
+        }
+
         if (bill.Discount < 0 || bill.Total < 0)
         {
             throw Bad("invalid_amount", "The discount cannot be negative or more than the bill.");
@@ -512,7 +574,10 @@ public sealed partial class SampleGymApi
 
     private decimal RawMaterials(DateOnly from, DateOnly to) =>
         expenses.Where(x => x.Date >= from && x.Date <= to && ExpenseCategory(x.CategoryId).Code == ExpenseCategoryCodes.RawMaterials)
-            .Sum(x => In(settings.InputCurrency, x.Amount, x.Currency, x.CreatedAt));
+            .Sum(ExpenseValue);
+
+    /// <summary>An expense in the reports' currency, at the rate of its own day.</summary>
+    private decimal ExpenseValue(ExpenseDto x) => Converter(settings.InputCurrency).Amount(x.Currency, x.Amount, x.ExchangeRate, x.CreatedAt);
 
     private DebtorDto DebtorOf(int? staffId, int? personId)
     {
@@ -554,8 +619,8 @@ public sealed partial class SampleGymApi
     {
         var debt = DebtorBalance(line.StaffId);
         var worth = In(currency, debt.Usd, Currency.Usd, DateTime.UtcNow) + In(currency, debt.Syp, Currency.Syp, DateTime.UtcNow);
-        var proposed = Math.Max(0, Math.Min(line.Net, worth));
-        var taken = payrollDebts.TryGetValue((year, month, line.StaffId), out var typed) ? Math.Min(typed, Math.Max(0, worth)) : proposed;
+        var most = Math.Max(0, Math.Min(line.Net, worth)); // never more than the net, so nobody's pay goes below zero
+        var taken = payrollDebts.TryGetValue((year, month, line.StaffId), out var typed) ? Math.Min(typed, most) : most;
         return line with { Debt = debt.IsZero ? null : debt, DebtDeduction = CurrencyRules.Round(taken, currency), SectionId = Staff(line.StaffId).SectionId };
     }
 
@@ -676,17 +741,31 @@ public sealed partial class SampleGymApi
             .SelectMany(p => p.Lines.Where(l => l.ProductId == productId).Select(l => ((PurchaseRow, PurchaseLineDto)?)(p, l)))
             .FirstOrDefault();
 
+    /// <summary>The last purchase cost (after the bill's discount), else the typed estimate.</summary>
     private decimal? UnitCostOf(int productId) =>
-        LastPurchase(productId) is { } last ? In(settings.InputCurrency, last.Line.UnitCost, last.Bill.Currency, last.Bill.CreatedAt)
-        : productCosts.TryGetValue(productId, out var cost) ? cost : null;
+        LastPurchase(productId) is { } last
+            ? Converter(settings.InputCurrency).UnitAmount(last.Bill.Currency, NetUnitCost(last.Bill, last.Line), null, last.Bill.CreatedAt)
+            : productCosts.TryGetValue(productId, out var cost) ? cost : null;
 
-    private decimal StockValue() => products.Where(p => p.TracksStock).Sum(p => Math.Round(StockOf(p.Id) * (UnitCostOf(p.Id) ?? 0), 2, MidpointRounding.AwayFromZero));
+    /// <summary>What an item's whole stock cost: multiplied first, converted and rounded once at the end.</summary>
+    private decimal? ValueOfStock(int productId) =>
+        LastPurchase(productId) is { } last
+            ? CurrencyRules.Round(In(settings.InputCurrency, StockOf(productId) * NetUnitCost(last.Bill, last.Line), last.Bill.Currency, last.Bill.CreatedAt), settings.InputCurrency)
+            : productCosts.TryGetValue(productId, out var cost) ? CurrencyRules.Round(StockOf(productId) * cost, settings.InputCurrency) : null;
+
+    private static decimal NetUnitCost(PurchaseRow bill, PurchaseLineDto line)
+    {
+        var subtotal = bill.Lines.Sum(l => l.LineTotal);
+        return subtotal == 0 ? line.UnitCost : Math.Round(line.UnitCost * (subtotal - bill.Discount) / subtotal, 4, MidpointRounding.AwayFromZero);
+    }
+
+    private decimal StockValue() => products.Where(p => p.TracksStock).Sum(p => ValueOfStock(p.Id) ?? 0);
 
     private ProductCostDto ToCost(ProductRow p)
     {
         var last = LastPurchase(p.Id);
         return new ProductCostDto(
-            p.Id, p.NameEn, p.NameAr, p.Unit, p.Price, p.PriceCurrency, productCosts.TryGetValue(p.Id, out var cost) ? cost : null, last?.Line.UnitCost, last?.Bill.Currency,
+            p.Id, p.NameEn, p.NameAr, p.Unit, p.Price, p.PriceCurrency, productCosts.TryGetValue(p.Id, out var cost) ? cost : null, last is { } bought ? NetUnitCost(bought.Bill, bought.Line) : null, last?.Bill.Currency,
             last?.Bill.Date);
     }
 
@@ -820,7 +899,7 @@ public sealed partial class SampleGymApi
 
         public int? SectionId { get; init; }
 
-        public decimal Discount { get; init; }
+        public decimal Discount { get; set; }
 
         public string? Note { get; init; }
 

@@ -78,6 +78,13 @@ public sealed partial class SampleGymApi
         alerts.Add(new AlertDto(
             5, AlertKinds.SalesAfterShiftClose, morning.AddMinutes(-25), "Cafeteria 2", null, null, null, null, null, null,
             "هبة ناصر", SyncOpKinds.SaleCreate, null, "shift=12;currency=Usd;count=3;total=7.5", null));
+        alerts.Add(new AlertDto(
+            6, AlertKinds.CashAfterCount, morning.AddMinutes(-30), "Cafeteria 2", null, null, null, null, null, null,
+            "هبة ناصر", SyncOpKinds.SaleCreate, null,
+            string.Create(CultureInfo.InvariantCulture, $"box=Cafeteria box;boxAr=صندوق الكافتيريا;amount=2.5;currency=Usd;counted={morning.AddHours(-1):yyyy-MM-ddTHH:mm:ssZ}"), null));
+        alerts.Add(new AlertDto(
+            7, AlertKinds.CashBoxReplaced, morning.AddMinutes(-35), "Cafeteria 2", null, null, null, null, null, null,
+            "هبة ناصر", SyncOpKinds.ShiftOpen, null, "box=Main box;boxAr=الصندوق الرئيسي;used=Cafeteria box;usedAr=صندوق الكافتيريا", null));
 
         memberChanges[edited.Id] = SampleChanges(edited);
     }

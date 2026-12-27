@@ -28,7 +28,8 @@ public sealed record CashBoxCountDto(DateTime At, string By, CurrencyAmounts Cou
 
 /// <summary>
 /// A cash box or bank account with what it holds now (<see cref="Balance"/> = the sum of its movements, per currency),
-/// who holds it, its open shift and its last count.
+/// who holds it, its open shift and its last count. <see cref="BalanceHidden"/>: this login may not see what this box
+/// holds (<see cref="Balance"/> is zero and <see cref="LastCount"/> null): show nothing instead of 0.
 /// </summary>
 public sealed record CashBoxDto(
     int Id,
@@ -43,7 +44,8 @@ public sealed record CashBoxDto(
     CurrencyAmounts Balance,
     int? OpenShiftId = null,
     string? OpenShiftStaff = null,
-    CashBoxCountDto? LastCount = null);
+    CashBoxCountDto? LastCount = null,
+    bool BalanceHidden = false);
 
 public sealed record SaveCashBoxRequest(
     string NameEn, string NameAr, CashBoxKind Kind = CashBoxKind.Cash, int? SectionId = null, int? HolderId = null, bool IsActive = true);
@@ -59,7 +61,8 @@ public sealed record WorkplaceDto(SectionDto Section, CashBoxDto CashBox, Wareho
 
 /// <summary>
 /// One amount in (+) or out (−) of a box. <see cref="Day"/> is the day it counts on. The links say where it comes from;
-/// <see cref="ReversesId"/>: this row cancels that one.
+/// <see cref="ReversesId"/>: this row cancels that one. <see cref="AdjustsId"/> (on a count difference): that row arrived
+/// late from a station with a time before the count, so the counted cash already had it and this row takes it out again.
 /// </summary>
 public sealed record CashMovementDto(
     long Id,
@@ -81,7 +84,8 @@ public sealed record CashMovementDto(
     long? ExpenseId = null,
     int? PayrollRunId = null,
     int? RefundId = null,
-    long? ReversesId = null);
+    long? ReversesId = null,
+    long? AdjustsId = null);
 
 /// <summary>A box over local days (both ends included): opening + in − out = closing, per currency, with every movement (oldest first).</summary>
 public sealed record CashBoxStatementDto(
@@ -112,7 +116,12 @@ public sealed record CashTransferDto(
     string CreatedBy,
     CancelledDto? Cancelled = null);
 
-public sealed record CreateCashTransferRequest(int FromBoxId, int ToBoxId, Currency Currency, decimal Amount, DateOnly? Date = null, string? Note = null);
+/// <summary>
+/// A new transfer. <see cref="RequestId"/> (here and on the other new documents: vouchers, bills, returns, stock documents,
+/// refunds): an id the app makes once per form; the same id sent again returns the first result instead of a second record.
+/// </summary>
+public sealed record CreateCashTransferRequest(
+    int FromBoxId, int ToBoxId, Currency Currency, decimal Amount, DateOnly? Date = null, string? Note = null, Guid? RequestId = null);
 
 /// <summary>
 /// A receipt voucher (سند قبض) or payment voucher (سند دفع), each kind with its own numbers. <see cref="Amount"/> is what
@@ -168,7 +177,8 @@ public sealed record CreateVoucherRequest(
     long? SaleId = null,
     int? ExpenseCategoryId = null,
     int? SectionId = null,
-    Currency? SettleCurrency = null);
+    Currency? SettleCurrency = null,
+    Guid? RequestId = null);
 
 /// <summary>A month the manager closed (and maybe opened again). A month without a row is open.</summary>
 public sealed record MonthCloseDto(
@@ -252,7 +262,8 @@ public sealed record RefundSaleLineRequest(int ProductId, int Quantity, bool Was
 /// Refunds a sale: the given lines, or everything not refunded yet when <see cref="Lines"/> is null. The money leaves
 /// <see cref="CashBoxId"/> in the currency the customer paid (null: the box it went to).
 /// </summary>
-public sealed record RefundSaleRequest(string Reason, IReadOnlyList<RefundSaleLineRequest>? Lines = null, int? CashBoxId = null, bool Waste = false);
+public sealed record RefundSaleRequest(
+    string Reason, IReadOnlyList<RefundSaleLineRequest>? Lines = null, int? CashBoxId = null, bool Waste = false, Guid? RequestId = null);
 
 /// <summary>Refunds a subscription or a private training service: the amount the manager types, and optionally ends it today.</summary>
-public sealed record RefundSubscriptionRequest(string Reason, decimal Amount, Currency Currency, int CashBoxId, bool EndNow = false);
+public sealed record RefundSubscriptionRequest(string Reason, decimal Amount, Currency Currency, int CashBoxId, bool EndNow = false, Guid? RequestId = null);
