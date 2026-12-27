@@ -237,7 +237,7 @@ public partial class ProfitPage : PageView
         chart.Series =
         [
             Series(m => m.Revenue, "Color.AccentInk"),
-            Series(m => m.Purchases, "Color.Warning"),
+            Series(m => m.Purchases, "Color.TextSecondary"),
             Series(m => m.Expenses, "Color.Bad"),
             Series(m => m.Profit, "Color.Gold"),
         ];

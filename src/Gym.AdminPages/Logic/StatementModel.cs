@@ -1,3 +1,4 @@
+using System.Globalization;
 using Gym.Admin.Pages;
 using Gym.Contracts;
 using Gym.Domain;
@@ -42,7 +43,7 @@ public sealed record StatementModel(IReadOnlyList<StatementTotal> Totals, string
             ],
             AccountingUiText.ColumnBy.For(language),
             statement.Movements.Reverse().Select(m => new StatementLine(
-                DateText.ShortDate(m.Day, language),
+                Day(m.Day),
                 WithNumber(
                     m.ReversesId is null
                         ? AccountingText.Movement(m.Type).For(language)
@@ -84,13 +85,16 @@ public sealed record StatementModel(IReadOnlyList<StatementTotal> Totals, string
             [Total(AccountingText.Opening, opening, language), Total(AccountingText.Closing, closing, language)],
             AccountingUiText.ColumnBalanceAfter.For(language),
             entries.Reverse().Select(e => new StatementLine(
-                DateText.ShortDate(e.Date, language),
+                Day(e.Date),
                 WithNumber(AccountingText.Entry(e.Kind).For(language), e.Number, language),
                 BidiText.FixNumbers(e.Note, language),
                 Money.Format(e.Currency, e.Amount, language),
                 e.Amount < 0,
                 Money.Format(e.Currency, e.Balance, language),
                 e.DocumentId is { } id && source(e) is { } kind ? new StatementSource(kind, (int)id) : null)).ToList());
+
+    /// <summary>The narrow date column: 2026/12/27, as the date pickers show it.</summary>
+    private static string Day(DateOnly date) => date.ToString("yyyy/MM/dd", CultureInfo.InvariantCulture);
 
     private static string WithNumber(string what, long? number, AppLanguage language) =>
         number is > 0 ? AccountingUiText.Joined.Format(language, what, number) : what;

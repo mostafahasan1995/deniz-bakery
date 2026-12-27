@@ -112,7 +112,7 @@ public sealed partial class SampleGymApi
         AddVoucher(new CreateVoucherRequest(VoucherPurpose.OtherReceipt, main, Currency.Usd, 25m, Today.AddDays(-3), "شركة الإعلانات", "أجرة لوحة إعلانية"), At(Today.AddDays(-3), 12, 0), admin);
         var mistake = AddVoucher(
             new CreateVoucherRequest(VoucherPurpose.OtherPayment, main, Currency.Usd, 40m, Today.AddDays(-2), "صيانة", "مدخل بالخطأ"), At(Today.AddDays(-2), 12, 0), admin);
-        ReverseAll(m => m.VoucherId == mistake.Id, "أُدخل مرتين");
+        ReverseAll(m => m.VoucherId == mistake.Id, "أُدخل مرتين", onItsDay: true);
         vouchers[vouchers.IndexOf(mistake)] = mistake with { Cancelled = new CancelledDto(At(Today.AddDays(-2), 12, 20), admin.FullName, "أُدخل مرتين") };
 
         void Opening(int box, decimal usd, decimal syp)

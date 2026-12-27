@@ -60,7 +60,7 @@ public partial class DebtsPage : PageView
     }
 
     /// <summary>Smoke screenshots: receiving a part of a debt.</summary>
-    internal void ReceiveForSmoke() => _ = ReceiveAsync(100_000m);
+    internal void ReceiveForSmoke() => _ = ReceiveAsync(Selected?.Balance.Usd);
 
     internal void AdvanceForSmoke() => _ = AdvanceAsync(200_000m);
 
@@ -137,15 +137,15 @@ public partial class DebtsPage : PageView
         var actions = new List<Button>();
         if (pays)
         {
-            list.Add(AccountingUi.Button(DebtsText.Advance, UiIcons.Minus, "Button.Secondary", () => AdvanceAsync()));
+            list.Add(AccountingUi.Button(DebtsText.Advance, UiIcons.Minus, "Button.Ghost", () => AdvanceAsync()));
         }
 
         if (AccountingUi.Allows(this, PermissionNames.AccountingDebts))
         {
-            list.Add(AccountingUi.Button(DebtsText.AddPerson, UiIcons.UserPlus, "Button.Secondary", () => EditPersonAsync(null)));
+            list.Add(AccountingUi.Button(DebtsText.AddPerson, UiIcons.UserPlus, "Button.Ghost", () => EditPersonAsync(null)));
         }
 
-        list.Add(AccountingUi.Button(DebtsText.Receivables, UiIcons.Printer, "Button.Secondary", ReceivablesAsync));
+        list.Add(AccountingUi.Button(DebtsText.Receivables, UiIcons.Printer, "Button.Ghost", ReceivablesAsync));
         if (debtor is not null && pays)
         {
             actions.Add(AccountingUi.Button(DebtsText.Receive, UiIcons.Cash, "Button.Primary", () => ReceiveAsync()));

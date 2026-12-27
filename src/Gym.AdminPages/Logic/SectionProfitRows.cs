@@ -36,11 +36,12 @@ public static class SectionProfitRows
     {
         ArgumentNullException.ThrowIfNull(report);
         string Amount(decimal value) => Money.Format(report.Currency, value, language);
-        var notes = new List<SlipRow>
+        var notes = new List<SlipRow> { new(AccountingText.StockValueNote.For(language), Amount(report.StockValue)) };
+        if (report.UnassignedPurchases != 0)
         {
-            new(AccountingText.UnassignedPurchases.For(language), Amount(report.UnassignedPurchases)),
-            new(AccountingText.StockValueNote.For(language), Amount(report.StockValue)),
-        };
+            notes.Insert(0, new SlipRow(AccountingText.UnassignedPurchases.For(language), Amount(report.UnassignedPurchases)));
+        }
+
         if (report.Sections.Sum(s => s.Refunds) is not 0m and var refunds)
         {
             notes.Insert(0, new(SectionProfitText.Refunds.For(language), Amount(refunds)));
