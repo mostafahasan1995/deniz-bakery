@@ -1,0 +1,132 @@
+using Gym.Admin.Logic;
+using Gym.Admin.Pages;
+using Gym.Client;
+using Gym.Contracts;
+using Gym.Domain;
+using Gym.UI;
+
+namespace Gym.Tests.Admin;
+
+/// <summary>The accounting reports as tables and CSV files, in both languages.</summary>
+public sealed class AccountingTablesTests
+{
+    private static readonly DateOnly From = new(2026, 12, 1);
+    private static readonly DateOnly To = new(2026, 12, 27);
+    private static readonly DateTime At = new(2026, 12, 5, 9, 0, 0, DateTimeKind.Utc);
+
+    private static readonly CashBoxDto Box = new(4, "cafeteria", "Cafeteria box", "صندوق الكافتيريا", CashBoxKind.Cash, 3, null, null, true, new(30m, 50_000m));
+
+    [Fact]
+    public void A_box_statement_keeps_dollars_and_pounds_in_their_own_columns()
+    {
+        var statement = new CashBoxStatementDto(Box, From, To, new(10m, 0m), new(25m, 50_000m), new(5m, 0m), new(30m, 50_000m),
+        [
+            new(1, 4, From, At, CashMovementType.Sale, Currency.Usd, 25m, null, "Rana", null, 1042),
+            new(2, 4, From, At, CashMovementType.Sale, Currency.Syp, 50_000m, 11_500m, "Rana", null, 1043),
+            new(3, 4, To, At, CashMovementType.PaymentVoucher, Currency.Usd, -5m, null, "Rana", "Taxi, urgent", 7),
+            new(4, 4, To, At, CashMovementType.PaymentVoucher, Currency.Usd, 5m, null, "Rana", null, 7, ReversesId: 3),
+        ]);
+        var document = AccountingTables.BoxStatement(statement, AppLanguage.Arabic);
+        var lines = CsvExport.Build(document, AppLanguage.Arabic).Split("\r\n");
+        Assert.Equal("كشف الصندوق: صندوق الكافتيريا,من,2026-12-01,إلى,2026-12-27", lines[0]);
+        Assert.Contains("الرصيد الختامي (دولار),30.00", lines);
+        Assert.Contains("الرصيد الختامي (ليرة),50000", lines);
+        Assert.Contains("2026-12-01,بيع,1042,,Rana,25.00,,,", lines);
+        Assert.Contains("2026-12-01,بيع,1043,,Rana,,,50000,", lines);
+        Assert.Contains("2026-12-27,سند دفع,7,\"Taxi, urgent\",Rana,,5.00,,", lines);
+        Assert.Contains("2026-12-27,إلغاء: سند دفع,7,,Rana,5.00,,,", lines);
+        Assert.Equal(new byte[] { 0xEF, 0xBB, 0xBF }, CsvExport.ToBytes(string.Join("\r\n", lines)).Take(3).ToArray());
+    }
+
+    [Fact]
+    public void A_supplier_statement_shows_the_bill_paid_in_two_parts()
+    {
+        var supplier = new SupplierDto(1, "Coffee House", null, null, true, CurrencyAmounts.Zero, CurrencyAmounts.Zero);
+        var (opening, closing, entries) = AccountStatementRules.Build(
+            [
+                new(From, At, AccountEntryKind.PurchaseBill, Currency.Syp, 3_000_000m, 0, 1, 1),
+                new(From.AddDays(1), At, AccountEntryKind.Payment, Currency.Syp, -2_000_000m, 0, 1, 1),
+                new(From.AddDays(9), At, AccountEntryKind.Payment, Currency.Syp, -1_000_000m, 0, 2, 2),
+            ], From, To);
+        var rows = AccountingTables.SupplierStatement(new(supplier, From, To, opening, closing, entries), AppLanguage.English).Tables[0].Rows;
+        Assert.Equal(new[] { "3000000", "1000000", "0" }, rows.Select(r => r[6].Raw));
+        Assert.Equal(new[] { "Purchase bill", "Payment", "Payment" }, rows.Select(r => r[1].Raw));
+    }
+
+    [Fact]
+    public void Stock_has_a_column_per_warehouse_with_decimals_and_no_value_without_a_cost()
+    {
+        var report = new WarehouseStockReportDto(
+            Currency.Usd,
+            [new(1, "main", "Main", "الرئيسي", true, 1, true), new(3, "cafeteria", "Cafeteria", "الكافتيريا", false, 3, true)],
+            [
+                new(1, "Milk", "حليب", 1, ProductUnit.Litre, false, 5m, [new(1, 1_200.5m), new(3, 0.25m)], 1m),
+                new(2, "Ghee", "سمن", 1, ProductUnit.Kilogram, false, 0m, [new(1, 2m)], null),
+            ]);
+        var document = AccountingTables.WarehouseStock(report, To, AppLanguage.English);
+        var csv = CsvExport.Build(document, AppLanguage.English).Split("\r\n");
+        Assert.Contains("Item,Unit,Main,Cafeteria,Total,Unit cost,Value", csv);
+        Assert.Contains("Milk,Litre,1200.5,0.25,1200.75,1.00,1200.75", csv);
+        Assert.Contains("Ghee,kg,2,0,2,,", csv);
+        Assert.Equal("1,200.5", document.Tables[0].Rows[0][2].Display);
+    }
+
+    [Fact]
+    public void Section_profit_ends_with_the_whole_gym_as_the_sum_and_shows_unassigned_purchases()
+    {
+        var report = new SectionProfitReportDto(From, To, Currency.Usd,
+        [
+            new(3, "Cafeteria", "الكافتيريا", 0, 0, 500m, 200m, 100m, 20m),
+            new(null, "General", "عام", 900m, 100m, 0, 50m, 300m, 80m),
+        ], 75m, RawMaterialsExpenses: 30m);
+        var document = AccountingTables.SectionProfit(report, AppLanguage.English);
+        Assert.Equal(new[] { "180.00", "570.00", "750.00" }, document.Tables[0].Rows.Select(r => r[7].Raw));
+        Assert.Equal("50.00", document.Totals.Single(t => t.Label == AccountingText.UnassignedPurchases.En).Raw);
+        Assert.Equal("30.00", document.Totals.Single(t => t.Label == AccountingText.RawMaterialsNote.En).Raw);
+    }
+
+    [Fact]
+    public void The_profit_report_shows_the_purchases_only_when_there_are_some()
+    {
+        var report = new ProfitReportDto(From, To, Currency.Usd, 900m, 0m, 100m, [], [new(2026, 12, 900m, 0m, 100m, 0m, 250m)], 250m);
+        var document = ProfitTables.Build(report, AppLanguage.English);
+        Assert.Equal("250.00", document.Totals[^1].Raw);
+        Assert.Equal(("Purchases", "750.00"), (document.Tables[2].Columns[5].Header, document.Tables[2].Rows[0][7].Raw));
+        Assert.Equal(document.Tables[2].Columns.Count, document.Tables[2].Rows[0].Count);
+    }
+
+    [Theory]
+    [InlineData(AppLanguage.English)]
+    [InlineData(AppLanguage.Arabic)]
+    public async Task Every_accounting_report_of_the_sample_data_exports(AppLanguage language)
+    {
+        var today = new DateOnly(2026, 11, 27);
+        var from = today.AddDays(-30);
+        var api = new SampleGymApi(today);
+        var debtors = await api.GetDebtorsAsync();
+        var suppliers = await api.GetSuppliersAsync();
+        ReportDocument[] documents =
+        [
+            AccountingTables.BoxStatement(await api.GetCashBoxStatementAsync(AccountingIds.CafeteriaBox, from, today), language),
+            AccountingTables.SupplierStatement(await api.GetSupplierStatementAsync(suppliers[0].Id, from, today), language),
+            AccountingTables.DebtorStatement(await api.GetDebtorStatementAsync(debtors[0].StaffId, debtors[0].PersonId, from, today), language),
+            AccountingTables.Payables(suppliers, today, language),
+            AccountingTables.Receivables(debtors, today, language),
+            AccountingTables.Purchases(await api.GetPurchasesReportAsync(from, today), language),
+            AccountingTables.WarehouseStock(await api.GetWarehouseStockAsync(), today, language),
+            AccountingTables.SectionProfit(await api.GetSectionProfitAsync(from, today), language),
+        ];
+        Assert.Equal(documents.Length, documents.Select(CsvExport.FileName).Distinct().Count());
+        Assert.All(documents.SelectMany(d => d.Tables), t =>
+        {
+            Assert.NotEmpty(t.Rows);
+            Assert.All(t.Rows, r => Assert.Equal(t.Columns.Count, r.Count));
+        });
+    }
+
+    [Fact]
+    public void Every_accounting_text_has_both_languages() =>
+        Assert.Empty(LocalTextAudit.FindTexts(typeof(AccountingText).Assembly)
+            .Where(t => t.Name.StartsWith("AccountingText.", StringComparison.Ordinal))
+            .SelectMany(t => LocalTextAudit.Check(t.Name, t.Text)));
+}

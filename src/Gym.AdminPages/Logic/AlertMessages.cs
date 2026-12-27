@@ -55,6 +55,14 @@ public static class AlertMessages
         "The QR code made offline was already in use: the member got a new one. Give him the new QR (Reception > Members).",
         "رمز QR الذي أُنشئ دون اتصال كان مستخدمًا: حصل المشترك على رمز جديد. أعطه الرمز الجديد (الاستقبال > المشتركون).");
 
+    /// <summary>0 = the month (yyyy-MM).</summary>
+    public static LocalText ClosedMonthTitle { get; } = new("Late work in a closed month: {0}", "عمل متأخر في شهر مغلق: {0}");
+
+    /// <summary>0 = what was done, 1 = by whom.</summary>
+    public static LocalText ClosedMonthText { get; } = new(
+        "{0} by {1}, made without a connection, arrived after the month was closed. It was recorded; the month's figures changed.",
+        "{0} من {1}: عمل تمّ دون اتصال ووصل بعد إغلاق الشهر. سُجّل، وتغيّرت أرقام الشهر.");
+
     public static LocalText LateSalesTitle { get; } = new(
         "Offline sales arrived after the shift was closed: {0}", "وصلت مبيعات دون اتصال بعد إغلاق الوردية: {0}");
 
@@ -140,6 +148,9 @@ public static class AlertMessages
                 return (LateSalesTitle.Format(language, alert.StaffName ?? "?"),
                     LateSalesText.Format(language, till, count.ToString(CultureInfo.InvariantCulture), Money.Format(currency, total, language)));
             }
+            case AlertKinds.LateInClosedMonth:
+                return (ClosedMonthTitle.Format(language, details.GetValueOrDefault("month") ?? "?"),
+                    ClosedMonthText.Format(language, SyncText.KindLabel(alert.OpKind).For(language), alert.StaffName ?? "?"));
             case AlertKinds.OperationRejected:
                 var what = SyncText.KindLabel(alert.OpKind).For(language);
                 var error = SyncText.Refusal(alert.Code, alert.Detail, language);

@@ -550,6 +550,9 @@ public static class ProfitText
 
     public static LocalText Expenses { get; } = new("Expenses", "المصاريف");
 
+    /// <summary>Goods bought (bills less returns, A1).</summary>
+    public static LocalText Purchases { get; } = new("Purchases", "المشتريات");
+
     public static LocalText Profit { get; } = new("Profit", "الربح");
 
     public static LocalText Loss { get; } = new("Loss", "الخسارة");

@@ -308,7 +308,7 @@ public sealed class SyncEngineTests : IAsyncLifetime
         Assert.Equal(new long[] { 2, 3 }, seen);
     }
 
-    private async Task<int> StockAsync(int productId)
+    private async Task<decimal> StockAsync(int productId)
     {
         await using var db = store.CreateContext();
         return await db.StockMovements.Where(m => m.ProductId == productId).SumAsync(m => m.Quantity);

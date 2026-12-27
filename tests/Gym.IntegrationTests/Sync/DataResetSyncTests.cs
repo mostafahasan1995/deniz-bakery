@@ -72,6 +72,8 @@ public sealed class DataResetSyncTests(ApiFactory fx, ITestOutputHelper output) 
             Assert.NotEmpty(till.Single(t => t.Table == "products").Rows);
             Assert.Equal(-1, (await cafeteria.Api.GetProductAsync(product.Id)).Stock);
 
+            // A1: the reception PCs have the shifts too, and that sale opened one after the reception's sync.
+            Assert.True(await reception.Api.Sync.SyncNowAsync());
             var rows = await Compare.AssertSameAsync(fx, reception) + await Compare.AssertSameAsync(fx, cafeteria);
 
             // Work goes on: a new member gets number 1.

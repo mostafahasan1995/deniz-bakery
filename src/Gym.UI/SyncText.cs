@@ -91,6 +91,8 @@ public static class SyncText
 
     public static LocalText KindShiftOpen { get; } = new("Shift opened", "فتح وردية");
 
+    public static LocalText KindShiftClose { get; } = new("Shift closed", "إغلاق وردية");
+
     public static LocalText KindOther { get; } = new("Change", "تغيير");
 
     // Login and the first sync
@@ -180,7 +182,8 @@ public static class SyncText
         SyncOpKinds.SaleCreate => KindSale,
         SyncOpKinds.StockIn => KindStockIn,
         SyncOpKinds.StockAdjust => KindStockAdjust,
-        SyncOpKinds.ShiftOpen => KindShiftOpen,
+        SyncOpKinds.ShiftOpen or SyncOpKinds.ReceptionShiftOpen => KindShiftOpen,
+        SyncOpKinds.ShiftClose or SyncOpKinds.ReceptionShiftClose => KindShiftClose,
         _ => KindOther,
     };
 

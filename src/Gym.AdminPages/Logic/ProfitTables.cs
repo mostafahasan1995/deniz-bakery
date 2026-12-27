@@ -22,7 +22,7 @@ public enum ProfitPreset
 
 /// <summary>
 /// The profit report: revenue (subscriptions, private training, cafeteria) − expenses by category = profit, with each
-/// month. The same <see cref="ReportDocument"/> feeds the screen, the CSV file and the print-out.
+/// month; the purchases (A1) only when there are some. The same <see cref="ReportDocument"/> feeds the screen, the CSV file and the print-out.
 /// </summary>
 public static class ProfitTables
 {
@@ -85,6 +85,7 @@ public static class ProfitTables
                 new(amountHeader, ReportColumnKind.Money),
             ],
             expenseRows);
+        var bought = report.Purchases != 0 || report.ByMonth.Any(m => m.Purchases != 0);
         var byMonth = new ReportTable(
             ProfitText.ByMonth.For(language),
             [
@@ -93,17 +94,21 @@ public static class ProfitTables
                 new(ProfitText.PrivateTraining.For(language), ReportColumnKind.Money),
                 new(ProfitText.Cafeteria.For(language), ReportColumnKind.Money),
                 new(ProfitText.Revenue.For(language), ReportColumnKind.Money),
+                .. bought ? new[] { new ReportColumn(ProfitText.Purchases.For(language), ReportColumnKind.Money) } : [],
                 new(ProfitText.Expenses.For(language), ReportColumnKind.Money),
                 new(ProfitText.Profit.For(language), ReportColumnKind.Money),
             ],
-            report.ByMonth.Select(m => Row(
+            report.ByMonth.Select(m => (IReadOnlyList<ReportCell>)
+            [
                 new ReportCell(FinanceMonths.Name(m.Year, m.Month, language), string.Create(CultureInfo.InvariantCulture, $"{m.Year:0000}-{m.Month:00}")),
                 Amount(m.Subscriptions),
                 Amount(m.PrivateTraining),
                 Amount(m.Cafeteria),
                 Amount(m.Revenue),
+                .. bought ? new[] { Amount(m.Purchases) } : [],
                 Amount(m.Expenses),
-                Amount(m.Profit))).ToList());
+                Amount(m.Profit),
+            ]).ToList());
 
         return new ReportDocument(
             "profit",
@@ -118,6 +123,7 @@ public static class ProfitTables
                 Total(ProfitText.Subscriptions, report.Subscriptions, currency, language),
                 Total(ProfitText.PrivateTraining, report.PrivateTraining, currency, language),
                 Total(ProfitText.Cafeteria, report.Cafeteria, currency, language),
+                .. bought ? new[] { Total(ProfitText.Purchases, report.Purchases, currency, language) } : [],
             ],
             [revenue, expenses, byMonth]);
     }

@@ -65,6 +65,9 @@ public sealed class SalesService(GymDbContext db, GymClock clock, StockService s
         await ShiftService.LockCashierAsync(db, cashierId, ct);
         var now = clock.UtcNow;
         var shift = await db.Shifts.FirstOrDefaultAsync(s => s.CashierId == cashierId && s.ClosedAt == null, ct);
+
+        // Before the sale: a new person is saved to get an id, and nothing of the sale may be saved with it.
+        var debtor = request.OnAccount is { } account ? await DebtorAsync(account, ct) : null;
         var localNumber = options.LocalNumber is { } typed ? Guard.Optional(typed, "Receipt number", Sale.LocalNumberMaxLength) : null;
         var sale = new Sale
         {
@@ -108,11 +111,11 @@ public sealed class SalesService(GymDbContext db, GymClock clock, StockService s
 
         sale.Shift = shift;
         var payment = await rates.GetDueAsync(sale.Total, sale.PriceCurrency, request.Payment, ct);
-        if (request.OnAccount is { } account)
+        if (debtor is not null)
         {
             // A1: nothing is paid now; the amount due is what the person owes.
             sale.SetPayment(payment, null);
-            await PutOnAccountAsync(sale, account, ct);
+            (sale.DebtorStaffId, sale.DebtorPersonId, sale.DebtorName) = debtor;
         }
         else
         {
@@ -177,22 +180,18 @@ public sealed class SalesService(GymDbContext db, GymClock clock, StockService s
     }
 
     /// <summary>Who pays later: a staff member, a known person, or one by name and phone (the same name and phone is the same person).</summary>
-    private async Task PutOnAccountAsync(Sale sale, OnAccountRequest account, CancellationToken ct)
+    private async Task<Debtor> DebtorAsync(OnAccountRequest account, CancellationToken ct)
     {
         if (account.StaffId is { } staffId)
         {
-            sale.DebtorStaffId = staffId;
-            sale.DebtorName = await db.Staff.AsNoTracking().Where(s => s.Id == staffId).Select(s => s.FullName).FirstOrDefaultAsync(ct)
-                ?? throw new NotFoundException("staff_not_found", $"Staff member {staffId} does not exist.");
-            return;
+            return new Debtor(staffId, null, await db.Staff.AsNoTracking().Where(s => s.Id == staffId).Select(s => s.FullName).FirstOrDefaultAsync(ct)
+                ?? throw new NotFoundException("staff_not_found", $"Staff member {staffId} does not exist."));
         }
 
         if (account.PersonId is { } personId)
         {
-            sale.DebtorPersonId = personId;
-            sale.DebtorName = await db.People.AsNoTracking().Where(p => p.Id == personId).Select(p => p.Name).FirstOrDefaultAsync(ct)
-                ?? throw new NotFoundException("person_not_found", $"Person {personId} does not exist.");
-            return;
+            return new Debtor(null, personId, await db.People.AsNoTracking().Where(p => p.Id == personId).Select(p => p.Name).FirstOrDefaultAsync(ct)
+                ?? throw new NotFoundException("person_not_found", $"Person {personId} does not exist."));
         }
 
         var name = Guard.Optional(account.PersonName, "Name", Person.NameMaxLength) ?? throw new DomainException("debtor_required", "Choose who pays later.");
@@ -205,9 +204,11 @@ public sealed class SalesService(GymDbContext db, GymClock clock, StockService s
             await db.SaveChangesAsync(ct);
         }
 
-        sale.DebtorPersonId = person.Id;
-        sale.DebtorName = person.Name;
+        return new Debtor(null, person.Id, person.Name);
     }
+
+    /// <summary>Who a sale is on account of.</summary>
+    private sealed record Debtor(int? StaffId, int? PersonId, string Name);
 
     public async Task<ReceiptDto> GetReceiptAsync(long id, CancellationToken ct = default)
     {

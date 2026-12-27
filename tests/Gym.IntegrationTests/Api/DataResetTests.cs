@@ -31,7 +31,8 @@ public sealed class DataResetTests(ApiFactory fx) : IClassFixture<ApiFactory>
         {
             "members", "subscriptions", "check_ins", "member_field_values", "sales", "sale_lines", "stock_movements", "shifts", "stock_counts",
             "attendance_punches", "schedule_days", "leaves", "overtime_requests", "penalties", "pay_adjustments", "expenses", "payroll_runs",
-            "staff_ratings", "member:fingerprints", "member:document_acceptances", "staff:fingerprints", "staff:document_acceptances",
+            "staff_ratings", "refunds", "refund_lines", "debt_movements", "cash_movements", "cash_transfers", "vouchers", "purchases", "purchase_lines",
+            "stock_documents", "stock_document_lines", "month_closes", "people", "member:fingerprints", "member:document_acceptances", "staff:fingerprints", "staff:document_acceptances",
         })
         {
             Assert.True(before[table] > 0, $"the test made no {table}");
@@ -88,6 +89,11 @@ public sealed class DataResetTests(ApiFactory fx) : IClassFixture<ApiFactory>
         Assert.All(staffFiles, file => Assert.True(File.Exists(file), $"{file} was deleted"));
         Assert.Equal(staffPhoto.PhotoUrl, (await admin.GetStaffMemberAsync(staff.Id)).PhotoUrl);
         Assert.Equal(TestData.TinyJpeg, await admin.GetStaffPhotoAsync(staff.Id));
+
+        // A1: every box holds nothing, nobody owes anything, the suppliers stay with nothing owed to them.
+        Assert.All(await admin.GetCashBoxesAsync(), b => Assert.True(b.Balance.IsZero, $"{b.NameEn} still holds {b.Balance}"));
+        Assert.Empty(await admin.GetDebtorsAsync());
+        Assert.All(await admin.GetSuppliersAsync(), s => Assert.True(s.Balance.IsZero && s.OpeningBalance.IsZero));
 
         // The numbers start again from 1; the item's stock is 0; the setup works as before (logins, plans, items).
         var first = await admin.NewMemberAsync(firstName: "After", lastName: "Reset");
@@ -216,7 +222,22 @@ public sealed class DataResetTests(ApiFactory fx) : IClassFixture<ApiFactory>
         var coach = await admin.CreateStaffAsync(new CreateStaffRequest("Coach Reset", StaffType.ClubTrainer));
         await admin.SetRatingAsync(coach.Id, fx.Today.Year, fx.Today.Month, new SetRatingRequest(4, "Good classes"));
         await admin.PayPayrollAsync(2026, 10, new PayPayrollRequest(new DateOnly(2026, 11, 1)));
+        await AccountingAsync(admin, product, staff);
         return (staff, product);
+    }
+
+    /// <summary>A1: a part-paid bill, a transfer of money and one of goods, a sale on account, an advance, a refund, a closed month.</summary>
+    private async Task AccountingAsync(GymApiClient admin, ProductDto product, StaffDto staff)
+    {
+        var supplier = await admin.CreateSupplierAsync(new SaveSupplierRequest("Reset supplier", OpeningBalance: new CurrencyAmounts(40m)));
+        await admin.CreatePurchaseBillAsync(new CreatePurchaseBillRequest(
+            supplier.Id, Currency.Usd, AccountingIds.MainWarehouse, [new(product.Id, 3m, 1m)], Payment: new(AccountingIds.MainBox, Currency.Usd, 1m)));
+        await admin.CreateStockTransferAsync(new CreateStockTransferRequest(AccountingIds.MainWarehouse, AccountingIds.CafeteriaWarehouse, [new(product.Id, 2m)]));
+        await admin.CreateCashTransferAsync(new CreateCashTransferRequest(AccountingIds.CafeteriaBox, AccountingIds.MainBox, Currency.Usd, 1m));
+        var sale = await admin.CreateSaleAsync(new CreateSaleRequest("Cafeteria 1", [new(product.Id, 1)], OnAccount: new OnAccountRequest(PersonName: "Reset visitor")));
+        await admin.RefundSaleAsync(sale.Id, new RefundSaleRequest("Reset test"));
+        await admin.CreateVoucherAsync(new CreateVoucherRequest(VoucherPurpose.StaffAdvance, AccountingIds.MainBox, Currency.Usd, 2m, StaffId: staff.Id));
+        await admin.CloseMonthAsync(2026, 8, new MonthCloseRequest("Reset test"));
     }
 
     /// <summary>Row counts of every table of the plan, and the members' / staff's rows of the two shared tables.</summary>
