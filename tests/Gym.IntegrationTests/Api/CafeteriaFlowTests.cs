@@ -67,6 +67,24 @@ public sealed class CafeteriaFlowTests(ApiFactory fx) : IClassFixture<ApiFactory
         Assert.Equal("Cafeteria 2", current.Station);
     }
 
+    /// <summary>A1: a card sale never was in the drawer, so it is not expected at the close.</summary>
+    [Fact]
+    public async Task Expected_cash_leaves_out_what_was_paid_by_card()
+    {
+        var cashier = await fx.CashierAsync();
+        var water = await cashier.NewProductAsync(price: 4m, stock: 10);
+        var card = (await cashier.GetPaymentMethodsAsync()).Single(m => m.Code == PaymentMethodCodes.Card);
+        var shift = await cashier.OpenShiftAsync(new OpenShiftRequest("Cafeteria 1", OpeningCash: 20m));
+
+        await cashier.CreateSaleAsync(new CreateSaleRequest("Cafeteria 1", [new(water.Id, 2)]));
+        await cashier.CreateSaleAsync(new CreateSaleRequest("Cafeteria 1", [new(water.Id, 1)], Payment: new PaymentRequest(PaymentMethodId: card.Id)));
+        var summary = await cashier.CloseShiftAsync(shift.Id, new CloseShiftRequest(ClosingCash: 28m));
+
+        Assert.Equal((2, 12m), (summary.SaleCount, summary.SalesTotal));
+        Assert.Equal(28m, summary.ExpectedCash);
+        Assert.Equal(0m, summary.CashDifference);
+    }
+
     [Fact]
     public async Task Stock_adjustments_and_low_stock()
     {
