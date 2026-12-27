@@ -9,7 +9,8 @@
                 xmlns:shell="clr-namespace:Gym.UI.Shell;assembly=Gym.UI"
                 xmlns:shared="clr-namespace:Gym.UI.Controls;assembly=Gym.UI"
                 xmlns:controls="clr-namespace:Gym.Admin.Controls"
-                xmlns:pages="clr-namespace:Gym.Admin.Pages">
+                xmlns:pages="clr-namespace:Gym.Admin.Pages"
+                MinHeight="620">
     <DockPanel>
         <Border DockPanel.Dock="Top" Style="{DynamicResource Card}" Padding="18,12,18,8" Margin="0,0,0,14">
             <StackPanel>

@@ -65,13 +65,13 @@
                         <TextBlock Style="{DynamicResource Text.H2}" FontWeight="Bold" Text="{ui:Loc {x:Static local:CafeteriaText.ReceiptPreview}}" />
                         <TextBlock Style="{DynamicResource Text.Caption}" Margin="0,2,0,0" Text="{ui:Loc {x:Static local:CafeteriaText.ReceiptPreviewText}}" />
                     </StackPanel>
-                    <StackPanel Orientation="Horizontal">
+                    <WrapPanel>
                         <!-- A2: only with the permission cafeteria.refund. -->
-                        <Button x:Name="RefundButton" Style="{DynamicResource Button.Secondary}" Padding="12,0" Margin="0,0,10,0" ui:ThemeAssist.Icon="{x:Static ui:UiIcons.Minus}"
+                        <Button x:Name="RefundButton" Style="{DynamicResource Button.Secondary}" Padding="10,0" Margin="0,0,8,0" ui:ThemeAssist.Icon="{x:Static ui:UiIcons.Minus}"
                                 Content="{ui:Loc {x:Static station:RefundText.Refund}}" Visibility="Collapsed" Click="OnRefundClick" />
-                        <Button x:Name="ReprintButton" Style="{DynamicResource Button.Primary}" Padding="14,0" ui:ThemeAssist.Icon="{x:Static ui:UiIcons.Printer}"
+                        <Button x:Name="ReprintButton" Style="{DynamicResource Button.Primary}" Padding="10,0" ui:ThemeAssist.Icon="{x:Static ui:UiIcons.Printer}"
                                 Content="{ui:Loc {x:Static local:CafeteriaText.Reprint}}" Click="OnReprintClick" />
-                    </StackPanel>
+                    </WrapPanel>
                 </controls:SplitRow>
                 <Border CornerRadius="14" Background="{DynamicResource Brush.Background}" BorderBrush="{DynamicResource Brush.Line}" BorderThickness="1">
                     <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" Focusable="False">

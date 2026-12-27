@@ -138,6 +138,9 @@ public static class CollectionsText
 
     public static LocalText TotalKinds { get; } = new("Total without the transfers", "المجموع دون التحويلات");
 
+    /// <summary>0 = the amounts: as much came into boxes as left others.</summary>
+    public static LocalText TransfersBoth { get; } = new("Moved between boxes, not counted here: {0}", "تحويلات بين الصناديق، غير محسوبة هنا: {0}");
+
     /// <summary>0 = moved in, 1 = moved out.</summary>
     public static LocalText TransfersNote { get; } = new(
         "Moved between boxes, not in these totals: in {0}, out {1}", "تحويلات بين الصناديق خارج هذه المجاميع: داخل {0}، خارج {1}");

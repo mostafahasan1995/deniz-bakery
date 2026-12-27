@@ -50,6 +50,9 @@ public partial class WarehousesPage : PageView
     {
         MovementTab.IsChecked = true;
         (values ? ValueButton : QuantityButton).IsChecked = true;
+        filling = true; // the cafeteria's: it buys, receives and sells
+        WarehousePicker.SelectedItem = WarehousePicker.Items.OfType<Choice>().FirstOrDefault(c => Equals(c.Value, AccountingIds.CafeteriaWarehouse)) ?? WarehousePicker.SelectedItem;
+        filling = false;
         await LoadPeriodAsync(CancellationToken.None).ConfigureAwait(true);
     }
 
@@ -84,7 +87,7 @@ public partial class WarehousesPage : PageView
         var warehouses = (report?.Warehouses ?? []).Select(w => new Choice(w.Id, HrFormat.Name(w.NameEn, w.NameAr, language))).ToList();
         WarehousePicker.ItemsSource = warehouses;
         WarehousePicker.SelectedItem = warehouses.FirstOrDefault(c => Equals(c.Value, warehouse))
-            ?? warehouses.FirstOrDefault(c => Equals(c.Value, report?.Warehouses.FirstOrDefault(w => !w.IsMain)?.Id)) ?? warehouses.FirstOrDefault();
+            ?? warehouses.FirstOrDefault(c => Equals(c.Value, report?.Warehouses.FirstOrDefault(w => w.IsMain)?.Id)) ?? warehouses.FirstOrDefault();
         var kinds = new[] { new Choice(null, WarehousesText.AllItems.For(language)), new(false, WarehousesText.RawOnly.For(language)), new(true, WarehousesText.ForSaleOnly.For(language)) };
         KindPicker.ItemsSource = kinds;
         KindPicker.SelectedItem = kinds.First(c => Equals(c.Value, kind));

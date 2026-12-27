@@ -27,7 +27,13 @@ internal sealed class LogFilterBar
         var panel = new ResponsiveColumns { Columns = 4, MinColumnWidth = 118, Gap = 8, RowGap = 8 };
         foreach (var picker in new[] { box, kind, staff })
         {
-            picker.SelectionChanged += (_, _) => Raise();
+            picker.FontSize = 13;
+            picker.Padding = new Thickness(10, 0, 6, 0);
+            picker.SelectionChanged += (_, _) =>
+            {
+                picker.ToolTip = (picker.SelectedItem as Choice)?.Text; // a long name is cut on a small screen
+                Raise();
+            };
             panel.Children.Add(picker);
         }
 

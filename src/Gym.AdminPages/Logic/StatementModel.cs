@@ -84,6 +84,7 @@ public sealed record StatementModel(
             KindTotals.Rows(log.Kinds, language),
             log.TransfersIn.IsZero && log.TransfersOut.IsZero
                 ? null
+                : log.TransfersIn == log.TransfersOut ? CollectionsText.TransfersBoth.Format(language, AccountingFormat.Pair(log.TransfersIn, language))
                 : CollectionsText.TransfersNote.Format(language, AccountingFormat.Pair(log.TransfersIn, language), AccountingFormat.Pair(log.TransfersOut, language)));
     }
 

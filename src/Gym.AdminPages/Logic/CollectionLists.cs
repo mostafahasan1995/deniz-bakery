@@ -1,3 +1,4 @@
+using System.Globalization;
 using Gym.Admin.Pages;
 using Gym.Contracts;
 using Gym.UI;
@@ -17,7 +18,7 @@ public static class CollectionLists
         ArgumentNullException.ThrowIfNull(collections);
         return collections.OrderByDescending(c => c.At).ThenByDescending(c => c.Number).Select(c => new CollectionRow(
             c,
-            DateText.DateAndTime(c.At, language),
+            c.At.ToLocalTime().ToString("yyyy/MM/dd · HH:mm", CultureInfo.InvariantCulture),
             CollectionsText.Number.Format(language, c.Number),
             string.Join(language == AppLanguage.Arabic ? "، " : ", ", c.Lines.Select(l => HrFormat.Name(l.NameEn, l.NameAr, language))),
             CollectionsText.ByInto.Format(language, c.TakenBy, HrFormat.Name(c.ToBoxNameEn, c.ToBoxNameAr, language)),
