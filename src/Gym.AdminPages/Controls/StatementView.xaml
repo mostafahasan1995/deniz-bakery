@@ -28,12 +28,17 @@
             <ItemsControl.ItemTemplate>
                 <DataTemplate>
                     <Border Style="{DynamicResource Card.Inset}" Padding="10,6" Margin="0,0,8,0">
+                        <!-- A long amount gets smaller, never cut. -->
                         <StackPanel>
                             <TextBlock Text="{Binding Label}" Style="{DynamicResource Text.Caption}" FontSize="12" />
-                            <TextBlock x:Name="Syp" Text="{Binding Syp}" ToolTip="{Binding Syp}" Style="{DynamicResource Text.Strong}" FontSize="14"
-                                       Foreground="{DynamicResource Brush.Gold}" TextTrimming="CharacterEllipsis" />
-                            <TextBlock x:Name="Usd" Text="{Binding Usd}" ToolTip="{Binding Usd}" Style="{DynamicResource Text.Strong}" FontSize="14"
-                                       Foreground="{DynamicResource Brush.Gold}" TextTrimming="CharacterEllipsis" />
+                            <Viewbox StretchDirection="DownOnly" HorizontalAlignment="Left">
+                                <TextBlock x:Name="Syp" Text="{Binding Syp}" ToolTip="{Binding Syp}" Style="{DynamicResource Text.Strong}" FontSize="14"
+                                           Foreground="{DynamicResource Brush.Gold}" TextTrimming="None" />
+                            </Viewbox>
+                            <Viewbox StretchDirection="DownOnly" HorizontalAlignment="Left">
+                                <TextBlock x:Name="Usd" Text="{Binding Usd}" ToolTip="{Binding Usd}" Style="{DynamicResource Text.Strong}" FontSize="14"
+                                           Foreground="{DynamicResource Brush.Gold}" TextTrimming="None" />
+                            </Viewbox>
                         </StackPanel>
                     </Border>
                     <DataTemplate.Triggers>
@@ -65,14 +70,14 @@
                             </DataTemplate>
                         </DataGridTemplateColumn.CellTemplate>
                     </DataGridTemplateColumn>
-                    <DataGridTemplateColumn Header="{ui:Loc {x:Static pages:ReportsText.ColumnDate}}" Width="104">
+                    <DataGridTemplateColumn Header="{ui:Loc {x:Static pages:ReportsText.ColumnDate}}" Width="92">
                         <DataGridTemplateColumn.CellTemplate>
                             <DataTemplate>
                                 <TextBlock Text="{Binding Date}" Style="{DynamicResource Text.Caption}" FontSize="13" VerticalAlignment="Center" />
                             </DataTemplate>
                         </DataGridTemplateColumn.CellTemplate>
                     </DataGridTemplateColumn>
-                    <DataGridTemplateColumn Header="{ui:Loc {x:Static pages:FinanceText.ColumnAmount}}" Width="1.1*" MinWidth="112">
+                    <DataGridTemplateColumn Header="{ui:Loc {x:Static pages:FinanceText.ColumnAmount}}" Width="1.1*" MinWidth="124">
                         <DataGridTemplateColumn.CellTemplate>
                             <DataTemplate>
                                 <TextBlock x:Name="Value" Text="{Binding Amount}" Style="{DynamicResource Text.Strong}" FontSize="14" VerticalAlignment="Center"
