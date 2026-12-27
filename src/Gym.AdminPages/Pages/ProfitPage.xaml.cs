@@ -44,14 +44,18 @@ public partial class ProfitPage : PageView
         updating = false;
     }
 
-    public override Task OnShownAsync(CancellationToken cancellationToken)
+    public override async Task OnShownAsync(CancellationToken cancellationToken)
     {
         if (preset != ProfitPreset.Custom)
         {
             SetDates(ProfitTables.Period(preset, FinanceUi.Today));
         }
 
-        return LoadAsync(cancellationToken);
+        await LoadAsync(cancellationToken).ConfigureAwait(true);
+        if (Context.IsSample)
+        {
+            await ChartDrawnForSmokeAsync().ConfigureAwait(true); // else now and then a screenshot catches the chart before its first drawing
+        }
     }
 
     public override void OnLanguageChanged() => Render();

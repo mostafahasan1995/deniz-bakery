@@ -82,7 +82,10 @@ internal static class CafeteriaApp
             new("receipts-syp-mode", "receipts", _ => Task.CompletedTask),
 
             // A1, last: the shift is closed and the next one opens with the count of the box.
+            // A2: with the difference while typing, without the server, and a shift that was opened short.
             new("shift-open", "shift-close", view => ((ShiftClosePage)view).ShowOpenSampleAsync()),
+            new("shift-open-offline", "shift-close", view => ((ShiftClosePage)view).ShowOpenSampleAsync(offline: true)),
+            new("shift-opened-short", "shift-close", view => ((ShiftClosePage)view).ShowOpenedShortSampleAsync()),
         ],
         SelfTestChecks = CafeteriaSelfTest.Checks,
 

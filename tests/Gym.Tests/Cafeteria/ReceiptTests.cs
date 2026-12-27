@@ -200,6 +200,18 @@ public sealed class ReceiptTests
     }
 
     [Fact]
+    public void The_shift_report_shows_what_was_missing_at_the_start()
+    {
+        var cash = new ShiftCashDto(new(20m, 95_000m), new(0m, 50_000m), CurrencyAmounts.Zero, new(20m, 145_000m), new(20m, 145_000m), CurrencyAmounts.Zero, new(0m, -5_000m));
+
+        var rows = ReceiptLayout.ForShift(Shift(counted: 263.50m) with { Cash = cash }, AppLanguage.English, SoldAt).Rows;
+        var matching = ReceiptLayout.ForShift(Shift(counted: 263.50m) with { Cash = cash with { OpeningDifference = null } }, AppLanguage.English, SoldAt).Rows;
+
+        Assert.Equal("-5,000 SYP", Assert.Single(rows, r => r.Text == "Difference at the start").Value);
+        Assert.DoesNotContain(matching, r => r.Text == "Difference at the start");
+    }
+
+    [Fact]
     public void A_sale_on_account_says_whose_and_shows_no_cash()
     {
         var rows = ReceiptLayout.ForSale(Receipt() with { DebtorName = "Coach Sami", CashReceived = null, Change = null }, AppLanguage.English).Rows;

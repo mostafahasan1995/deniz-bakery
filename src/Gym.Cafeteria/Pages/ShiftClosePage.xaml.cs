@@ -135,6 +135,10 @@ public partial class ShiftClosePage : PageView
         var box = ShiftDesk.Cash(shown);
         ShowPair(OpeningSypText, OpeningUsdText, box.Opening);
         ShowPair(ExpectedSypText, ExpectedUsdText, box.Expected);
+        var atOpening = ShiftDesk.OpeningDifferenceLine(box, language);
+        OpeningGapText.Text = atOpening ?? "";
+        OpeningGapText.Visibility = atOpening is null ? Visibility.Collapsed : Visibility.Visible;
+        OpeningGapText.SetResourceReference(TextBlock.ForegroundProperty, ShiftDesk.DifferenceBrush(box.OpeningDifference ?? CurrencyAmounts.Zero));
         if (shown.Paid is { } paid && cash == Gym.Domain.Currency.Usd)
         {
             PaidSplitText.Text = BidiText.FixNumbers(
@@ -260,10 +264,18 @@ public partial class ShiftClosePage : PageView
         }
     }
 
-    private async void OnOpenClick(object sender, RoutedEventArgs e) => await OpenAsync().ConfigureAwait(true);
+    private async void OnOpenClick(object sender, RoutedEventArgs e)
+    {
+        // The box may have moved since the page opened (emptied by the management): the count compares with the figure of now.
+        await QuietlyAsync(() => model.LoadAsync()).ConfigureAwait(true);
+        if (model.Current is null)
+        {
+            await OpenAsync().ConfigureAwait(true);
+        }
+    }
 
-    private Task<bool> OpenAsync(CurrencyAmounts? typed = null) =>
-        ShiftDialogs.OpenAsync(Context, model.Place, opening => model.OpenAsync(opening), typed);
+    private Task<bool> OpenAsync(CurrencyAmounts? typed = null, bool offline = false) =>
+        ShiftDialogs.OpenAsync(Context, model.Place, opening => model.OpenAsync(opening), typed, offline);
 
     /// <summary>Smoke screenshot "shift-close-count": counting the box, some pounds short (the screenshot closes the dialog).</summary>
     internal Task ShowCountSampleAsync()
@@ -277,15 +289,31 @@ public partial class ShiftClosePage : PageView
         return Task.CompletedTask;
     }
 
-    /// <summary>Smoke screenshot "shift-open": the shift is closed and the opening count asked (last of the page's states).</summary>
-    internal async Task ShowOpenSampleAsync()
+    /// <summary>
+    /// Smoke screenshot "shift-open": the shift is closed and the opening count asked, with its difference (last of the page's
+    /// states); <paramref name="offline"/>: with the note that the server confirms the figure.
+    /// </summary>
+    internal async Task ShowOpenSampleAsync(bool offline = false)
     {
         if (model.Current is { } current)
         {
             await model.CloseAsync(new CloseShiftRequest(Counted: ShiftDesk.Cash(current).Expected)).ConfigureAwait(true);
         }
 
-        _ = OpenAsync(new CurrencyAmounts(20, 150_000));
+        var box = model.Place?.CashBox.Balance ?? CurrencyAmounts.Zero;
+        _ = OpenAsync(new CurrencyAmounts(box.Usd, Math.Max(0, box.Syp - 5_000)), offline);
+    }
+
+    /// <summary>Smoke screenshot "shift-opened-short": a shift that was opened 5,000 pounds short.</summary>
+    internal async Task ShowOpenedShortSampleAsync()
+    {
+        if (model.Current is { } current)
+        {
+            await model.CloseAsync(new CloseShiftRequest(Counted: ShiftDesk.Cash(current).Expected)).ConfigureAwait(true);
+        }
+
+        var box = model.Place?.CashBox.Balance ?? CurrencyAmounts.Zero;
+        await model.OpenAsync(new CurrencyAmounts(box.Usd, Math.Max(0, box.Syp - 5_000))).ConfigureAwait(true);
     }
 
     private async void OnPrintClick(object sender, RoutedEventArgs e) => await ShowReportAsync().ConfigureAwait(true);

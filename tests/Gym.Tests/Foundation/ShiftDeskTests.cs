@@ -34,6 +34,36 @@ public sealed class ShiftDeskTests
     }
 
     [Fact]
+    public void The_opening_is_compared_with_what_the_system_says_only_when_it_is_known()
+    {
+        var box = new CashBoxDto(3, null, "Bar", "البار", CashBoxKind.Cash, 2, null, null, true, new CurrencyAmounts(20m, 100_000m),
+            LastCount: new CashBoxCountDto(new DateTime(2026, 12, 1, 8, 0, 0, DateTimeKind.Utc), "Ahmad", new CurrencyAmounts(20m, 100_000m)));
+        var counted = new CurrencyAmounts(20m, 95_000m);
+
+        Assert.Equal(new CurrencyAmounts(0m, -5_000m), ShiftDesk.OpeningGap(box, counted));
+        Assert.Equal(CurrencyAmounts.Zero, ShiftDesk.OpeningGap(box, box.Balance));
+        Assert.Null(ShiftDesk.OpeningGap(box, null)); // nothing typed yet
+        Assert.Null(ShiftDesk.OpeningGap(null, counted));
+        Assert.Null(ShiftDesk.OpeningGap(box with { BalanceHidden = true, Balance = CurrencyAmounts.Zero }, counted));
+
+        // Never counted and empty: the count is the box's first balance, not a difference.
+        var fresh = box with { LastCount = null, Balance = CurrencyAmounts.Zero };
+        Assert.True(ShiftDesk.IsFirstCount(fresh));
+        Assert.Null(ShiftDesk.OpeningGap(fresh, counted));
+        Assert.False(ShiftDesk.IsFirstCount(fresh with { Balance = new CurrencyAmounts(5m) }));
+        Assert.False(ShiftDesk.IsFirstCount(box with { Balance = CurrencyAmounts.Zero })); // emptied after a count
+    }
+
+    [Fact]
+    public void An_opening_difference_is_one_line_and_a_matching_opening_none()
+    {
+        var cash = new ShiftCashDto(new(0m, 95_000m), CurrencyAmounts.Zero, CurrencyAmounts.Zero, new(0m, 95_000m), null, null);
+
+        Assert.Null(ShiftDesk.OpeningDifferenceLine(cash, AppLanguage.English));
+        Assert.Equal("At the start: Short 5,000 SYP", ShiftDesk.OpeningDifferenceLine(cash with { OpeningDifference = new(0m, -5_000m) }, AppLanguage.English));
+    }
+
+    [Fact]
     public async Task An_open_shift_on_another_box_is_not_this_pcs_shift()
     {
         var api = new SampleGymApi();

@@ -15,26 +15,45 @@ public static class ShiftDialogs
     private const double Gap = 14;
 
     /// <summary>
-    /// What is in the box now, per currency; <paramref name="open"/> opens the shift. True when it was opened.
-    /// <paramref name="typed"/>: amounts already in the fields (smoke screenshots).
+    /// What is in the box now, per currency, next to what the system says and the difference while typing (it never blocks);
+    /// <paramref name="open"/> opens the shift. True when it was opened. <paramref name="typed"/>: amounts already in the
+    /// fields, <paramref name="offline"/>: as without the server (smoke screenshots).
     /// </summary>
-    public static async Task<bool> OpenAsync(PageContext context, WorkplaceDto? place, Func<CurrencyAmounts, Task> open, CurrencyAmounts? typed = null)
+    public static async Task<bool> OpenAsync(
+        PageContext context, WorkplaceDto? place, Func<CurrencyAmounts, Task> open, CurrencyAmounts? typed = null, bool offline = false)
     {
         ArgumentNullException.ThrowIfNull(context);
         ArgumentNullException.ThrowIfNull(open);
         var language = context.Language;
         var inputs = new CashInputs(language, typed);
         var content = new StackPanel();
-        if (place?.CashBox is { } box)
+        var box = place?.CashBox;
+        if (box is { BalanceHidden: false })
         {
-            content.Children.Add(Caption(StationSections.Name(box.NameEn, box.NameAr, language), strong: true));
+            var notes = new List<string>();
             if (box.LastCount is { } last)
             {
-                content.Children.Add(Caption(ShiftText.LastCount.Format(language, Money.Format(last.Counted, language), DateText.DateAndTime(last.At, language))));
+                notes.Add(ShiftText.LastCount.Format(language, Money.Format(last.Counted, language), DateText.DateAndTime(last.At, language)));
             }
+            else if (ShiftDesk.IsFirstCount(box))
+            {
+                notes.Add(ShiftText.FirstCount.For(language));
+            }
+
+            if (offline || context.Sync is { IsOnline: false } or { PendingCount: > 0 })
+            {
+                notes.Add(ShiftText.Provisional.For(language));
+            }
+
+            content.Children.Add(InTheBox(ShiftText.SystemSays, box, box.Balance, notes, language));
+        }
+        else if (box is not null)
+        {
+            content.Children.Add(Caption(StationSections.Name(box.NameEn, box.NameAr, language), strong: true));
         }
 
         content.Children.Add(inputs.Row);
+        content.Children.Add(Difference(inputs, counted => ShiftDesk.OpeningGap(box, counted), language));
         return await context.Ui.ShowDialogAsync(new DialogRequest
         {
             Title = ShiftText.OpenTitle,
@@ -84,45 +103,23 @@ public static class ShiftDialogs
         var cash = ShiftDesk.Cash(summary);
 
         var content = new StackPanel();
-        var expected = new Border { Padding = new Thickness(16, 10, 16, 10) };
-        expected.SetResourceReference(FrameworkElement.StyleProperty, "Card.Inset");
-        var expectedTexts = new StackPanel();
-        var label = place?.CashBox is { } box
-            ? ShiftText.Expected.For(language) + " · " + StationSections.Name(box.NameEn, box.NameAr, language)
-            : ShiftText.Expected.For(language);
-        expectedTexts.Children.Add(Caption(label));
-        var amount = Caption(Money.Format(cash.Expected, language), strong: true);
-        amount.FontSize = 20;
-        amount.SetResourceReference(TextBlock.ForegroundProperty, "Brush.Gold");
-        expectedTexts.Children.Add(amount);
-        if (cash.IsProvisional)
+        var notes = new List<string>();
+        if (ShiftDesk.OpeningDifferenceLine(cash, language) is { } atOpening)
         {
-            expectedTexts.Children.Add(Caption(ShiftText.Provisional.For(language)));
+            notes.Add(atOpening);
         }
 
-        expected.Child = expectedTexts;
-        content.Children.Add(expected);
+        if (cash.IsProvisional)
+        {
+            notes.Add(ShiftText.Provisional.For(language));
+        }
+
+        content.Children.Add(InTheBox(ShiftText.Expected, place?.CashBox, cash.Expected, notes, language));
 
         var inputs = new CashInputs(language, typed);
         inputs.Pounds.Hint = ShiftText.CountHint.For(language);
         content.Children.Add(inputs.Row);
-        var difference = Caption("", strong: true);
-        difference.Margin = new Thickness(2, 10, 2, 0);
-        difference.Visibility = Visibility.Collapsed;
-        content.Children.Add(difference);
-        inputs.Changed += (_, _) => ShowDifference();
-        ShowDifference();
-        void ShowDifference()
-        {
-            var counted = inputs.Read().Counted;
-            difference.Visibility = counted is null ? Visibility.Collapsed : Visibility.Visible;
-            if (counted is not null)
-            {
-                var gap = counted.Minus(cash.Expected);
-                difference.Text = ShiftDesk.DifferenceText(gap, language);
-                difference.SetResourceReference(TextBlock.ForegroundProperty, ShiftDesk.DifferenceBrush(gap));
-            }
-        }
+        content.Children.Add(Difference(inputs, counted => counted.Minus(cash.Expected), language));
 
         var (handField, handBox) = Pick(
             ShiftText.HandTo.For(language), receivers.Select(s => (s.FullName, (int?)s.Id)).Prepend((ShiftText.Nobody.For(language), null)));
@@ -172,6 +169,46 @@ public static class ShiftDialogs
             },
         }).ConfigureAwait(true);
         return closed;
+    }
+
+    /// <summary>What should be in the box: the big amounts, the box's name and the notes under them.</summary>
+    private static Border InTheBox(LocalText label, CashBoxDto? box, CurrencyAmounts amounts, IEnumerable<string> notes, AppLanguage language)
+    {
+        var texts = new StackPanel();
+        texts.Children.Add(Caption(box is null ? label.For(language) : label.For(language) + " · " + StationSections.Name(box.NameEn, box.NameAr, language)));
+        var amount = Caption(Money.Format(amounts, language), strong: true);
+        amount.FontSize = 20;
+        amount.SetResourceReference(TextBlock.ForegroundProperty, "Brush.Gold");
+        texts.Children.Add(amount);
+        foreach (var note in notes)
+        {
+            texts.Children.Add(Caption(note));
+        }
+
+        var card = new Border { Padding = new Thickness(16, 10, 16, 10), Child = texts };
+        card.SetResourceReference(FrameworkElement.StyleProperty, "Card.Inset");
+        return card;
+    }
+
+    /// <summary>"Short 5,000 SYP" under the fields, at once while typing; hidden while <paramref name="gap"/> gives nothing.</summary>
+    private static TextBlock Difference(CashInputs inputs, Func<CurrencyAmounts, CurrencyAmounts?> gap, AppLanguage language)
+    {
+        var text = Caption("", strong: true);
+        text.Margin = new Thickness(2, 10, 2, 0);
+        void Show()
+        {
+            var difference = inputs.Read().Counted is { } counted ? gap(counted) : null;
+            text.Visibility = difference is null ? Visibility.Collapsed : Visibility.Visible;
+            if (difference is not null)
+            {
+                text.Text = ShiftDesk.DifferenceText(difference, language);
+                text.SetResourceReference(TextBlock.ForegroundProperty, ShiftDesk.DifferenceBrush(difference));
+            }
+        }
+
+        inputs.Changed += (_, _) => Show();
+        Show();
+        return text;
     }
 
     private static async Task<bool> TryAsync(PageContext context, Func<Task> work)

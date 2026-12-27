@@ -33,6 +33,18 @@ public static class ShiftText
     /// <summary>0 = the amounts, 1 = when.</summary>
     public static LocalText LastCount { get; } = new("At the last count: {0} ({1})", "في آخر عدّ: {0} ({1})");
 
+    /// <summary>What the box should hold when a shift opens.</summary>
+    public static LocalText SystemSays { get; } = new("In the box by the system", "في الصندوق حسب النظام");
+
+    public static LocalText FirstCount { get; } = new(
+        "This box was never counted: what you write is its starting amount.", "لم يُعدّ هذا الصندوق من قبل: ما تكتبه هو رصيده الأول.");
+
+    /// <summary>What was counted at the opening less what the system said then.</summary>
+    public static LocalText OpeningDifference { get; } = new("Difference at the start", "الفرق عند البداية");
+
+    /// <summary>0 = "Short 5,000 SYP".</summary>
+    public static LocalText OpeningDifferenceLine { get; } = new("At the start: {0}", "عند البداية: {0}");
+
     public static LocalText OpeningRequired { get; } = new("Write what is in the box, 0 when it is empty.", "اكتب ما في الصندوق، أو 0 إذا كان فارغًا.");
 
     public static LocalText Opened { get; } = new("The shift is open.", "تم فتح الوردية.");

@@ -1,6 +1,8 @@
 <!--
     Stock: the items with their stock (low ones highlighted), filters, and for the selected item its stock-in,
     adjustment, edit and movement history. "New item" adds a product. Logic: Inventory/StockViewModel.cs.
+    The columns take the width of what is in them and the name the rest; on a narrow window the barcode moves to the
+    selected item's card. That card scrolls as a whole, so its history can be read on a short window too.
 -->
 <shell:PageView x:Class="Gym.Cafeteria.Pages.StockPage"
                 xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
@@ -54,6 +56,16 @@
                     </DockPanel>
                     <Grid>
                         <DataGrid x:Name="ItemsGrid" SelectionChanged="OnItemSelected">
+                            <DataGrid.CellStyle>
+                                <Style TargetType="DataGridCell" BasedOn="{StaticResource {x:Type DataGridCell}}">
+                                    <Setter Property="Padding" Value="10,0" />
+                                </Style>
+                            </DataGrid.CellStyle>
+                            <DataGrid.ColumnHeaderStyle>
+                                <Style TargetType="DataGridColumnHeader" BasedOn="{StaticResource {x:Type DataGridColumnHeader}}">
+                                    <Setter Property="Padding" Value="10,0" />
+                                </Style>
+                            </DataGrid.ColumnHeaderStyle>
                             <DataGrid.RowStyle>
                                 <Style TargetType="DataGridRow" BasedOn="{StaticResource {x:Type DataGridRow}}">
                                     <Style.Triggers>
@@ -70,11 +82,11 @@
                                 </Style>
                             </DataGrid.RowStyle>
                             <DataGrid.Columns>
-                                <DataGridTemplateColumn Header="{ui:Loc {x:Static local:CafeteriaText.Item}}" Width="2.4*" MinWidth="100">
+                                <DataGridTemplateColumn Header="{ui:Loc {x:Static local:CafeteriaText.Item}}" Width="*" MinWidth="100">
                                     <DataGridTemplateColumn.CellTemplate>
                                         <DataTemplate DataType="{x:Type inventory:StockRow}">
                                             <DockPanel VerticalAlignment="Center">
-                                                <Border DockPanel.Dock="Left" Width="34" Height="34" CornerRadius="10" Margin="0,0,12,0"
+                                                <Border DockPanel.Dock="Left" Width="34" Height="34" CornerRadius="10" Margin="0,0,12,0" ui:Responsive.CollapseWhenNarrow="True"
                                                         Background="{DynamicResource Brush.AccentSoft}">
                                                     <controls:Icon Data="{Binding Icon}" Size="20" Foreground="{DynamicResource Brush.Accent}"
                                                                    HorizontalAlignment="Center" VerticalAlignment="Center" />
@@ -87,7 +99,7 @@
                                         </DataTemplate>
                                     </DataGridTemplateColumn.CellTemplate>
                                 </DataGridTemplateColumn>
-                                <DataGridTemplateColumn Header="{ui:Loc {x:Static local:CafeteriaText.Barcode}}" Width="1.28*" MinWidth="72">
+                                <DataGridTemplateColumn x:Name="BarcodeColumn" Header="{ui:Loc {x:Static local:CafeteriaText.Barcode}}" Width="Auto">
                                     <DataGridTemplateColumn.CellTemplate>
                                         <DataTemplate DataType="{x:Type inventory:StockRow}">
                                             <TextBlock Text="{Binding Barcode}" FontSize="13" FlowDirection="LeftToRight" HorizontalAlignment="Left"
@@ -95,7 +107,7 @@
                                         </DataTemplate>
                                     </DataGridTemplateColumn.CellTemplate>
                                 </DataGridTemplateColumn>
-                                <DataGridTemplateColumn Header="{ui:Loc {x:Static local:CafeteriaText.Price}}" Width="1.12*" MinWidth="78">
+                                <DataGridTemplateColumn Header="{ui:Loc {x:Static local:CafeteriaText.Price}}" Width="Auto" MinWidth="78">
                                     <DataGridTemplateColumn.CellTemplate>
                                         <DataTemplate DataType="{x:Type inventory:StockRow}">
                                             <controls:MoneyText Amount="{Binding Price}" FontSize="14" FontWeight="SemiBold" VerticalAlignment="Center"
@@ -103,7 +115,7 @@
                                         </DataTemplate>
                                     </DataGridTemplateColumn.CellTemplate>
                                 </DataGridTemplateColumn>
-                                <DataGridTemplateColumn Header="{ui:Loc {x:Static local:CafeteriaText.StockColumn}}" Width="0.96*" MinWidth="70">
+                                <DataGridTemplateColumn Header="{ui:Loc {x:Static local:CafeteriaText.StockColumn}}" Width="Auto" MinWidth="70">
                                     <DataGridTemplateColumn.CellTemplate>
                                         <DataTemplate DataType="{x:Type inventory:StockRow}">
                                             <StackPanel VerticalAlignment="Center">
@@ -114,7 +126,7 @@
                                         </DataTemplate>
                                     </DataGridTemplateColumn.CellTemplate>
                                 </DataGridTemplateColumn>
-                                <DataGridTemplateColumn Header="{ui:Loc {x:Static local:CafeteriaText.Status}}" Width="1.36*" MinWidth="104">
+                                <DataGridTemplateColumn Header="{ui:Loc {x:Static local:CafeteriaText.Status}}" Width="Auto" MinWidth="104">
                                     <DataGridTemplateColumn.CellTemplate>
                                         <DataTemplate DataType="{x:Type inventory:StockRow}">
                                             <controls:StatusPill Tone="{Binding StatusTone}" Text="{Binding StatusText}" />
@@ -132,109 +144,115 @@
             <!-- The selected item -->
             <Border Grid.Column="2" Style="{DynamicResource Card}" Padding="20">
                 <Grid>
-                    <DockPanel x:Name="DetailPanel">
-                        <StackPanel DockPanel.Dock="Top">
+                    <ScrollViewer x:Name="DetailPanel" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" Focusable="False">
+                        <StackPanel>
                             <DockPanel>
-                                <controls:StatusPill x:Name="DetailStatus" DockPanel.Dock="Right" VerticalAlignment="Top" Margin="8,2,0,0" />
+                                <Button x:Name="EditButton" DockPanel.Dock="Right" Style="{DynamicResource Button.Icon}" Width="48" Height="48" VerticalAlignment="Top"
+                                        Margin="8,0,0,0" ui:ThemeAssist.Icon="{x:Static ui:UiIcons.Tag}" Click="OnEditClick" />
                                 <StackPanel>
                                     <TextBlock x:Name="DetailName" Style="{DynamicResource Text.H2}" FontSize="20" FontWeight="Bold" TextWrapping="Wrap"
                                                HorizontalAlignment="Left" />
-                                    <TextBlock x:Name="DetailCategory" Style="{DynamicResource Text.Caption}" Margin="0,2,0,0" HorizontalAlignment="Left" />
+                                    <TextBlock x:Name="DetailCategory" Style="{DynamicResource Text.Caption}" Margin="0,2,0,0" HorizontalAlignment="Left"
+                                               TextWrapping="Wrap" TextTrimming="None" />
+                                    <TextBlock x:Name="DetailBarcode" Style="{DynamicResource Text.Caption}" Margin="0,2,0,0" FlowDirection="LeftToRight" HorizontalAlignment="Left" />
+                                    <controls:StatusPill x:Name="DetailStatus" Margin="0,6,0,0" HorizontalAlignment="Left" />
                                 </StackPanel>
                             </DockPanel>
 
-                            <Grid Margin="0,16,0,0">
+                            <Grid Margin="0,12,0,0">
                                 <Grid.ColumnDefinitions>
                                     <ColumnDefinition Width="*" />
-                                    <ColumnDefinition Width="10" />
+                                    <ColumnDefinition Width="8" />
                                     <ColumnDefinition Width="*" />
-                                    <ColumnDefinition Width="10" />
+                                    <ColumnDefinition Width="8" />
                                     <ColumnDefinition Width="*" />
                                 </Grid.ColumnDefinitions>
-                                <Border Grid.Column="0" Style="{DynamicResource Card.Inset}" Padding="12,10">
+                                <Border Grid.Column="0" Style="{DynamicResource Card.Inset}" Padding="10,8">
                                     <StackPanel>
-                                        <TextBlock Style="{DynamicResource Text.Overline}" Text="{ui:Loc {x:Static local:CafeteriaText.InStockNow}}" />
-                                        <TextBlock x:Name="DetailStock" FontFamily="{DynamicResource Font.Heading}" FontSize="26" FontWeight="Bold"
-                                                   Margin="0,4,0,0" HorizontalAlignment="Left" Foreground="{DynamicResource Brush.Text}" />
+                                        <TextBlock Style="{DynamicResource Text.Overline}" ui:LayoutAudit.MustFit="True"
+                                                   Text="{ui:Loc {x:Static local:CafeteriaText.StockColumn}}" />
+                                        <!-- A long number gets smaller, never cut. -->
+                                        <Viewbox StretchDirection="DownOnly" HorizontalAlignment="Left" Margin="0,4,0,0">
+                                            <TextBlock x:Name="DetailStock" FontFamily="{DynamicResource Font.Heading}" FontSize="26" FontWeight="Bold"
+                                                       Foreground="{DynamicResource Brush.Text}" />
+                                        </Viewbox>
                                     </StackPanel>
                                 </Border>
-                                <Border Grid.Column="2" Style="{DynamicResource Card.Inset}" Padding="12,10">
+                                <Border Grid.Column="2" Style="{DynamicResource Card.Inset}" Padding="10,8">
                                     <StackPanel>
-                                        <TextBlock Style="{DynamicResource Text.Overline}" Text="{ui:Loc {x:Static local:CafeteriaText.MinStockShort}}" />
-                                        <TextBlock x:Name="DetailMin" FontFamily="{DynamicResource Font.Heading}" FontSize="26" FontWeight="Bold"
-                                                   Margin="0,4,0,0" HorizontalAlignment="Left" Foreground="{DynamicResource Brush.TextTertiary}" />
+                                        <TextBlock Style="{DynamicResource Text.Overline}" ui:LayoutAudit.MustFit="True"
+                                                   Text="{ui:Loc {x:Static local:CafeteriaText.MinStockShort}}" />
+                                        <Viewbox StretchDirection="DownOnly" HorizontalAlignment="Left" Margin="0,4,0,0">
+                                            <TextBlock x:Name="DetailMin" FontFamily="{DynamicResource Font.Heading}" FontSize="26" FontWeight="Bold"
+                                                       Foreground="{DynamicResource Brush.TextTertiary}" />
+                                        </Viewbox>
                                     </StackPanel>
                                 </Border>
-                                <Border Grid.Column="4" Style="{DynamicResource Card.Inset}" Padding="12,10">
+                                <Border Grid.Column="4" Style="{DynamicResource Card.Inset}" Padding="10,8">
                                     <StackPanel>
                                         <TextBlock Style="{DynamicResource Text.Overline}" Text="{ui:Loc {x:Static local:CafeteriaText.Price}}" />
-                                        <controls:MoneyText x:Name="DetailPrice" FontFamily="{DynamicResource Font.Heading}" FontSize="18"
-                                                            FontWeight="Bold" Margin="0,9,0,0" HorizontalAlignment="Left" Foreground="{DynamicResource Brush.GoldText}" />
-                                        <controls:SypText x:Name="DetailPriceSyp" FontSize="12" Margin="0,2,0,0" HorizontalAlignment="Left" />
+                                        <Viewbox StretchDirection="DownOnly" HorizontalAlignment="Left" Margin="0,7,0,0">
+                                            <controls:MoneyText x:Name="DetailPrice" FontFamily="{DynamicResource Font.Heading}" FontSize="18"
+                                                                FontWeight="Bold" Foreground="{DynamicResource Brush.GoldText}" />
+                                        </Viewbox>
+                                        <Viewbox StretchDirection="DownOnly" HorizontalAlignment="Left" Margin="0,2,0,0">
+                                            <controls:SypText x:Name="DetailPriceSyp" FontSize="12" />
+                                        </Viewbox>
                                     </StackPanel>
                                 </Border>
                             </Grid>
 
-                            <Grid Margin="0,14,0,0">
+                            <Grid Margin="0,12,0,0">
                                 <Grid.ColumnDefinitions>
                                     <ColumnDefinition Width="*" />
                                     <ColumnDefinition Width="10" />
-                                    <ColumnDefinition Width="*" />
-                                    <ColumnDefinition Width="10" />
-                                    <ColumnDefinition Width="Auto" />
+                                    <ColumnDefinition Width="1.35*" />
                                 </Grid.ColumnDefinitions>
                                 <Button x:Name="StockInButton" Grid.Column="0" Style="{DynamicResource Button.Primary}" Padding="10,0"
                                         ui:ThemeAssist.Icon="{x:Static ui:UiIcons.Plus}" Content="{ui:Loc {x:Static local:CafeteriaText.StockIn}}"
                                         Click="OnStockInClick" />
                                 <Button x:Name="AdjustButton" Grid.Column="2" Padding="10,0" ui:ThemeAssist.Icon="{x:Static ui:UiIcons.Settings}"
                                         Content="{ui:Loc {x:Static local:CafeteriaText.Adjust}}" Click="OnAdjustClick" />
-                                <Button x:Name="EditButton" Grid.Column="4" Style="{DynamicResource Button.Icon}" Width="48" Height="48"
-                                        ui:ThemeAssist.Icon="{x:Static ui:UiIcons.Tag}" Click="OnEditClick" />
                             </Grid>
 
                             <Border Style="{DynamicResource Divider}" Margin="0,18,0,12" />
                             <TextBlock Style="{DynamicResource Text.Overline}" Text="{ui:Loc {x:Static local:CafeteriaText.History}}" />
-                        </StackPanel>
-
-                        <Grid Margin="0,8,0,0">
-                            <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" Focusable="False">
-                                <ItemsControl x:Name="MovementList" Focusable="False">
-                                    <ItemsControl.ItemTemplate>
-                                        <DataTemplate DataType="{x:Type inventory:MovementRow}">
-                                            <Border BorderBrush="{DynamicResource Brush.Line}" BorderThickness="0,0,0,1" Padding="0,9">
-                                                <DockPanel>
-                                                    <TextBlock DockPanel.Dock="Right" Text="{Binding QuantityText}" FontFamily="{DynamicResource Font.Heading}"
-                                                               FontSize="16" FontWeight="Bold" VerticalAlignment="Center" Margin="10,0,0,0" FlowDirection="LeftToRight">
-                                                        <TextBlock.Style>
-                                                            <Style TargetType="TextBlock">
-                                                                <Setter Property="Foreground" Value="{DynamicResource Brush.Bad}" />
-                                                                <Style.Triggers>
-                                                                    <DataTrigger Binding="{Binding IsIncrease}" Value="True">
-                                                                        <Setter Property="Foreground" Value="{DynamicResource Brush.Good}" />
-                                                                    </DataTrigger>
-                                                                </Style.Triggers>
-                                                            </Style>
-                                                        </TextBlock.Style>
-                                                    </TextBlock>
-                                                    <StackPanel>
-                                                        <StackPanel Orientation="Horizontal">
-                                                            <controls:StatusPill Tone="{Binding Tone}" Text="{Binding TypeText}" FontSize="12" Padding="8,2" />
-                                                            <TextBlock Text="{Binding When}" Style="{DynamicResource Text.Caption}" FontSize="12" Margin="8,0,0,0"
-                                                                       VerticalAlignment="Center" />
-                                                        </StackPanel>
-                                                        <TextBlock Text="{Binding Detail}" Style="{DynamicResource Text.Caption}" FontSize="12" Margin="0,4,0,0"
-                                                                   TextTrimming="CharacterEllipsis" HorizontalAlignment="Left" />
-                                                    </StackPanel>
-                                                </DockPanel>
-                                            </Border>
-                                        </DataTemplate>
-                                    </ItemsControl.ItemTemplate>
-                                </ItemsControl>
-                            </ScrollViewer>
                             <TextBlock x:Name="NoHistory" Style="{DynamicResource Text.Caption}" Margin="0,8,0,0" Visibility="Collapsed"
                                        Text="{ui:Loc {x:Static local:CafeteriaText.NoHistory}}" />
-                        </Grid>
-                    </DockPanel>
+                            <ItemsControl x:Name="MovementList" Focusable="False" Margin="0,8,8,0">
+                                <ItemsControl.ItemTemplate>
+                                    <DataTemplate DataType="{x:Type inventory:MovementRow}">
+                                        <Border BorderBrush="{DynamicResource Brush.Line}" BorderThickness="0,0,0,1" Padding="0,9">
+                                            <DockPanel>
+                                                <TextBlock DockPanel.Dock="Right" Text="{Binding QuantityText}" FontFamily="{DynamicResource Font.Heading}"
+                                                           FontSize="16" FontWeight="Bold" VerticalAlignment="Center" Margin="10,0,0,0" FlowDirection="LeftToRight">
+                                                    <TextBlock.Style>
+                                                        <Style TargetType="TextBlock">
+                                                            <Setter Property="Foreground" Value="{DynamicResource Brush.Bad}" />
+                                                            <Style.Triggers>
+                                                                <DataTrigger Binding="{Binding IsIncrease}" Value="True">
+                                                                    <Setter Property="Foreground" Value="{DynamicResource Brush.Good}" />
+                                                                </DataTrigger>
+                                                            </Style.Triggers>
+                                                        </Style>
+                                                    </TextBlock.Style>
+                                                </TextBlock>
+                                                <StackPanel>
+                                                    <StackPanel Orientation="Horizontal">
+                                                        <controls:StatusPill Tone="{Binding Tone}" Text="{Binding TypeText}" FontSize="12" Padding="8,2" />
+                                                        <TextBlock Text="{Binding When}" Style="{DynamicResource Text.Caption}" FontSize="12" Margin="8,0,0,0"
+                                                                   VerticalAlignment="Center" />
+                                                    </StackPanel>
+                                                    <TextBlock Text="{Binding Detail}" Style="{DynamicResource Text.Caption}" FontSize="12" Margin="0,4,0,0"
+                                                               TextTrimming="CharacterEllipsis" HorizontalAlignment="Left" />
+                                                </StackPanel>
+                                            </DockPanel>
+                                        </Border>
+                                    </DataTemplate>
+                                </ItemsControl.ItemTemplate>
+                            </ItemsControl>
+                        </StackPanel>
+                    </ScrollViewer>
                     <controls:EmptyState x:Name="NoSelection" Visibility="Collapsed" Icon="{x:Static ui:UiIcons.Box}" VerticalAlignment="Center"
                                          Title="{ui:Loc {x:Static local:CafeteriaText.PickAnItem}}" Text="{ui:Loc {x:Static local:CafeteriaText.PickAnItemText}}" />
                 </Grid>

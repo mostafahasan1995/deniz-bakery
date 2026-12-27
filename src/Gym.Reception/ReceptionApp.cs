@@ -110,6 +110,7 @@ internal static class ReceptionApp
 
             // A1: the reception box: the opening count, a running shift with its payments, the count at the close, a closed shift.
             new("shift-open", "shift", view => ((ShiftPage)view).ShowOpenSampleAsync()),
+            new("shift-open-offline", "shift", view => ((ShiftPage)view).ShowOpenSampleAsync(offline: true)),
             new("shift-running", "shift", view => ((ShiftPage)view).ShowRunningSampleAsync()),
             new("shift-count", "shift", view => ((ShiftPage)view).ShowCountSampleAsync()),
             new("shift-closed", "shift", view => ((ShiftPage)view).ShowClosedSampleAsync()),

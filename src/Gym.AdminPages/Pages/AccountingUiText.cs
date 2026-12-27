@@ -25,7 +25,7 @@ public static class AccountingUiText
 
     public static LocalText Warehouses { get; } = new("Warehouses", "المستودعات");
 
-    public static LocalText SectionProfit { get; } = new("Section profit", "أرباح الأقسام");
+    public static LocalText SectionProfit { get; } = new("Section income and costs", "دخل ومصروف الأقسام");
 
     public static LocalText MonthClose { get; } = new("Month close", "إقفال الشهر");
 
@@ -346,12 +346,15 @@ public static class DebtsText
     public static LocalText Empty { get; } = new("Nobody owes us anything.", "لا أحد عليه دين.");
 }
 
-/// <summary>Section profit.</summary>
+/// <summary>Section income and costs (the page id stays "section-profit"). No "profit" here: that word belongs to the gym's Profit page (A2).</summary>
 public static class SectionProfitText
 {
     public static LocalText Hint { get; } = new(
-        "Revenue − purchases − salaries − expenses. A bill counts on its date, paid or not.",
-        "الإيرادات − المشتريات − الرواتب − المصاريف. تُحسب الفاتورة بتاريخها، دُفعت أو لم تُدفع.");
+        "Net = revenue − purchases − salaries − expenses. A bill counts on its date, paid or not.",
+        "الصافي = الإيرادات − المشتريات − الرواتب − المصاريف. تُحسب الفاتورة بتاريخها، دُفعت أو لم تُدفع.");
+
+    /// <summary>The last column: what is left of the section's income after its costs.</summary>
+    public static LocalText Net { get; } = new("Net", "الصافي");
 
     public static LocalText Revenue { get; } = new("Revenue", "الإيرادات");
 
@@ -422,8 +425,8 @@ public static class AccountingSetupText
         "الصندوق درج أو خزنة أو حساب بنكي. اختر قسمه ومن يحمله.");
 
     public static LocalText HintSections { get; } = new(
-        "Each section has its own box, warehouse and profit. A PC's section is chosen in its server settings.",
-        "لكل قسم صندوقه ومستودعه وأرباحه. يُختار قسم كل جهاز من إعدادات الخادم فيه.");
+        "Each section has its own box, warehouse, income and costs. A PC's section is chosen in its server settings.",
+        "لكل قسم صندوقه ومستودعه ودخله ومصروفه. يُختار قسم كل جهاز من إعدادات الخادم فيه.");
 
     public static LocalText HintWarehouses { get; } = new(
         "One warehouse is the main one. New bills go to it unless you choose another.",

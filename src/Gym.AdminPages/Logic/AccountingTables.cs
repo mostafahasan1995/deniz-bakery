@@ -166,7 +166,7 @@ public static class AccountingTables
     }
 
     /// <summary>
-    /// The profit of each section and General, and the whole gym in the last row. Goods bought for no section are
+    /// Income and costs of each section and General, and the whole gym in the last row. Goods bought for no section are
     /// General's purchases and also a total of their own.
     /// </summary>
     public static ReportDocument SectionProfit(SectionProfitReportDto report, AppLanguage language)
@@ -195,7 +195,7 @@ public static class AccountingTables
             Total(AccountingText.UnassignedPurchases, report.UnassignedPurchases, report.Currency, language),
             Total(AccountingText.Salaries, report.Salaries, report.Currency, language),
             Total(ProfitText.Expenses, report.Expenses, report.Currency, language),
-            Total(ProfitTables.ProfitLabel(report.Profit), report.Profit, report.Currency, language),
+            Total(SectionProfitText.Net, report.Profit, report.Currency, language),
             Total(AccountingText.StockValueNote, report.StockValue, report.Currency, language),
         };
         if (report.RawMaterialsExpenses != 0)
@@ -204,7 +204,7 @@ public static class AccountingTables
         }
 
         return new ReportDocument(
-            "section-profit",
+            "section-income-costs",
             AccountingText.SectionProfitTitle.For(language),
             ReportTables.RangeText(report.From, report.To, language),
             report.From,
@@ -221,7 +221,7 @@ public static class AccountingTables
                         MoneyColumn(ProfitText.Purchases, language),
                         MoneyColumn(AccountingText.Salaries, language),
                         MoneyColumn(ProfitText.Expenses, language),
-                        MoneyColumn(ProfitText.Profit, language),
+                        MoneyColumn(SectionProfitText.Net, language),
                     ],
                     rows),
             ]);

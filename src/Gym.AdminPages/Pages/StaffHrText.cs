@@ -13,7 +13,7 @@ public static class StaffHrText
     /// <summary>A1: whose salary counts in which section.</summary>
     public static LocalText SectionLabel { get; } = new("Section", "القسم");
 
-    public static LocalText SectionHint { get; } = new("The salary counts in this section's profit.", "يُحسب الراتب ضمن أرباح هذا القسم.");
+    public static LocalText SectionHint { get; } = new("The salary counts in this section's costs.", "يُحسب الراتب ضمن مصروف هذا القسم.");
 
     public static LocalText PositionLabel { get; } = new("Position", "الوظيفة");
 

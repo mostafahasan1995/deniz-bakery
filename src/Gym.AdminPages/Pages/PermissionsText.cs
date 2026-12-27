@@ -240,7 +240,7 @@ public static class PermissionHelp
 
     public static LocalText AccountingRefunds { get; } = new("Refunds of sales and subscriptions.", "إرجاع مبيعات واشتراكات.");
 
-    public static LocalText AccountingSections { get; } = new("The profit of each section.", "ربح كل قسم.");
+    public static LocalText AccountingSections { get; } = new("What each section took in and what it cost.", "دخل كل قسم ومصروفه.");
 
     public static LocalText AccountingMonthClose { get; } = new("Closing a month and opening it again.", "إغلاق الشهر وإعادة فتحه.");
 

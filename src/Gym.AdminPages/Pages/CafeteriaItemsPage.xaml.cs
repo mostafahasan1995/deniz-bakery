@@ -135,6 +135,18 @@ public partial class CafeteriaItemsPage : PageView
         ShowItems();
     }
 
+    /// <summary>A narrow window has no room for the category and barcode columns: they stand under the name there.</summary>
+    protected override void OnPropertyChanged(DependencyPropertyChangedEventArgs e)
+    {
+        base.OnPropertyChanged(e);
+        if (e.Property == Responsive.IsNarrowProperty && CategoryColumn is not null)
+        {
+            var columns = Responsive.GetIsNarrow(this) ? Visibility.Collapsed : Visibility.Visible;
+            CategoryColumn.Visibility = columns;
+            BarcodeColumn.Visibility = columns;
+        }
+    }
+
     /// <summary>The stock colours of the rows are brushes taken from the theme: take them again.</summary>
     public override void OnThemeChanged() => ShowItems();
 
@@ -186,15 +198,17 @@ public partial class CafeteriaItemsPage : PageView
             : p.Stock <= 0 ? ("Brush.Bad", ItemsText.Out.For(language))
             : p.IsLowStock ? ("Brush.Warning", ItemsText.Low.For(language))
             : ("Brush.Text", "");
+        var category = p.IsForSale
+            ? HrFormat.Name(p.CategoryNameEn, p.CategoryNameAr, language)
+            : AccountingUiText.Joined.Format(language, ItemsText.RawMaterial.For(language), HrFormat.Name(p.CategoryNameEn, p.CategoryNameAr, language));
         return new ItemRow(
             p,
             name,
             Direction(name),
             other,
             Direction(other),
-            p.IsForSale
-                ? HrFormat.Name(p.CategoryNameEn, p.CategoryNameAr, language)
-                : AccountingUiText.Joined.Format(language, ItemsText.RawMaterial.For(language), HrFormat.Name(p.CategoryNameEn, p.CategoryNameAr, language)),
+            p.Barcode is { Length: > 0 } barcode ? AccountingUiText.Joined.Format(language, category, BidiText.Ltr(barcode)) : category,
+            category,
             p.Barcode ?? AdminText.Dash.For(language),
             p.Price,
             p.IsForSale || p.Price > 0 ? Visibility.Visible : Visibility.Collapsed,
@@ -441,6 +455,7 @@ public partial class CafeteriaItemsPage : PageView
         FlowDirection NameDirection,
         string OtherName,
         FlowDirection OtherDirection,
+        string Facts,
         string Category,
         string Barcode,
         decimal Price,

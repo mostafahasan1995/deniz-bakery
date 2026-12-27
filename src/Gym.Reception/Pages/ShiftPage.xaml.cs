@@ -75,10 +75,10 @@ public partial class ShiftPage : PageView
         Render();
     }
 
-    /// <summary>Smoke screenshot "shift-open": the count at the opening.</summary>
-    internal Task ShowOpenSampleAsync()
+    /// <summary>Smoke screenshots "shift-open" and "shift-open-offline": the count at the opening and its difference.</summary>
+    internal Task ShowOpenSampleAsync(bool offline = false)
     {
-        _ = OpenAsync(new CurrencyAmounts(50, 400_000));
+        _ = OpenAsync(new CurrencyAmounts(50, 400_000), offline);
         return Task.CompletedTask;
     }
 
@@ -202,9 +202,9 @@ public partial class ShiftPage : PageView
         await (board.Current is null ? OpenAsync() : CloseAsync()).ConfigureAwait(true);
     }
 
-    private async Task OpenAsync(CurrencyAmounts? typed = null)
+    private async Task OpenAsync(CurrencyAmounts? typed = null, bool offline = false)
     {
-        await ShiftDialogs.OpenAsync(Context, board.Place, opening => board.OpenAsync(opening), typed).ConfigureAwait(true);
+        await ShiftDialogs.OpenAsync(Context, board.Place, opening => board.OpenAsync(opening), typed, offline).ConfigureAwait(true);
         Render();
     }
 

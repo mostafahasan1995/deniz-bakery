@@ -140,6 +140,11 @@ public sealed record ReceiptLayout(AppLanguage Language, IReadOnlyList<ReceiptRo
             // A1: the box, each currency on its own line.
             rows.Add(new(ReceiptRowKind.Separator));
             Pair(ShiftText.Opening, box.Opening);
+            if (box.OpeningDifference is { IsZero: false } atOpening)
+            {
+                Pair(ShiftText.OpeningDifference, atOpening, signed: true);
+            }
+
             Pair(ShiftText.In, box.In);
             Pair(ShiftText.Out, box.Out);
             Pair(ShiftText.ShouldBe, box.Expected);

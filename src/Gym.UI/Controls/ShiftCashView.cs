@@ -7,7 +7,7 @@ using Gym.UI.Station;
 namespace Gym.UI.Controls;
 
 /// <summary>
-/// The cash of a box during a shift (A1), pounds and dollars side by side: at the start, in, out, what should be in the box,
+/// The cash of a box during a shift (A1), pounds and dollars side by side: at the start (and its difference), in, out, what should be in the box,
 /// and after the close what was counted and the difference.
 /// </summary>
 public sealed class ShiftCashView : UserControl
@@ -30,6 +30,11 @@ public sealed class ShiftCashView : UserControl
         grid.RowDefinitions.Clear();
         Header(language);
         Row(ShiftText.Opening, cash.Opening, language);
+        if (cash.OpeningDifference is { IsZero: false } atOpening)
+        {
+            Row(ShiftText.OpeningDifference, atOpening, language, strong: true, ShiftDesk.DifferenceBrush);
+        }
+
         Row(ShiftText.In, cash.In, language);
         Row(ShiftText.Out, cash.Out, language);
         Row(ShiftText.Expected, cash.Expected, language, strong: true);

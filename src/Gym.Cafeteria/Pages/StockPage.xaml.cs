@@ -94,6 +94,23 @@ public partial class StockPage : PageView
         UpdateDetail();
     }
 
+    /// <summary>A narrow window has no room for the barcode column: the barcode of the selected item stands on its card.</summary>
+    protected override void OnPropertyChanged(DependencyPropertyChangedEventArgs e)
+    {
+        base.OnPropertyChanged(e);
+        if (e.Property == Responsive.IsNarrowProperty && BarcodeColumn is not null && model is not null)
+        {
+            ShowBarcode();
+        }
+    }
+
+    private void ShowBarcode()
+    {
+        var narrow = Responsive.GetIsNarrow(this);
+        BarcodeColumn.Visibility = narrow ? Visibility.Collapsed : Visibility.Visible;
+        DetailBarcode.Visibility = narrow && model.Selected?.Product.Barcode is { Length: > 0 } ? Visibility.Visible : Visibility.Collapsed;
+    }
+
     private void FillCategories()
     {
         var selected = model.CategoryId;
@@ -146,6 +163,8 @@ public partial class StockPage : PageView
 
         BidiText.SetText(DetailName, row.Name);
         BidiText.SetText(DetailCategory, row.CategoryName);
+        DetailBarcode.Text = row.Barcode;
+        ShowBarcode();
         DetailStatus.Tone = row.StatusTone;
         DetailStatus.Text = row.StatusText;
         DetailStock.Text = row.StockText;

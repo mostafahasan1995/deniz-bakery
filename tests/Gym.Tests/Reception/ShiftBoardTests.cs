@@ -2,6 +2,7 @@ using Gym.Client.Sample;
 using Gym.Contracts;
 using Gym.Domain;
 using Gym.Reception.Logic;
+using Gym.UI.Station;
 
 namespace Gym.Tests.Reception;
 
@@ -35,5 +36,22 @@ public sealed class ShiftBoardTests
         Assert.Null(board.Current);
         Assert.Same(closed, board.Shown);
         Assert.Equal(closed.Shift.Id, Assert.Single(board.History).Shift.Id);
+    }
+
+    [Fact]
+    public async Task An_opening_that_differs_from_the_system_is_accepted_and_stays_on_the_shift()
+    {
+        var api = new SampleGymApi();
+        var login = await api.LoginAsync("sara", SampleGymApi.SamplePassword);
+        var board = new ShiftBoard(api, () => "Reception 1", login.Staff.Id);
+        await board.LoadAsync();
+        var box = board.Place!.CashBox;
+        var counted = box.Balance.Minus(new CurrencyAmounts(0m, 5_000m));
+
+        Assert.Equal(new CurrencyAmounts(0m, -5_000m), ShiftDesk.OpeningGap(box, counted));
+        await board.OpenAsync(counted);
+
+        Assert.Equal(new CurrencyAmounts(0m, -5_000m), board.Current!.Cash!.OpeningDifference);
+        Assert.Equal(counted, board.Current.Cash.Expected);
     }
 }

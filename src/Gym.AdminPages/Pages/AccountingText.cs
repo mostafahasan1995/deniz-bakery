@@ -20,7 +20,7 @@ public static class AccountingText
 
     public static LocalText StockTitle { get; } = new("Stock per warehouse", "المخزون حسب المستودع");
 
-    public static LocalText SectionProfitTitle { get; } = new("Section profit", "أرباح الأقسام");
+    public static LocalText SectionProfitTitle { get; } = new("Section income and costs", "دخل ومصروف الأقسام");
 
     public static LocalText Movements { get; } = new("Movements", "الحركات");
 
@@ -83,7 +83,7 @@ public static class AccountingText
 
     public static LocalText StockValue { get; } = new("Value of the goods in stock", "قيمة البضاعة في المخزون");
 
-    public static LocalText StockValueNote { get; } = new("Goods in stock now (not in the profit)", "البضاعة في المخزون الآن (خارج الربح)");
+    public static LocalText StockValueNote { get; } = new("Goods in stock now (not in the net)", "البضاعة في المخزون الآن (خارج الصافي)");
 
     public static LocalText UnassignedPurchases { get; } = new("Of which bought for no section", "منها مشتريات بلا قسم");
 

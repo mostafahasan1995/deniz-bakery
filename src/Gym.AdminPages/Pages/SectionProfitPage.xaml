@@ -1,5 +1,5 @@
 <!--
-    Section profit (A1): revenue − purchases − salaries − expenses of each section, General and the whole gym, and next to
+    Section income and costs (A1): net = revenue − purchases − salaries − expenses of each section, General and the whole gym, and next to
     it (not inside) the goods bought for no section and the value of the goods in stock. Print and CSV.
 -->
 <shell:PageView x:Class="Gym.Admin.Pages.SectionProfitPage"
@@ -86,7 +86,7 @@
                                 </DataTemplate>
                             </DataGridTemplateColumn.CellTemplate>
                         </DataGridTemplateColumn>
-                        <DataGridTemplateColumn Header="{ui:Loc {x:Static pages:ProfitText.Profit}}" Width="*" MinWidth="110">
+                        <DataGridTemplateColumn Header="{ui:Loc {x:Static pages:SectionProfitText.Net}}" Width="*" MinWidth="110">
                             <DataGridTemplateColumn.CellTemplate>
                                 <DataTemplate>
                                     <TextBlock x:Name="Value" Text="{Binding Profit}" Style="{DynamicResource Text.Strong}" FontSize="15" VerticalAlignment="Center"

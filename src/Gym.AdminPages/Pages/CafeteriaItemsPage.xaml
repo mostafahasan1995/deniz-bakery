@@ -1,7 +1,8 @@
 <!--
     Cafeteria items: every product with its category, barcode, price, current stock (= sum of the stock movements) and
     the low-stock minimum. Add and edit items, take in a delivery or set the counted stock (the stock never goes below 0).
-    The daily stock work happens in the Cafeteria app.
+    The daily stock work happens in the Cafeteria app. On a narrow window the category and the barcode stand under the name
+    instead of in columns of their own, so nothing is shortened.
 -->
 <shell:PageView x:Class="Gym.Admin.Pages.CafeteriaItemsPage"
                 xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
@@ -44,19 +45,32 @@
                                     <StackPanel VerticalAlignment="Center">
                                         <TextBlock Text="{Binding Name}" Style="{DynamicResource Text.Strong}" FontSize="14" FlowDirection="{Binding NameDirection}" HorizontalAlignment="Left" />
                                         <TextBlock Text="{Binding OtherName}" Style="{DynamicResource Text.Caption}" FontSize="12" Margin="0,2,0,0"
-                                                   FlowDirection="{Binding OtherDirection}" HorizontalAlignment="Left" />
+                                                   FlowDirection="{Binding OtherDirection}" HorizontalAlignment="Left" ui:Responsive.CollapseWhenNarrow="True" />
+                                        <TextBlock Text="{Binding Facts}" ToolTip="{Binding Facts}" FontSize="12" Margin="0,2,0,0" HorizontalAlignment="Left">
+                                            <TextBlock.Style>
+                                                <Style TargetType="TextBlock" BasedOn="{StaticResource Text.Caption}">
+                                                    <Setter Property="Visibility" Value="Collapsed" />
+                                                    <Style.Triggers>
+                                                        <Trigger Property="ui:Responsive.IsNarrow" Value="True">
+                                                            <Setter Property="Visibility" Value="Visible" />
+                                                        </Trigger>
+                                                    </Style.Triggers>
+                                                </Style>
+                                            </TextBlock.Style>
+                                        </TextBlock>
                                     </StackPanel>
                                 </DataTemplate>
                             </DataGridTemplateColumn.CellTemplate>
                         </DataGridTemplateColumn>
-                        <DataGridTemplateColumn Header="{ui:Loc {x:Static pages:ItemsText.Category}}" Width="1.2*" MinWidth="78">
+                        <DataGridTemplateColumn x:Name="CategoryColumn" Header="{ui:Loc {x:Static pages:ItemsText.Category}}" Width="1.2*" MinWidth="78">
                             <DataGridTemplateColumn.CellTemplate>
                                 <DataTemplate>
-                                    <TextBlock Text="{Binding Category}" Style="{DynamicResource Text.Body}" FontSize="14" Foreground="{DynamicResource Brush.TextTertiary}" />
+                                    <TextBlock Text="{Binding Category}" Style="{DynamicResource Text.Body}" FontSize="13" Foreground="{DynamicResource Brush.TextTertiary}"
+                                               TextWrapping="Wrap" TextTrimming="None" />
                                 </DataTemplate>
                             </DataGridTemplateColumn.CellTemplate>
                         </DataGridTemplateColumn>
-                        <DataGridTemplateColumn Header="{ui:Loc {x:Static pages:ItemsText.Barcode}}" Width="1.7*" MinWidth="60">
+                        <DataGridTemplateColumn x:Name="BarcodeColumn" Header="{ui:Loc {x:Static pages:ItemsText.Barcode}}" Width="1.7*" MinWidth="60">
                             <DataGridTemplateColumn.CellTemplate>
                                 <DataTemplate>
                                     <TextBlock Text="{Binding Barcode}" Style="{DynamicResource Text.Caption}" FontSize="13" FlowDirection="LeftToRight" HorizontalAlignment="Left" />

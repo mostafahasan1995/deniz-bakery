@@ -82,6 +82,27 @@ public static class ShiftDesk
             summary.CashDifference is { } difference ? CurrencyAmounts.Of(currency, difference) : null);
     }
 
+    /// <summary>
+    /// What was counted at the opening less what the system says is in the box. Null: nothing to compare with (the balance is
+    /// not known or hidden from this login, nothing is typed yet, or it is the first count of the box, which sets its start).
+    /// </summary>
+    public static CurrencyAmounts? OpeningGap(CashBoxDto? box, CurrencyAmounts? counted) =>
+        box is null or { BalanceHidden: true } || counted is null || IsFirstCount(box) ? null : counted.Minus(box.Balance);
+
+    /// <summary>The box holds nothing and was never counted: what is typed now becomes its opening balance.</summary>
+    public static bool IsFirstCount(CashBoxDto box)
+    {
+        ArgumentNullException.ThrowIfNull(box);
+        return !box.BalanceHidden && box.LastCount is null && box.Balance.IsZero;
+    }
+
+    /// <summary>"At the start: Short 5,000 SYP", or null when the opening matched (or was not counted).</summary>
+    public static string? OpeningDifferenceLine(ShiftCashDto cash, AppLanguage language)
+    {
+        ArgumentNullException.ThrowIfNull(cash);
+        return cash.OpeningDifference is { IsZero: false } gap ? ShiftText.OpeningDifferenceLine.Format(language, DifferenceText(gap, language)) : null;
+    }
+
     /// <summary>"Short 5,000 SYP · Extra $2.00", or "Matches".</summary>
     public static string DifferenceText(CurrencyAmounts difference, AppLanguage language)
     {

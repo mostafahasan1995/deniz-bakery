@@ -124,6 +124,20 @@ public sealed class AccountingTablesTests
         });
     }
 
+    /// <summary>A2: "profit" is said only of the gym as a whole; a box holds money and a section has income, costs and a net.</summary>
+    [Fact]
+    public void Boxes_and_sections_never_speak_of_profit()
+    {
+        string[] classes = ["AccountingText.", "AccountingUiText.", "CashBoxesText.", "SectionProfitText.", "AccountingSetupText."];
+        var texts = LocalTextAudit.FindTexts(typeof(AccountingText).Assembly)
+            .Where(t => classes.Any(c => t.Name.StartsWith(c, StringComparison.Ordinal)))
+            .ToList();
+
+        Assert.All(classes, c => Assert.Contains(texts, t => t.Name.StartsWith(c, StringComparison.Ordinal)));
+        Assert.DoesNotContain(texts, t => t.Text.En.Contains("profit", StringComparison.OrdinalIgnoreCase)
+                                          || t.Text.Ar.Contains("ربح", StringComparison.Ordinal) || t.Text.Ar.Contains("أرباح", StringComparison.Ordinal));
+    }
+
     [Fact]
     public void Every_accounting_text_has_both_languages() =>
         Assert.Empty(LocalTextAudit.FindTexts(typeof(AccountingText).Assembly)
