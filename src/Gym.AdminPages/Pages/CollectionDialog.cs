@@ -210,7 +210,7 @@ internal static class CollectionDialog
         {
             if (isCounted)
             {
-                figure.Show(difference, language, CollectionForm.DifferenceBrush(difference ?? CurrencyAmounts.Zero), signed: true);
+                figure.ShowSigned(difference ?? CurrencyAmounts.Zero, language);
             }
             else
             {
@@ -272,14 +272,24 @@ internal static class CollectionDialog
 
         public StackPanel View { get; } = new();
 
-        public void Show(CurrencyAmounts? amounts, AppLanguage language, string brush, bool signed = false)
+        public void Show(CurrencyAmounts? amounts, AppLanguage language, string brush)
         {
             foreach (var (text, currency) in new[] { (syp, Currency.Syp), (usd, Currency.Usd) })
             {
                 text.Text = amounts is null ? AdminText.Dash.For(language)
-                    : signed ? CollectionForm.Signed(currency, amounts.In(currency), language)
                     : Money.Format(currency, amounts.In(currency), language);
                 text.SetResourceReference(TextBlock.ForegroundProperty, brush);
+            }
+        }
+
+        /// <summary>Amounts with their sign, each currency in its own colour: a shortage in one says nothing about the other.</summary>
+        public void ShowSigned(CurrencyAmounts amounts, AppLanguage language)
+        {
+            foreach (var (text, currency) in new[] { (syp, Currency.Syp), (usd, Currency.Usd) })
+            {
+                var amount = amounts.In(currency);
+                text.Text = CollectionForm.Signed(currency, amount, language);
+                text.SetResourceReference(TextBlock.ForegroundProperty, CollectionForm.DifferenceBrush(CurrencyAmounts.Of(currency, amount)));
             }
         }
 
