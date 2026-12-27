@@ -65,7 +65,7 @@ public sealed class StockRow : ObservableObject
     public string MinStockText => NumberText.Format(Product.MinStock);
 
     /// <summary>"min 10" under the stock number.</summary>
-    public string MinText => BidiText.FixNumbers(CafeteriaText.MinShort.Format(Language, NumberText.Format(Product.MinStock)), Language);
+    public string MinText => !Product.TracksStock ? "" : BidiText.FixNumbers(CafeteriaText.MinShort.Format(Language, NumberText.Format(Product.MinStock)), Language);
 
     public Geometry Icon => CafeteriaIcons.ForCategory(Product.CategoryNameEn);
 

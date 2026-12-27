@@ -317,9 +317,10 @@ public partial class CashierPage : PageView
     {
         var language = Context.Language;
         var cart = model.Cart;
-        ItemCountText.Text = cart.ItemCount == 1
+        var items = cart.ItemCount == 1
             ? CafeteriaText.OneItem.For(language)
             : BidiText.FixNumbers(CafeteriaText.ItemCount.Format(language, NumberText.Format(cart.ItemCount)), language);
+        ItemCountText.Text = BoxName(language) is { } box ? items + " · " + box : items;
         var due = model.AmountDue;
         TotalText.Amount = cart.Total;
         TotalSypText.Amount = cart.Total;
@@ -382,7 +383,7 @@ public partial class CashierPage : PageView
             var count = summary.SaleCount == 1
                 ? CafeteriaText.OneSale.For(language)
                 : BidiText.FixNumbers(CafeteriaText.SaleCount.Format(language, NumberText.Format(summary.SaleCount)), language);
-            ShiftDetailText.Text = BoxName(language) is { } box ? box + " · " + count : count;
+            ShiftDetailText.Text = count;
             ShiftTotalText.Currency = summary.Shift.CashCurrency;
             ShiftTotalText.Amount = summary.SalesTotal;
             ShiftTotalText.Visibility = Visibility.Visible;
@@ -399,12 +400,12 @@ public partial class CashierPage : PageView
         {
             ShiftTitleText.Text = CafeteriaText.NoOpenShift.For(language);
             var opens = CafeteriaText.FirstSaleOpensShift.For(language);
-            ShiftDetailText.Text = BoxName(language) is { } box ? box + " · " + opens : opens;
+            ShiftDetailText.Text = opens;
             ShiftTotalText.Visibility = Visibility.Collapsed;
         }
     }
 
-    /// <summary>A1: the cash box this till works on, for the shift card.</summary>
+    /// <summary>A1: the cash box this till works on, next to the item count.</summary>
     private string? BoxName(AppLanguage language) =>
         model.Place?.CashBox is { } box ? StationSections.Name(box.NameEn, box.NameAr, language) : null;
 
