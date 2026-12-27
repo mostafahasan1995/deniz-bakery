@@ -150,6 +150,7 @@ public sealed class AccountingSyncTests(ApiFactory fx, ITestOutputHelper output)
                 VoucherPurpose.OtherPayment, box, Currency.Usd, 4m, PartyName: "Somebody", Reason: "Private"))).Item;
             await SyncAsync();
             station.Offline = true;
+            Assert.False(await station.Api.Sync.SyncNowAsync()); // the PC notices
             Assert.Equal(15m, await HeldAsync());
             Assert.True((await station.Api.GetWorkplaceAsync()).IsProvisional);
             await using (var local = station.Api.Store.CreateContext())

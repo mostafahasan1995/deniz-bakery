@@ -464,7 +464,7 @@ public sealed class AccountingA2Tests(ApiFactory fx) : IClassFixture<ApiFactory>
         fx.Time.SetToday(new DateOnly(2027, 3, 16));
         var admin = await fx.AdminAsync();
         var cashier = await fx.CashierAsync();
-        var section = await admin.CreateSectionAsync(new SaveSectionRequest(Unique("Kiosk"), "كشك", Cafeteria));
+        var section = await admin.CreateSectionAsync(new SaveSectionRequest(Unique("Kiosk"), "كشك", Cafeteria, SortOrder: 99));
         var box = (await admin.CreateCashBoxAsync(new SaveCashBoxRequest(Unique("Kiosk box"), "صندوق", SectionId: section.Id))).Id;
         Assert.Equal((box, true, false), await PlaceAsync());
         await CountOnceAsync(box, 12m);
