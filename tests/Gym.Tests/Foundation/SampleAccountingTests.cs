@@ -199,6 +199,7 @@ public sealed class SampleAccountingTests
         var result = await api.CreateCashCollectionAsync(new CreateCashCollectionRequest([new CashCollectionLineRequest(till.Id, counted)]));
 
         var line = Assert.Single(result.Item.Lines);
+        Assert.True(line.WasCounted);
         Assert.Equal((till.Balance, new CurrencyAmounts(-1m), CurrencyAmounts.Zero, shift.Id), (line.Balance, line.Difference, line.Remaining, line.ShiftId!.Value));
         var after = await api.GetCashBoxesAsync();
         Assert.Equal(CurrencyAmounts.Zero, after.Single(b => b.Id == till.Id).Balance);
@@ -206,6 +207,9 @@ public sealed class SampleAccountingTests
         var summary = await api.GetShiftSummaryAsync(shift.Id);
         Assert.Equal(CurrencyAmounts.Zero, summary.Cash!.Expected);
         Assert.Contains(summary.CashLines!, l => l.Type == CashMovementType.TransferOut && l.Amount == -counted.Usd);
+
+        var untyped = await api.CreateCashCollectionAsync(new CreateCashCollectionRequest([new CashCollectionLineRequest(boxes.Single(b => b.Code == "bar").Id)]));
+        Assert.Equal((false, CurrencyAmounts.Zero), (Assert.Single(untyped.Item.Lines).WasCounted, untyped.Item.Difference));
 
         await api.CancelCashCollectionAsync(result.Item.Id, new CancelRequest("typed twice"));
         Assert.Equal(till.Balance, (await api.GetCashBoxesAsync()).Single(b => b.Id == till.Id).Balance);

@@ -289,7 +289,7 @@ public sealed class CashBoxService(GymDbContext db, GymClock clock)
         return result;
     }
 
-    /// <summary>The newer one of the last counted close and the last time the box was emptied (then: what stayed in it).</summary>
+    /// <summary>The newer one of the last counted close and the last time the box was counted and emptied (then: what stayed in it).</summary>
     private async Task<CashBoxCountDto?> LastCountAsync(int boxId, IReadOnlyDictionary<int, string> names, CancellationToken ct)
     {
         var closed = await book.LastCountAsync(boxId, ct);

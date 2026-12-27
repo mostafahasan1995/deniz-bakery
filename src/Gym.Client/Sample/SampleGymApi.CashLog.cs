@@ -151,7 +151,8 @@ public sealed partial class SampleGymApi
 
             var shift = shifts.Where(s => s.CashBoxId == box.Id && s.OpenedAt <= at).OrderByDescending(s => s.ClosedAt is null || s.ClosedAt > at).ThenByDescending(s => s.OpenedAt).FirstOrDefault();
             return new CashCollectionLineDto(
-                box.Id, box.NameEn, box.NameAr, balance, counted, taken, shift?.CashierId, shift?.CashierName, shift is { ClosedAt: null } || shift?.ClosedAt > at ? shift.Id : null);
+                box.Id, box.NameEn, box.NameAr, balance, counted, taken, shift?.CashierId, shift?.CashierName, shift is { ClosedAt: null } || shift?.ClosedAt > at ? shift.Id : null,
+                l.Counted is not null);
         }).ToList();
         var collection = new CashCollectionDto(
             NextId(), cashCollections.Count + 1, day, at, target.Id, target.NameEn, target.NameAr, taker.Id, taker.FullName, Clean(request.Note), by.FullName, lines);

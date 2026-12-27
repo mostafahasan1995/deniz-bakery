@@ -121,7 +121,8 @@ public static class CashLogRules
 /// <summary>
 /// One box in a collection, per currency: the system's <see cref="Balance"/>, what was <see cref="Counted"/>, what management
 /// has <see cref="Taken"/>. <see cref="StaffName"/>: whose shift was open on it (<see cref="ShiftId"/>), else who closed the
-/// last one; null when the box never had a shift.
+/// last one; null when the box never had a shift. <see cref="WasCounted"/> false: nobody typed a count, so
+/// <see cref="Counted"/> only repeats the balance and says nothing about the drawer (show "not counted").
 /// </summary>
 public sealed record CashCollectionLineDto(
     int CashBoxId,
@@ -132,7 +133,8 @@ public sealed record CashCollectionLineDto(
     CurrencyAmounts Taken,
     int? StaffId = null,
     string? StaffName = null,
-    int? ShiftId = null)
+    int? ShiftId = null,
+    bool WasCounted = true)
 {
     /// <summary>Counted − balance: short when negative.</summary>
     public CurrencyAmounts Difference => Counted.Minus(Balance);
@@ -163,8 +165,9 @@ public sealed record CashCollectionDto(
 }
 
 /// <summary>
-/// One chosen box. <see cref="Counted"/> null: nobody counted it, so it holds its balance and there is no difference. Send it
-/// only when the person typed it: a sale made while the form is open would otherwise look like missing cash.
+/// One chosen box. <see cref="Counted"/> null: nobody counted it, so there is no difference and it is no count of the box: a sale
+/// that arrives later still adds to it. Send it only when the person typed it (then both currencies count), also when it
+/// equals the balance: a sale made while the form is open would otherwise look like missing cash.
 /// <see cref="Taken"/> null: everything counted (nothing from the target box itself); send the amounts shown on the form, they
 /// are what really left the drawer.
 /// </summary>

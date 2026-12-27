@@ -2,9 +2,10 @@ namespace Gym.Infrastructure.Services;
 
 /// <summary>
 /// Emptying the boxes (A2, "تفريغ الصناديق"): management counts the chosen boxes and takes what it wants into one box, all as
-/// one record with its own number. Every line is a count of its box, with the rules of every count (<see cref="CashBook"/>):
-/// counted − balance is a visible difference (the opening balance the first time ever), and a movement made before it that
-/// arrives later does not change what was counted. What is taken is a transfer. An open shift stays open. Server only.
+/// one record with its own number. A line with a typed count is a count of its box, with the rules of every count
+/// (<see cref="CashBook"/>): counted − balance is a visible difference (the opening balance the first time ever), and a
+/// movement made before it that arrives later does not change what was counted. Without a typed count nobody knows what is
+/// in the drawer: no difference, and such a movement still changes the balance. What is taken is a transfer. An open shift stays open. Server only.
 /// </summary>
 public sealed class CashCollectionService(GymDbContext db, GymClock clock)
 {
@@ -97,6 +98,7 @@ public sealed class CashCollectionService(GymDbContext db, GymClock clock)
                 CashBoxId = line.CashBoxId,
                 BalanceUsd = balance.Usd,
                 BalanceSyp = balance.Syp,
+                WasCounted = line.Counted is not null,
                 CountedUsd = counted.Usd,
                 CountedSyp = counted.Syp,
                 TakenUsd = taken.Usd,
@@ -172,7 +174,7 @@ public sealed class CashCollectionService(GymDbContext db, GymClock clock)
                     .Select(l => new CashCollectionLineDto(
                         l.CashBoxId, boxes[l.CashBoxId].NameEn, boxes[l.CashBoxId].NameAr, new CurrencyAmounts(l.BalanceUsd, l.BalanceSyp),
                         new CurrencyAmounts(l.CountedUsd, l.CountedSyp), new CurrencyAmounts(l.TakenUsd, l.TakenSyp), l.StaffId,
-                        l.StaffId is { } person ? names.GetValueOrDefault(person) : null, l.ShiftId))
+                        l.StaffId is { } person ? names.GetValueOrDefault(person) : null, l.ShiftId, l.WasCounted))
                     .ToList(),
                 CashBoxService.Cancelled(c, names)))
             .ToList();

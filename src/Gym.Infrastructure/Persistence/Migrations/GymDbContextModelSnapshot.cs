@@ -279,167 +279,6 @@ namespace Gym.Infrastructure.Persistence.Migrations
                     b.ToTable("cash_boxes", (string)null);
                 });
 
-            modelBuilder.Entity("Gym.Domain.CashCollection", b =>
-                {
-                    b.Property<int>("Id")
-                        .ValueGeneratedOnAdd()
-                        .HasColumnType("integer")
-                        .HasColumnName("id");
-
-                    NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<int>("Id"));
-
-                    b.Property<DateTime>("At")
-                        .HasColumnType("timestamp with time zone")
-                        .HasColumnName("at");
-
-                    b.Property<string>("CancelReason")
-                        .HasMaxLength(300)
-                        .HasColumnType("character varying(300)")
-                        .HasColumnName("cancel_reason");
-
-                    b.Property<DateTime?>("CancelledAt")
-                        .HasColumnType("timestamp with time zone")
-                        .HasColumnName("cancelled_at");
-
-                    b.Property<int?>("CancelledById")
-                        .HasColumnType("integer")
-                        .HasColumnName("cancelled_by_id");
-
-                    b.Property<int>("CreatedById")
-                        .HasColumnType("integer")
-                        .HasColumnName("created_by_id");
-
-                    b.Property<DateOnly>("Date")
-                        .HasColumnType("date")
-                        .HasColumnName("date");
-
-                    b.Property<string>("Note")
-                        .HasMaxLength(300)
-                        .HasColumnType("character varying(300)")
-                        .HasColumnName("note");
-
-                    b.Property<long>("Number")
-                        .HasColumnType("bigint")
-                        .HasColumnName("number");
-
-                    b.Property<Guid?>("RequestId")
-                        .HasColumnType("uuid")
-                        .HasColumnName("request_id");
-
-                    b.Property<int>("TakenById")
-                        .HasColumnType("integer")
-                        .HasColumnName("taken_by_id");
-
-                    b.Property<int>("ToBoxId")
-                        .HasColumnType("integer")
-                        .HasColumnName("to_box_id");
-
-                    b.HasKey("Id")
-                        .HasName("pk_cash_collections");
-
-                    b.HasIndex("CancelledById")
-                        .HasDatabaseName("ix_cash_collections_cancelled_by_id");
-
-                    b.HasIndex("CreatedById")
-                        .HasDatabaseName("ix_cash_collections_created_by_id");
-
-                    b.HasIndex("Date")
-                        .HasDatabaseName("ix_cash_collections_date");
-
-                    b.HasIndex("Number")
-                        .IsUnique()
-                        .HasDatabaseName("ux_cash_collections_number");
-
-                    b.HasIndex("RequestId")
-                        .IsUnique()
-                        .HasDatabaseName("ux_cash_collections_request");
-
-                    b.HasIndex("TakenById")
-                        .HasDatabaseName("ix_cash_collections_taken_by_id");
-
-                    b.HasIndex("ToBoxId")
-                        .HasDatabaseName("ix_cash_collections_to_box_id");
-
-                    b.ToTable("cash_collections", (string)null);
-                });
-
-            modelBuilder.Entity("Gym.Domain.CashCollectionLine", b =>
-                {
-                    b.Property<int>("Id")
-                        .ValueGeneratedOnAdd()
-                        .HasColumnType("integer")
-                        .HasColumnName("id");
-
-                    NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<int>("Id"));
-
-                    b.Property<decimal>("BalanceSyp")
-                        .HasPrecision(14, 2)
-                        .HasColumnType("numeric(14,2)")
-                        .HasColumnName("balance_syp");
-
-                    b.Property<decimal>("BalanceUsd")
-                        .HasPrecision(14, 2)
-                        .HasColumnType("numeric(14,2)")
-                        .HasColumnName("balance_usd");
-
-                    b.Property<int>("CashBoxId")
-                        .HasColumnType("integer")
-                        .HasColumnName("cash_box_id");
-
-                    b.Property<int>("CollectionId")
-                        .HasColumnType("integer")
-                        .HasColumnName("collection_id");
-
-                    b.Property<decimal>("CountedSyp")
-                        .HasPrecision(14, 2)
-                        .HasColumnType("numeric(14,2)")
-                        .HasColumnName("counted_syp");
-
-                    b.Property<decimal>("CountedUsd")
-                        .HasPrecision(14, 2)
-                        .HasColumnType("numeric(14,2)")
-                        .HasColumnName("counted_usd");
-
-                    b.Property<int?>("ShiftId")
-                        .HasColumnType("integer")
-                        .HasColumnName("shift_id");
-
-                    b.Property<int?>("StaffId")
-                        .HasColumnType("integer")
-                        .HasColumnName("staff_id");
-
-                    b.Property<decimal>("TakenSyp")
-                        .HasPrecision(14, 2)
-                        .HasColumnType("numeric(14,2)")
-                        .HasColumnName("taken_syp");
-
-                    b.Property<decimal>("TakenUsd")
-                        .HasPrecision(14, 2)
-                        .HasColumnType("numeric(14,2)")
-                        .HasColumnName("taken_usd");
-
-                    b.HasKey("Id")
-                        .HasName("pk_cash_collection_lines");
-
-                    b.HasIndex("CashBoxId")
-                        .HasDatabaseName("ix_cash_collection_lines_cash_box_id");
-
-                    b.HasIndex("ShiftId")
-                        .HasDatabaseName("ix_cash_collection_lines_shift_id");
-
-                    b.HasIndex("StaffId")
-                        .HasDatabaseName("ix_cash_collection_lines_staff_id");
-
-                    b.HasIndex("CollectionId", "CashBoxId")
-                        .IsUnique()
-                        .HasDatabaseName("ux_cash_collection_lines_box");
-
-                    b.ToTable("cash_collection_lines", null, t =>
-                        {
-                            t.HasCheckConstraint("ck_cash_collection_lines_taken", "taken_usd >= 0 AND taken_syp >= 0");
-                        });
-                });
-
             modelBuilder.Entity("Gym.Domain.CashMovement", b =>
                 {
                     b.Property<long>("Id")
@@ -465,10 +304,6 @@ namespace Gym.Infrastructure.Persistence.Migrations
                     b.Property<int>("CashBoxId")
                         .HasColumnType("integer")
                         .HasColumnName("cash_box_id");
-
-                    b.Property<int?>("CollectionId")
-                        .HasColumnType("integer")
-                        .HasColumnName("collection_id");
 
                     b.Property<string>("Currency")
                         .IsRequired()
@@ -551,9 +386,6 @@ namespace Gym.Infrastructure.Persistence.Migrations
 
                     b.HasIndex("AdjustsId")
                         .HasDatabaseName("ix_cash_movements_adjusts_id");
-
-                    b.HasIndex("CollectionId")
-                        .HasDatabaseName("ix_cash_movements_collection_id");
 
                     b.HasIndex("ExpenseId")
                         .HasDatabaseName("ix_cash_movements_expense_id");
@@ -4876,28 +4708,9 @@ namespace Gym.Infrastructure.Persistence.Migrations
 
                     NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<int>("Id"));
 
-                    b.Property<decimal?>("CostAmount")
-                        .HasPrecision(14, 2)
-                        .HasColumnType("numeric(14,2)")
-                        .HasColumnName("cost_amount");
-
-                    b.Property<string>("CostCurrency")
-                        .HasMaxLength(8)
-                        .HasColumnType("character varying(8)")
-                        .HasColumnName("cost_currency");
-
-                    b.Property<decimal?>("CostRate")
-                        .HasPrecision(14, 2)
-                        .HasColumnType("numeric(14,2)")
-                        .HasColumnName("cost_rate");
-
                     b.Property<int>("DocumentId")
                         .HasColumnType("integer")
                         .HasColumnName("document_id");
-
-                    b.Property<int?>("FromSectionId")
-                        .HasColumnType("integer")
-                        .HasColumnName("from_section_id");
 
                     b.Property<int>("ProductId")
                         .HasColumnType("integer")
@@ -4908,29 +4721,14 @@ namespace Gym.Infrastructure.Persistence.Migrations
                         .HasColumnType("numeric(14,3)")
                         .HasColumnName("quantity");
 
-                    b.Property<int?>("ToSectionId")
-                        .HasColumnType("integer")
-                        .HasColumnName("to_section_id");
-
-                    b.Property<decimal?>("UnitCost")
-                        .HasPrecision(22, 8)
-                        .HasColumnType("numeric(22,8)")
-                        .HasColumnName("unit_cost");
-
                     b.HasKey("Id")
                         .HasName("pk_stock_document_lines");
 
                     b.HasIndex("DocumentId")
                         .HasDatabaseName("ix_stock_document_lines_document_id");
 
-                    b.HasIndex("FromSectionId")
-                        .HasDatabaseName("ix_stock_document_lines_from_section_id");
-
                     b.HasIndex("ProductId")
                         .HasDatabaseName("ix_stock_document_lines_product_id");
-
-                    b.HasIndex("ToSectionId")
-                        .HasDatabaseName("ix_stock_document_lines_to_section_id");
 
                     b.ToTable("stock_document_lines", null, t =>
                         {
@@ -5801,67 +5599,6 @@ namespace Gym.Infrastructure.Persistence.Migrations
                         .HasForeignKey("SectionId")
                         .OnDelete(DeleteBehavior.Restrict)
                         .HasConstraintName("fk_cash_boxes_sections_section_id");
-                });
-
-            modelBuilder.Entity("Gym.Domain.CashCollection", b =>
-                {
-                    b.HasOne("Gym.Domain.StaffMember", null)
-                        .WithMany()
-                        .HasForeignKey("CancelledById")
-                        .OnDelete(DeleteBehavior.Restrict)
-                        .HasConstraintName("fk_cash_collections_staff_cancelled_by_id");
-
-                    b.HasOne("Gym.Domain.StaffMember", null)
-                        .WithMany()
-                        .HasForeignKey("CreatedById")
-                        .OnDelete(DeleteBehavior.Restrict)
-                        .IsRequired()
-                        .HasConstraintName("fk_cash_collections_staff_created_by_id");
-
-                    b.HasOne("Gym.Domain.StaffMember", null)
-                        .WithMany()
-                        .HasForeignKey("TakenById")
-                        .OnDelete(DeleteBehavior.Restrict)
-                        .IsRequired()
-                        .HasConstraintName("fk_cash_collections_staff_taken_by_id");
-
-                    b.HasOne("Gym.Domain.CashBox", null)
-                        .WithMany()
-                        .HasForeignKey("ToBoxId")
-                        .OnDelete(DeleteBehavior.Restrict)
-                        .IsRequired()
-                        .HasConstraintName("fk_cash_collections_cash_boxes_to_box_id");
-                });
-
-            modelBuilder.Entity("Gym.Domain.CashCollectionLine", b =>
-                {
-                    b.HasOne("Gym.Domain.CashBox", null)
-                        .WithMany()
-                        .HasForeignKey("CashBoxId")
-                        .OnDelete(DeleteBehavior.Restrict)
-                        .IsRequired()
-                        .HasConstraintName("fk_cash_collection_lines_cash_boxes_cash_box_id");
-
-                    b.HasOne("Gym.Domain.CashCollection", "Collection")
-                        .WithMany("Lines")
-                        .HasForeignKey("CollectionId")
-                        .OnDelete(DeleteBehavior.Cascade)
-                        .IsRequired()
-                        .HasConstraintName("fk_cash_collection_lines_cash_collections_collection_id");
-
-                    b.HasOne("Gym.Domain.Shift", null)
-                        .WithMany()
-                        .HasForeignKey("ShiftId")
-                        .OnDelete(DeleteBehavior.Restrict)
-                        .HasConstraintName("fk_cash_collection_lines_shifts_shift_id");
-
-                    b.HasOne("Gym.Domain.StaffMember", null)
-                        .WithMany()
-                        .HasForeignKey("StaffId")
-                        .OnDelete(DeleteBehavior.Restrict)
-                        .HasConstraintName("fk_cash_collection_lines_staff_staff_id");
-
-                    b.Navigation("Collection");
                 });
 
             modelBuilder.Entity("Gym.Domain.CashMovement", b =>
@@ -6931,24 +6668,12 @@ namespace Gym.Infrastructure.Persistence.Migrations
                         .IsRequired()
                         .HasConstraintName("fk_stock_document_lines_stock_documents_document_id");
 
-                    b.HasOne("Gym.Domain.Section", null)
-                        .WithMany()
-                        .HasForeignKey("FromSectionId")
-                        .OnDelete(DeleteBehavior.Restrict)
-                        .HasConstraintName("fk_stock_document_lines_sections_from_section_id");
-
                     b.HasOne("Gym.Domain.Product", "Product")
                         .WithMany()
                         .HasForeignKey("ProductId")
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired()
                         .HasConstraintName("fk_stock_document_lines_products_product_id");
-
-                    b.HasOne("Gym.Domain.Section", null)
-                        .WithMany()
-                        .HasForeignKey("ToSectionId")
-                        .OnDelete(DeleteBehavior.Restrict)
-                        .HasConstraintName("fk_stock_document_lines_sections_to_section_id");
 
                     b.Navigation("Product");
                 });
@@ -7069,11 +6794,6 @@ namespace Gym.Infrastructure.Persistence.Migrations
                         .HasForeignKey("SupplierId")
                         .OnDelete(DeleteBehavior.Restrict)
                         .HasConstraintName("fk_vouchers_suppliers_supplier_id");
-                });
-
-            modelBuilder.Entity("Gym.Domain.CashCollection", b =>
-                {
-                    b.Navigation("Lines");
                 });
 
             modelBuilder.Entity("Gym.Domain.Member", b =>

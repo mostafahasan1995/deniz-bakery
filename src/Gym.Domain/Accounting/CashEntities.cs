@@ -253,7 +253,7 @@ public class CashTransfer : ICancellable, IRequested
 
 /// <summary>
 /// The boxes counted and emptied into one box by management (A2, "تفريغ الصناديق"): one record with its own number; its
-/// amounts are cash movements (the differences, what was taken). Every line is a count of its box. Server only.
+/// amounts are cash movements (the differences, what was taken). A line whose count was typed is a count of its box. Server only.
 /// </summary>
 public class CashCollection : ICancellable, IRequested
 {
@@ -300,6 +300,9 @@ public class CashCollectionLine
     public decimal BalanceUsd { get; set; }
 
     public decimal BalanceSyp { get; set; }
+
+    /// <summary>Somebody typed what was in the box. False: the counted amounts only repeat the balance; it is no count of the box.</summary>
+    public bool WasCounted { get; set; }
 
     public decimal CountedUsd { get; set; }
 
