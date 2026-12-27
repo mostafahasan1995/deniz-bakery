@@ -124,8 +124,8 @@ public sealed class PurchaseService(GymDbContext db, GymClock clock)
     }
 
     /// <summary>
-    /// Goods given back: with a bill, in its currency, for its section and less their share of its discount. More than was
-    /// bought is a warning. A cancelled bill takes no return (<c>purchase_cancelled</c>).
+    /// Goods given back: with a bill, in its currency, for its section and, at the bill's own cost, less their share of its
+    /// discount. More than was bought is a warning. A cancelled bill takes no return (<c>purchase_cancelled</c>).
     /// </summary>
     public async Task<(AccountingResult<PurchaseBillDto> Result, IReadOnlyList<int> Products)> CreateReturnAsync(
         CreatePurchaseReturnRequest request, int staffId, CancellationToken ct = default)
@@ -325,10 +325,12 @@ public sealed class PurchaseService(GymDbContext db, GymClock clock)
         var subtotal = bill.Lines.Sum(l => l.LineTotal);
         if (returnOf is not null)
         {
-            // Counted over all its returns, so returning everything (in parts too) takes off exactly the bill's discount.
+            // Counted over all its returns, so returning everything (in parts too) takes off exactly the bill's discount. Goods
+            // at another cost than the bill's go back for the cost typed: that is the agreed price, with no discount inside.
             var earlier = await ReturnsAsync(returnOf.Id, ct);
-            var share = PurchaseMath.DiscountOf(
-                earlier.Sum(r => r.Lines.Sum(l => l.LineTotal)) + subtotal, returnOf.Lines.Sum(l => l.LineTotal), returnOf.Discount, bill.Currency);
+            var costs = returnOf.Lines.Select(l => (l.ProductId, l.UnitCost)).ToHashSet();
+            var atItsCost = earlier.Append(bill).SelectMany(r => r.Lines).Where(l => costs.Contains((l.ProductId, l.UnitCost))).Sum(l => l.LineTotal);
+            var share = PurchaseMath.DiscountOf(atItsCost, returnOf.Lines.Sum(l => l.LineTotal), returnOf.Discount, bill.Currency);
             bill.Discount = Math.Clamp(share - earlier.Sum(r => r.Discount), 0, subtotal);
         }
 

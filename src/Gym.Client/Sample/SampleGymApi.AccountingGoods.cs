@@ -533,10 +533,12 @@ public sealed partial class SampleGymApi
         }));
         if (purchases.FirstOrDefault(p => p.Id == returnOfId) is { } of)
         {
-            // The goods go back for what they cost after the bill's discount.
+            // The goods go back for what they cost after the bill's discount; at another typed cost, for that one.
             var subtotal = of.Lines.Sum(l => l.LineTotal);
             var before = ReturnsOf(of).ToList();
-            var share = PurchaseMath.DiscountOf(before.Sum(r => r.Lines.Sum(l => l.LineTotal)) + bill.Lines.Sum(l => l.LineTotal), subtotal, of.Discount, currency);
+            var costs = of.Lines.Select(l => (l.ProductId, l.UnitCost)).ToHashSet();
+            var atItsCost = before.Append(bill).SelectMany(r => r.Lines).Where(l => costs.Contains((l.ProductId, l.UnitCost))).Sum(l => l.LineTotal);
+            var share = PurchaseMath.DiscountOf(atItsCost, subtotal, of.Discount, currency);
             bill.Discount = Math.Clamp(share - before.Sum(r => r.Discount), 0, bill.Lines.Sum(l => l.LineTotal));
         }
 

@@ -103,7 +103,7 @@ public sealed record CreatePurchaseBillRequest(
 
 /// <summary>
 /// Goods given back: stock out of <see cref="WarehouseId"/>, the debt down; with <see cref="BillId"/> that bill's (its
-/// currency and section, and its share of the bill's discount is taken off). Not on a cancelled bill
+/// currency and section; goods at the bill's own unit cost take their share of its discount off, another cost is taken as typed). Not on a cancelled bill
 /// (<c>purchase_cancelled</c>); more than was bought is a warning.
 /// </summary>
 public sealed record CreatePurchaseReturnRequest(
