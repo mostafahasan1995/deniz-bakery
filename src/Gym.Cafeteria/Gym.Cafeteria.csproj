@@ -19,4 +19,8 @@
     <ProjectReference Include="..\Gym.Station\Gym.Station.csproj" />
   </ItemGroup>
 
+  <ItemGroup>
+    <InternalsVisibleTo Include="Gym.Tests" />
+  </ItemGroup>
+
 </Project>
