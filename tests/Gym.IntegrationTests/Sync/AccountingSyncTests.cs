@@ -92,6 +92,44 @@ public sealed class AccountingSyncTests(ApiFactory fx, ITestOutputHelper output)
         }
     }
 
+    /// <summary>Cash belongs to the drawer of the PC it was paid at, not to the box of the shift its cashier has on another PC.</summary>
+    [Fact]
+    public async Task A_tills_cash_goes_to_its_own_box_although_its_cashier_has_a_shift_on_another_one()
+    {
+        fx.Time.Set(TestTimeProvider.DefaultStart.AddDays(4));
+        var admin = await fx.AdminAsync();
+        var (online, cashier) = await fx.StaffAsync(StaffRole.Cashier);
+        var item = await admin.NewProductAsync(price: 3m, stock: 10);
+        await admin.StockInAsync(new StockInRequest(item.Id, 4, WarehouseId: AccountingIds.BarWarehouse));
+        var other = (await admin.CreateCashBoxAsync(new SaveCashBoxRequest("Second till", "صندوق", SectionId: AccountingIds.CafeteriaSection))).Id;
+        var elsewhere = await online.OpenShiftAsync(new OpenShiftRequest("Second till", Opening: CurrencyAmounts.Zero, CashBoxId: other));
+        fx.Time.Advance(TimeSpan.FromMinutes(5));
+        var station = await StationHarness.OpenAsync(fx, ModelScope.Cafeteria, "Bar 2");
+        try
+        {
+            station.Api.SectionId = AccountingIds.BarSection;
+            await station.LoginAsync(cashier.Username!, ApiFactory.StaffPassword);
+            Assert.Null(await station.Api.GetCurrentShiftAsync()); // no shift on this PC's box yet
+            station.Offline = true;
+            var local = await station.Api.CreateSaleAsync(new CreateSaleRequest("Bar 2", [new(item.Id, 1)]));
+            Assert.Equal(AccountingIds.BarBox, local.CashBoxId);
+
+            station.Offline = false;
+            Assert.True(await station.Api.Sync.SyncNowAsync());
+            Assert.Empty(station.Api.Sync.Attention);
+            var sale = await admin.GetSaleAsync(Assert.Single(await admin.GetSalesAsync(fx.Today, fx.Today, cashier.Id)).Id);
+            Assert.Equal(AccountingIds.BarBox, sale.CashBoxId);
+            Assert.NotEqual(elsewhere.Id, sale.ShiftId);
+            Assert.Equal(0m, (await admin.GetCashBoxesAsync()).Single(b => b.Id == other).Balance.Usd);
+            output.WriteLine($"{await Compare.AssertSameAsync(fx, station)} cafeteria rows identical.");
+        }
+        finally
+        {
+            await station.DisposeAsync();
+            station.DeleteFiles();
+        }
+    }
+
     /// <summary>What a v0.8 till had queued: a shift, a sale and a close without any A1 field.</summary>
     [Fact]
     public async Task Work_queued_by_an_older_app_is_applied_with_the_cafeterias_box_and_warehouse_also_in_a_closed_month()
