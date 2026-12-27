@@ -75,7 +75,7 @@ internal static class PurchaseDialog
             var raw = lists.Products.Where(p => !p.IsForSale).Take(2).ToList();
             foreach (var (product, i) in raw.Select((p, i) => (p, i)))
             {
-                goods.Add(product, i == 0 ? "12.5" : "3", i == 0 ? "15000" : "140000");
+                goods.Add(product, i == 0 ? "12.5" : "3", i == 0 ? "140000" : "15000");
             }
 
             now.IsChecked = true;

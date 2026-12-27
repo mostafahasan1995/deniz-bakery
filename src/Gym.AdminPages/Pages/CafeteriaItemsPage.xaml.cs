@@ -182,10 +182,10 @@ public partial class CafeteriaItemsPage : PageView
     {
         var name = language == AppLanguage.Arabic ? p.NameAr : p.NameEn;
         var other = language == AppLanguage.Arabic ? p.NameEn : p.NameAr;
-        var (tone, text) = !p.TracksStock ? (PillTone.Neutral, ItemsText.NoStock.For(language))
-            : p.Stock <= 0 ? (PillTone.Bad, ItemsText.Out.For(language))
-            : p.IsLowStock ? (PillTone.Warning, ItemsText.Low.For(language))
-            : (PillTone.Neutral, "");
+        var (brush, text) = !p.TracksStock ? ("Brush.TextTertiary", ItemsText.NoStock.For(language))
+            : p.Stock <= 0 ? ("Brush.Bad", ItemsText.Out.For(language))
+            : p.IsLowStock ? ("Brush.Warning", ItemsText.Low.For(language))
+            : ("Brush.Text", "");
         return new ItemRow(
             p,
             name,
@@ -197,9 +197,10 @@ public partial class CafeteriaItemsPage : PageView
                 : AccountingUiText.Joined.Format(language, ItemsText.RawMaterial.For(language), HrFormat.Name(p.CategoryNameEn, p.CategoryNameAr, language)),
             p.Barcode ?? AdminText.Dash.For(language),
             p.Price,
+            p.IsForSale || p.Price > 0 ? Visibility.Visible : Visibility.Collapsed,
             !p.TracksStock ? "" : p.Unit == ProductUnit.Piece ? AccountingFormat.Quantity(p.Stock) : AccountingFormat.QuantityWithUnit(p.Stock, p.Unit, language),
-            p.Stock <= 0 ? ThemeBrush("Brush.Bad") : p.IsLowStock ? ThemeBrush("Brush.Warning") : ThemeBrush("Brush.Text"),
-            tone,
+            p.TracksStock ? Visibility.Visible : Visibility.Collapsed,
+            ThemeBrush(brush),
             text,
             text.Length == 0 ? Visibility.Collapsed : Visibility.Visible,
             NumberText.Format(p.MinStock),
@@ -443,11 +444,12 @@ public partial class CafeteriaItemsPage : PageView
         string Category,
         string Barcode,
         decimal Price,
+        Visibility PriceVisibility,
         string Stock,
+        Visibility StockVisibility,
         Brush StockBrush,
-        PillTone StockTone,
         string StockText,
-        Visibility StockPillVisibility,
+        Visibility StockTextVisibility,
         string Minimum,
         string StatusText,
         PillTone Tone);

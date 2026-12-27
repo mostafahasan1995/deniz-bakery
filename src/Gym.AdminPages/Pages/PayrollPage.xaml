@@ -124,7 +124,7 @@
                             </Style>
                         </DataGrid.CellStyle>
                         <DataGrid.Columns>
-                            <DataGridTemplateColumn Header="{ui:Loc {x:Static pages:FinanceText.ColumnStaff}}" Width="1.4*" MinWidth="104">
+                            <DataGridTemplateColumn Header="{ui:Loc {x:Static pages:FinanceText.ColumnStaff}}" Width="1.4*" MinWidth="96">
                                 <DataGridTemplateColumn.CellTemplate>
                                     <DataTemplate>
                                         <StackPanel VerticalAlignment="Center">
@@ -200,7 +200,7 @@
                                     </DataTemplate>
                                 </DataGridTemplateColumn.CellTemplate>
                             </DataGridTemplateColumn>
-                            <DataGridTemplateColumn Header="{ui:Loc {x:Static pages:PayrollText.ColumnNotices}}" Width="0.6*" MinWidth="60">
+                            <DataGridTemplateColumn Header="{ui:Loc {x:Static pages:PayrollText.ColumnNotices}}" Width="0.85*" MinWidth="76">
                                 <DataGridTemplateColumn.CellTemplate>
                                     <DataTemplate>
                                         <StackPanel Orientation="Horizontal" VerticalAlignment="Center" Visibility="{Binding NoticesVisibility}"

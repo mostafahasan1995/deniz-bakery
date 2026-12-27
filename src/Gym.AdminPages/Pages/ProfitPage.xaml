@@ -86,7 +86,7 @@
                     <TextBlock Style="{DynamicResource Text.Caption}" Text="{ui:Loc {x:Static pages:ProfitText.Purchases}}" />
                     <Viewbox StretchDirection="DownOnly" HorizontalAlignment="Left" Margin="0,6,0,0">
                         <TextBlock x:Name="PurchasesValue" Style="{DynamicResource Text.Number}" FontSize="24" TextTrimming="None"
-                                   Foreground="{DynamicResource Brush.Warning}" />
+                                   Foreground="{DynamicResource Brush.TextSecondary}" />
                     </Viewbox>
                 </StackPanel>
             </Border>
@@ -130,7 +130,7 @@
                                 <TextBlock Style="{DynamicResource Text.Caption}" Text="{ui:Loc {x:Static pages:ProfitText.Revenue}}" />
                             </StackPanel>
                             <StackPanel Orientation="Horizontal" Margin="0,0,14,0">
-                                <Border Style="{StaticResource LegendSwatch}" Background="{DynamicResource Brush.Warning}" />
+                                <Border Style="{StaticResource LegendSwatch}" Background="{DynamicResource Brush.TextSecondary}" />
                                 <TextBlock Style="{DynamicResource Text.Caption}" Text="{ui:Loc {x:Static pages:ProfitText.Purchases}}" />
                             </StackPanel>
                             <StackPanel Orientation="Horizontal" Margin="0,0,14,0">

@@ -54,7 +54,7 @@ public partial class SuppliersPage : PageView
     }
 
     /// <summary>Smoke screenshots: paying the supplier we owe, one of their bills chosen.</summary>
-    internal void PayForSmoke() => _ = PayAsync(500_000m);
+    internal void PayForSmoke() => _ = PayAsync(100m);
 
     internal void AddForSmoke() => _ = EditAsync(null);
 

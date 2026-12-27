@@ -27,6 +27,7 @@ public sealed record StationSettings
     /// A1: the section this PC works for (Reception, Bar, Cafeteria or one the manager added): its cash box and warehouse.
     /// Missing = the app's own section (Reception or Cafeteria), as before.
     /// </summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public int? SectionId { get; init; }
 
     /// <summary>UI language at start. The EN / عربي switch saves the last choice here.</summary>

@@ -1,3 +1,4 @@
+using System.Globalization;
 using Gym.Admin.Pages;
 using Gym.Contracts;
 using Gym.Domain;
@@ -37,7 +38,7 @@ public static class RefundLists
     public static IReadOnlyList<RefundListRow> Refunds(IReadOnlyList<RefundDto> refunds, IReadOnlyList<CashBoxDto> boxes, AppLanguage language) =>
         refunds.OrderByDescending(r => r.At).Select(r => new RefundListRow(
             r.Kind == RefundKind.Sale
-                ? RefundsText.OfReceipt.Format(language, r.SaleNumber is { } number ? NumberText.Format(number) : AdminText.Dash.For(language))
+                ? RefundsText.OfReceipt.Format(language, r.SaleNumber is { } number ? number.ToString(CultureInfo.InvariantCulture) : AdminText.Dash.For(language))
                 : RefundsText.OfMember.Format(language, r.MemberName ?? AdminText.Dash.For(language)),
             AccountingUiText.Joined.Format(language, RefundsText.Number.Format(language, r.Number), DateText.DateAndTime(r.At, language)),
             r.Reason,
