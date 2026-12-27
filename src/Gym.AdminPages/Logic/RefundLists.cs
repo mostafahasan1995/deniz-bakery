@@ -29,7 +29,7 @@ public static class RefundLists
                 RefundsText.OfReceipt.Format(language, SyncText.ReceiptNumber(s.Number, s.LocalNumber, language)),
                 DateText.DateAndTime(s.At, language),
                 s.CashierName,
-                s.DebtorName is { } name ? RefundsText.OnAccount.Format(language, name) : s.Station,
+                s.DebtorName is { } name ? RefundsText.OnAccount.Format(language, name) : BidiText.HasRtl(s.Station) ? s.Station : BidiText.Ltr(s.Station), // "Cafeteria 1", not "1 Cafeteria"
                 Money.Format(s.Currency, s.PaidAmount, language),
                 s.Id))
             .ToList();
