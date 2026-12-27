@@ -27,10 +27,10 @@ public sealed class CashierViewModelTests
     {
         var (_, model) = await StartAsync();
 
-        Assert.Equal(16, model.Tiles.Count);
+        Assert.Equal(17, model.Tiles.Count); // A1: the hot coffee joined the sample; the raw materials are not for sale
         Assert.DoesNotContain(model.Tiles, t => !t.Product.IsActive);
         Assert.Equal(new[] { "All", "Drinks", "Shakes", "Snacks", "Supplements" }, model.Categories.Select(c => c.Name));
-        Assert.Equal(16, model.Categories[0].Count);
+        Assert.Equal(17, model.Categories[0].Count);
         Assert.True(model.Categories[0].IsSelected);
         Assert.NotNull(model.Shift);
         Assert.Equal(14, model.Shift.SaleCount);
@@ -271,7 +271,7 @@ public sealed class CashierViewModelTests
         model.ApplyProduct(bar with { IsActive = false });
 
         Assert.DoesNotContain(model.Tiles, t => t.Id == 9);
-        Assert.Equal(15, model.Categories[0].Count);
+        Assert.Equal(16, model.Categories[0].Count);
 
         model.ApplyProduct(bar with { Price = 2m });
         Assert.Equal(2m, model.Tiles.Single(t => t.Id == 9).Price);

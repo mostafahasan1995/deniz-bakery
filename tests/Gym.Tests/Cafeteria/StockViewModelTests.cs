@@ -23,7 +23,7 @@ public sealed class StockViewModelTests
     {
         var (_, model) = await StartAsync();
 
-        Assert.Equal(16, model.Rows.Count);
+        Assert.Equal(21, model.Rows.Count); // A1: 4 raw materials and the hot coffee joined the sample
         Assert.NotNull(model.Selected);
         Assert.NotEmpty(model.Movements);
 
@@ -34,7 +34,7 @@ public sealed class StockViewModelTests
 
         model.LowOnly = false;
         model.IncludeInactive = true;
-        Assert.Equal(17, model.Rows.Count);
+        Assert.Equal(22, model.Rows.Count);
         Assert.Equal("Inactive", model.Rows.Single(r => r.Id == 17).StatusText);
 
         model.CategoryId = 4;

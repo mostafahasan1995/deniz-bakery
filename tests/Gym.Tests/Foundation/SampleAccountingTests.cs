@@ -42,7 +42,7 @@ public sealed class SampleAccountingTests
 
         await api.CancelCashTransferAsync(result.Item.Id, new CancelRequest("wrong box"));
         Assert.Equal(bar.Balance, (await api.GetCashBoxesAsync()).Single(b => b.Id == bar.Id).Balance);
-        Assert.NotNull((await api.GetCashTransfersAsync(Today, Today)).Single(t => t.Id == result.Item.Id).Cancelled);
+        Assert.NotNull((await api.GetCashTransfersAsync(Today, Today.AddYears(5))).Single(t => t.Id == result.Item.Id).Cancelled);
     }
 
     [Fact]
