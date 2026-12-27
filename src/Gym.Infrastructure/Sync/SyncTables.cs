@@ -27,7 +27,7 @@ public static class SyncTables
         new SyncTable<CheckIn>("check_ins", ModelScope.Reception),
         new SyncTable<ProductCategory>("product_categories", ModelScope.Cafeteria),
         new SyncTable<Product>("products", ModelScope.Cafeteria),
-        new SyncTable<Shift>("shifts", ModelScope.Cafeteria),
+        new SyncTable<Shift>("shifts", ModelScope.Reception, ModelScope.Cafeteria),
         new SyncTable<Sale>("sales", ModelScope.Cafeteria),
         new SyncTable<SaleLine>("sale_lines", ModelScope.Cafeteria),
         new SyncTable<StockMovement>("stock_movements", ModelScope.Cafeteria),
@@ -43,6 +43,14 @@ public static class SyncTables
         new SyncTable<DocumentTemplate>("document_templates", ModelScope.Reception),
         new SyncTable<DocumentTemplateVersion>("document_template_versions", ModelScope.Reception),
         new SyncTable<DocumentAcceptance>("document_acceptances", ModelScope.Reception),
+        new SyncTable<Section>("sections", ModelScope.Reception, ModelScope.Cafeteria),
+        new SyncTable<CashBox>("cash_boxes", ModelScope.Reception, ModelScope.Cafeteria),
+
+        // A1: only what the shifts need for their expected cash; a station never gets the other movements (the main box,
+        // payrolls, withdrawals).
+        new SyncTable<CashMovement>("cash_movements", ModelScope.Reception, ModelScope.Cafeteria) { Filter = m => m.ShiftId != null },
+        new SyncTable<Warehouse>("warehouses", ModelScope.Cafeteria),
+        new SyncTable<Person>("people", ModelScope.Cafeteria),
     ];
 
     /// <summary>
@@ -137,10 +145,13 @@ public abstract class SyncTable(string name, Type clrType, IReadOnlyList<ModelSc
 public sealed class SyncTable<T>(string name, params ModelScope[] scopes) : SyncTable(name, typeof(T), scopes)
     where T : class
 {
+    /// <summary>Only these rows go to the stations (null: every row).</summary>
+    public System.Linq.Expressions.Expression<Func<T, bool>>? Filter { get; init; }
+
     public override async Task<List<object>> ChangedAsync(GymDbContext db, long since, int limit, CancellationToken ct)
     {
         ArgumentNullException.ThrowIfNull(db);
-        var rows = await db.Set<T>()
+        var rows = await Rows(db)
             .Where(e => EF.Property<long>(e, SyncTables.RowVersion) > since)
             .OrderBy(e => EF.Property<long>(e, SyncTables.RowVersion))
             .Take(limit)
@@ -151,18 +162,20 @@ public sealed class SyncTable<T>(string name, params ModelScope[] scopes) : Sync
     public override async Task<long> MaxVersionAsync(GymDbContext db, CancellationToken ct)
     {
         ArgumentNullException.ThrowIfNull(db);
-        return await db.Set<T>().MaxAsync(e => (long?)EF.Property<long>(e, SyncTables.RowVersion), ct) ?? 0;
+        return await Rows(db).MaxAsync(e => (long?)EF.Property<long>(e, SyncTables.RowVersion), ct) ?? 0;
     }
 
     public override async Task<List<object>> AllAsync(GymDbContext db, CancellationToken ct)
     {
         ArgumentNullException.ThrowIfNull(db);
-        return (await db.Set<T>().ToListAsync(ct)).Cast<object>().ToList();
+        return (await Rows(db).ToListAsync(ct)).Cast<object>().ToList();
     }
 
     public override Task<int> CountAsync(GymDbContext db, CancellationToken ct)
     {
         ArgumentNullException.ThrowIfNull(db);
-        return db.Set<T>().CountAsync(ct);
+        return Rows(db).CountAsync(ct);
     }
+
+    private IQueryable<T> Rows(GymDbContext db) => Filter is { } filter ? db.Set<T>().Where(filter) : db.Set<T>();
 }

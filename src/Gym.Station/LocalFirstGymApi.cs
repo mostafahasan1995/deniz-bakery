@@ -97,7 +97,12 @@ public sealed partial class LocalFirstGymApi : ILocalFirstApi, IAsyncDisposable
 
     public ILiveConnection WrapLive(ILiveConnection server)
     {
-        live = new StationLive(server, engine);
+        live = new StationLive(server, engine)
+        {
+            OwnLevels = store.Scope == ModelScope.Cafeteria
+                ? ids => ReadAsync(async (db, clock) => await (await StockAsync(db, clock, CancellationToken.None)).GetLevelsAsync(ids, false), CancellationToken.None)
+                : null,
+        };
         return live;
     }
 
@@ -464,7 +469,7 @@ public sealed partial class LocalFirstGymApi : ILocalFirstApi, IAsyncDisposable
     // Cafeteria: categories and products
 
     public Task<IReadOnlyList<CategoryDto>> GetCategoriesAsync(bool includeInactive = false, CancellationToken ct = default) =>
-        ReadAsync((db, clock) => Products(db, clock).ListCategoriesAsync(includeInactive, ct), ct);
+        ReadAsync((db, clock) => new ProductService(db, clock, new SettingsService(db, clock)).ListCategoriesAsync(includeInactive, ct), ct);
 
     public Task<CategoryDto> CreateCategoryAsync(SaveCategoryRequest request, CancellationToken ct = default) =>
         OnlineThenSync(c => remote.CreateCategoryAsync(request, c), ct);
@@ -473,15 +478,15 @@ public sealed partial class LocalFirstGymApi : ILocalFirstApi, IAsyncDisposable
         OnlineThenSync(c => remote.UpdateCategoryAsync(id, request, c), ct);
 
     public Task<IReadOnlyList<ProductDto>> GetProductsAsync(string? query = null, int? categoryId = null, bool includeInactive = false, CancellationToken ct = default) =>
-        ReadAsync((db, clock) => Products(db, clock).ListAsync(query, categoryId, includeInactive, ct), ct);
+        ReadAsync(async (db, clock) => await (await ProductsAsync(db, clock, ct)).ListAsync(query, categoryId, includeInactive, ct), ct);
 
-    public Task<ProductDto> GetProductAsync(int id, CancellationToken ct = default) => ReadAsync((db, clock) => Products(db, clock).GetAsync(id, ct), ct);
+    public Task<ProductDto> GetProductAsync(int id, CancellationToken ct = default) => ReadAsync(async (db, clock) => await (await ProductsAsync(db, clock, ct)).GetAsync(id, ct), ct);
 
     public async Task<ProductDto?> FindProductByBarcodeAsync(string barcode, CancellationToken ct = default)
     {
         try
         {
-            return await ReadAsync((db, clock) => Products(db, clock).GetByBarcodeAsync(barcode, ct), ct);
+            return await ReadAsync(async (db, clock) => await (await ProductsAsync(db, clock, ct)).GetByBarcodeAsync(barcode, ct), ct);
         }
         catch (GymApiException e) when (e.StatusCode == HttpStatusCode.NotFound)
         {
@@ -499,11 +504,12 @@ public sealed partial class LocalFirstGymApi : ILocalFirstApi, IAsyncDisposable
     // Cafeteria: stock
 
     public Task<IReadOnlyList<StockLevelDto>> GetStockAsync(bool lowOnly = false, CancellationToken ct = default) =>
-        ReadAsync((db, clock) => new StockService(db, clock).GetLevelsAsync(null, lowOnly, ct), ct);
+        ReadAsync(async (db, clock) => await (await StockAsync(db, clock, ct)).GetLevelsAsync(null, lowOnly, ct), ct);
 
     public async Task<StockLevelDto> StockInAsync(StockInRequest request, CancellationToken ct = default)
     {
         ArgumentNullException.ThrowIfNull(request);
+        request = request with { WarehouseId = request.WarehouseId ?? await WarehouseIdAsync(ct) };
         var result = await WriteAsync(SyncOpKinds.StockIn, request, await ProductNameAsync(request.ProductId, ct), ct: ct);
         var level = await LevelAsync(request.ProductId, ct);
         Announce(result, () => live?.PublishStock([level]));
@@ -518,10 +524,11 @@ public sealed partial class LocalFirstGymApi : ILocalFirstApi, IAsyncDisposable
     public async Task<StockLevelDto> AdjustStockAsync(StockAdjustmentRequest request, CancellationToken ct = default)
     {
         ArgumentNullException.ThrowIfNull(request);
+        request = request with { WarehouseId = request.WarehouseId ?? await WarehouseIdAsync(ct) };
         decimal? countedDelta = null;
         if (request.CountedQuantity is { } counted && request.Delta is null)
         {
-            countedDelta = counted - (await LevelAsync(request.ProductId, ct)).Stock;
+            countedDelta = counted - (await LevelAsync(request.ProductId, ct, request.WarehouseId)).Stock;
         }
 
         var result = await WriteAsync(SyncOpKinds.StockAdjust, new StockAdjustOp(request, countedDelta), await ProductNameAsync(request.ProductId, ct), ct: ct);
@@ -542,6 +549,7 @@ public sealed partial class LocalFirstGymApi : ILocalFirstApi, IAsyncDisposable
     public async Task<ReceiptDto> CreateSaleAsync(CreateSaleRequest request, CancellationToken ct = default)
     {
         ArgumentNullException.ThrowIfNull(request);
+        request = await PlacedAsync(request, ct);
         string localNumber;
         await using (var connection = store.OpenConnection())
         {
@@ -564,7 +572,8 @@ public sealed partial class LocalFirstGymApi : ILocalFirstApi, IAsyncDisposable
         if (!result.Applied)
         {
             live?.PublishSale(receipt);
-            live?.PublishStock(await ReadAsync((db, clock) => new StockService(db, clock).GetLevelsAsync(receipt.Lines.Select(l => l.ProductId).ToList(), false, ct), ct));
+            live?.PublishStock(await ReadAsync(
+                async (db, clock) => await (await StockAsync(db, clock, ct)).GetLevelsAsync(receipt.Lines.Select(l => l.ProductId).ToList(), false, ct), ct));
         }
 
         return receipt;
@@ -578,7 +587,13 @@ public sealed partial class LocalFirstGymApi : ILocalFirstApi, IAsyncDisposable
     public async Task<ShiftDto> OpenShiftAsync(OpenShiftRequest request, CancellationToken ct = default)
     {
         ArgumentNullException.ThrowIfNull(request);
-        var result = await WriteAsync(SyncOpKinds.ShiftOpen, request, request.Station, ct: ct);
+        if (SectionId is { } section && request.CashBoxId is null)
+        {
+            request = request with { CashBoxId = await ReadAsync((db, clock) => new CashBook(db, clock).BoxOfSectionAsync(section, ct), ct) };
+        }
+
+        var kind = store.Scope == ModelScope.Reception ? SyncOpKinds.ReceptionShiftOpen : SyncOpKinds.ShiftOpen;
+        var result = await WriteAsync(kind, request, request.Station, ct: ct);
         if (result.Applied && result.Server!.Outcome?.ShiftId is { } shiftId
             && await TryReadAsync((db, clock) => Shifts(db, clock).GetAsync(shiftId, ct), ct) is { } shift)
         {
@@ -600,7 +615,8 @@ public sealed partial class LocalFirstGymApi : ILocalFirstApi, IAsyncDisposable
     public async Task<ShiftSummaryDto> CloseShiftAsync(int id, CloseShiftRequest request, CancellationToken ct = default)
     {
         ArgumentNullException.ThrowIfNull(request);
-        var result = await WriteAsync(SyncOpKinds.ShiftClose, new ShiftCloseOp(id > 0 ? id : null, request), StationName, ct: ct);
+        var kind = store.Scope == ModelScope.Reception ? SyncOpKinds.ReceptionShiftClose : SyncOpKinds.ShiftClose;
+        var result = await WriteAsync(kind, new ShiftCloseOp(id > 0 ? id : null, request), StationName, ct: ct);
         var summary = (ShiftSummaryDto)result.Local!;
         if (result.Applied && result.Server!.Outcome?.ShiftId is { } shiftId
             && await TryReadAsync(async (db, clock) => await Shifts(db, clock).GetSummaryAsync(shiftId, Me.Id, await AllSalesAsync(db, clock, ct), ct), ct) is { } synced)
@@ -708,7 +724,46 @@ public sealed partial class LocalFirstGymApi : ILocalFirstApi, IAsyncDisposable
         return new MemberService(db, clock, settings, new ExchangeRateService(db, clock, settings));
     }
 
-    private static ProductService Products(GymDbContext db, GymClock clock) => new(db, clock, new SettingsService(db, clock));
+    // A1: a till sells and shows the stock of its own section's warehouse.
+
+    /// <summary>The section this PC works for (A1), set by the app from the PC's settings; null: the app's own (Cafeteria or Reception).</summary>
+    public int? SectionId { get; set; }
+
+    private int OwnSection => SectionId ?? (store.Scope == ModelScope.Reception ? AccountingIds.ReceptionSection : AccountingIds.CafeteriaSection);
+
+    /// <summary>The warehouse of this PC's section, from this PC's copy (the cafeteria's until it is downloaded).</summary>
+    private async Task<int> WarehouseIdAsync(GymDbContext db, CancellationToken ct)
+    {
+        var section = OwnSection;
+        return await db.Sections.AsNoTracking().Where(s => s.Id == section).Select(s => s.WarehouseId).FirstOrDefaultAsync(ct) ?? AccountingIds.CafeteriaWarehouse;
+    }
+
+    private Task<int> WarehouseIdAsync(CancellationToken ct) => ReadAsync(db => WarehouseIdAsync(db, ct), ct);
+
+    private async Task<ProductService> ProductsAsync(GymDbContext db, GymClock clock, CancellationToken ct) =>
+        new(db, clock, new SettingsService(db, clock)) { WarehouseId = await WarehouseIdAsync(db, ct) };
+
+    private async Task<StockService> StockAsync(GymDbContext db, GymClock clock, CancellationToken ct, int? warehouseId = null) =>
+        new(db, clock) { WarehouseId = warehouseId ?? await WarehouseIdAsync(db, ct) };
+
+    /// <summary>
+    /// The sale with this PC's section and warehouse. On account: the login needs the permission, and a person added on
+    /// this PC that the server does not know yet is sent by name and phone.
+    /// </summary>
+    private async Task<CreateSaleRequest> PlacedAsync(CreateSaleRequest request, CancellationToken ct)
+    {
+        if (request.OnAccount is { } account)
+        {
+            await EnsureAllowedAsync(PermissionNames.CafeteriaOnAccount, ct);
+            if (account.PersonId is { } personId && personId <= 0
+                && await ReadAsync(db => db.People.AsNoTracking().FirstOrDefaultAsync(p => p.Id == personId, ct), ct) is { } person)
+            {
+                request = request with { OnAccount = new OnAccountRequest(PersonName: person.Name, PersonPhone: person.Phone) };
+            }
+        }
+
+        return request with { SectionId = request.SectionId ?? OwnSection, WarehouseId = request.WarehouseId ?? await WarehouseIdAsync(ct) };
+    }
 
     private static SalesService Sales(GymDbContext db, GymClock clock) =>
         new(db, clock, new StockService(db, clock), new ExchangeRateService(db, clock, new SettingsService(db, clock)));
@@ -845,8 +900,8 @@ public sealed partial class LocalFirstGymApi : ILocalFirstApi, IAsyncDisposable
     private Task<string?> ProductNameAsync(int productId, CancellationToken ct) =>
         ReadAsync<string?>(db => db.Products.AsNoTracking().Where(p => p.Id == productId).Select(p => p.NameEn).FirstOrDefaultAsync(ct), ct);
 
-    private async Task<StockLevelDto> LevelAsync(int productId, CancellationToken ct) =>
-        (await ReadAsync((db, clock) => new StockService(db, clock).GetLevelsAsync([productId], false, ct), ct)).SingleOrDefault()
+    private async Task<StockLevelDto> LevelAsync(int productId, CancellationToken ct, int? warehouseId = null) =>
+        (await ReadAsync(async (db, clock) => await (await StockAsync(db, clock, ct, warehouseId)).GetLevelsAsync([productId], false, ct), ct)).SingleOrDefault()
         ?? throw new GymApiException(HttpStatusCode.NotFound, "product_not_found", $"Product {productId} does not exist.");
 
     /// <summary>A business error of a local service, as the server would answer it (status, code, problem JSON).</summary>

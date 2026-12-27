@@ -250,6 +250,8 @@ public sealed class PayrollService(GymDbContext db, GymClock clock, SettingsServ
         ArgumentNullException.ThrowIfNull(request);
         await using var transaction = await Transactions.BeginAsync(db, ct);
         await EnsureNotPaidAsync(year, month, ct);
+        await MonthGuard.EnsureOpenAsync(db, ct, request.PaidOn ?? clock.Today);
+        var box = request.CashBoxId is { } boxId ? await new CashBook(db, clock).FindBoxAsync(boxId, ct) : null;
         var draft = await DraftAsync(year, month, ct);
         var details = await DetailsAsync(year, month, draft.Currency, draft.Lines.Select(l => l.StaffId).ToList(), ct);
         var paidOn = request.PaidOn ?? clock.Today;
@@ -297,16 +299,86 @@ public sealed class PayrollService(GymDbContext db, GymClock clock, SettingsServ
             Currency = draft.Currency,
             Note = string.Create(System.Globalization.CultureInfo.InvariantCulture, $"Payroll {month:D2}/{year}"),
             PayrollRunId = run.Id,
+            CashBoxId = box?.Id,
             CreatedById = byId,
             CreatedAt = clock.UtcNow,
         };
         db.Expenses.Add(expense);
         await db.SaveChangesAsync(ct);
         run.ExpenseId = expense.Id;
+        await PayOutAsync(run, draft, expense, box, ct);
         await db.SaveChangesAsync(ct);
         await transaction.CommitAsync(ct);
         return await GetAsync(year, month, ct);
     }
+
+    /// <summary>
+    /// A1: the cash leaves the box (the net less what is taken for debts), and each debt goes down by its part. The salary
+    /// cost stays the whole net.
+    /// </summary>
+    private async Task PayOutAsync(PayrollRun run, PayrollDto draft, Expense expense, CashBox? box, CancellationToken ct)
+    {
+        var book = new CashBook(db, clock);
+        var debts = new DebtService(db, clock);
+        var rate = await book.RateOnAsync(clock.Today, ct);
+        foreach (var line in draft.Lines.Where(l => l.DebtDeduction > 0 && l.Debt is not null))
+        {
+            debts.SettleByPayroll(line.StaffId, line.Debt!, line.DebtDeduction, run, run.PaidOn, rate);
+        }
+
+        if (box is not null && draft.TotalToPay > 0)
+        {
+            var movement = await book.AddAsync(box.Id, CashMovementType.Payroll, draft.Currency, -draft.TotalToPay, run.PaidById, run.PaidOn, note: expense.Note, ct: ct);
+            movement.PayrollRunId = run.Id;
+            movement.ExpenseId = expense.Id;
+        }
+    }
+
+    /// <summary>What a month's draft takes of a staff member's debt (A1): the manager's amount, or null: back to the proposal.</summary>
+    public async Task<PayrollDto> SetDebtAsync(int year, int month, int staffId, SetPayrollDebtRequest request, CancellationToken ct = default)
+    {
+        ArgumentNullException.ThrowIfNull(request);
+        PayrollRules.Month(year, month);
+        await EnsureNotPaidAsync(year, month, ct);
+        await staffService.EnsureExistsAsync(staffId, ct);
+        var row = await db.PayrollDebts.FirstOrDefaultAsync(d => d.Year == year && d.Month == month && d.StaffId == staffId, ct);
+        if (request.Amount is { } typed)
+        {
+            var currency = await settings.GetInputCurrencyAsync(ct);
+            var amount = CurrencyRules.CheckAmount(typed, currency, "Amount");
+            if (row is null)
+            {
+                row = new PayrollDebt { Year = year, Month = month, StaffId = staffId };
+                db.PayrollDebts.Add(row);
+            }
+
+            row.Amount = amount;
+            row.Currency = currency;
+        }
+        else if (row is not null)
+        {
+            db.PayrollDebts.Remove(row);
+        }
+
+        await db.SaveChangesOrConflictAsync(ct);
+        return await GetAsync(year, month, ct);
+    }
+
+    /// <summary>A draft line with the person's debt and what is taken of it: the manager's amount (never more than the debt), else all of it up to the net.</summary>
+    private static PayrollLineDto WithDebt(PayrollLineDto line, CurrencyAmounts? debt, PayrollDebt? chosen, Currency currency, decimal? rate, int? sectionId)
+    {
+        if (debt is null)
+        {
+            return line with { SectionId = sectionId };
+        }
+
+        var worth = Math.Max(0, CashBook.Currencies.Where(c => debt.In(c) > 0).Sum(c => DebtService.WorthOf(debt.In(c), c, currency, rate)));
+        var taken = chosen is null ? Math.Max(0, line.Net) : DebtService.WorthOf(chosen.Amount, chosen.Currency, currency, rate);
+        return line with { SectionId = sectionId, Debt = debt, DebtDeduction = CurrencyRules.Round(Math.Min(worth, taken), currency) };
+    }
+
+    /// <summary>What a paid line cost: gross less the deductions (the debt taken off does not change it).</summary>
+    internal static decimal NetOf(PayrollLine l) => LineToDto(l).Net;
 
     /// <summary>One employee's payslip: a paid month reads only what was frozen when it was paid; a draft is computed now.</summary>
     public async Task<PayslipDto> PayslipAsync(int year, int month, int staffId, CancellationToken ct = default)
@@ -372,8 +444,13 @@ public sealed class PayrollService(GymDbContext db, GymClock clock, SettingsServ
             .Where(p => p.Step == PenaltyStep.Deduction && p.Date >= from && p.Date <= to)
             .ToListAsync(ct);
         var rules = await db.PayRules.AsNoTracking().Include(r => r.Type).Where(r => r.IsActive).OrderBy(r => r.Id).ToListAsync(ct);
+        var debts = await DebtService.StaffBalancesAsync(db, ct);
+        var chosen = await db.PayrollDebts.AsNoTracking().Where(d => d.Year == year && d.Month == month).ToDictionaryAsync(d => d.StaffId, ct);
+        var rate = await new CashBook(db, clock).RateOnAsync(clock.Today, ct);
         var lines = calendar.PeopleOf(from, to)
-            .Select(person => Line(calendar, person, from, to, currency, money, positions, pay.GetValueOrDefault(person.Id), adjustments, penalties, rules))
+            .Select(person => WithDebt(
+                Line(calendar, person, from, to, currency, money, positions, pay.GetValueOrDefault(person.Id), adjustments, penalties, rules),
+                debts.GetValueOrDefault(person.Id), chosen.GetValueOrDefault(person.Id), currency, rate, person.SectionId))
             .ToList();
         return new PayrollDto(year, month, from, to, PayrollStatus.Draft, currency, lines);
     }
@@ -498,7 +575,9 @@ public sealed class PayrollService(GymDbContext db, GymClock clock, SettingsServ
             .ToList(),
         FrozenItems(l.Details),
         l.RuleAllowances,
-        l.RuleDeductions);
+        l.RuleDeductions,
+        l.DebtDeduction,
+        SectionId: l.SectionId);
 
     /// <summary>The pay rule lines a paid line was paid with (in its frozen details).</summary>
     private static IReadOnlyList<PayrollItemDto>? FrozenItems(string? details)
@@ -570,6 +649,8 @@ public sealed class PayrollService(GymDbContext db, GymClock clock, SettingsServ
         UnpaidLeaveDeduction = l.UnpaidLeaveDeduction,
         RuleAllowances = l.RuleAllowances,
         RuleDeductions = l.RuleDeductions,
+        DebtDeduction = l.DebtDeduction,
+        SectionId = l.SectionId,
         TargetMinutes = l.TargetMinutes,
         WorkedMinutes = l.WorkedMinutes,
         Notices = string.Join(',', l.Notices),

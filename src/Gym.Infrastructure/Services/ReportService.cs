@@ -62,7 +62,8 @@ public sealed class ReportService(GymDbContext db, GymClock clock, SettingsServi
                 .OrderByDescending(s => s.Total).ThenBy(s => s.StaffName)
                 .ToList(),
             CurrencyTotals.Of(rows.Select(r => (r.Currency, r.PaidAmount, r.Value))),
-            money.Target);
+            money.Target,
+            (await RefundService.ValuesAsync(db, from, to, money, ct)).Where(r => r.Kind is not null).Sum(r => r.Value));
     }
 
     public async Task<AttendanceReportDto> AttendanceAsync(DateOnly from, DateOnly to, CancellationToken ct = default)
@@ -137,6 +138,7 @@ public sealed class ReportService(GymDbContext db, GymClock clock, SettingsServi
                 .OrderByDescending(s => s.Total).ThenBy(s => s.StaffName)
                 .ToList(),
             CurrencyTotals.Of(sales.Select(s => (s.Currency, s.PaidAmount, values[s.Id]))),
-            money.Target);
+            money.Target,
+            (await RefundService.ValuesAsync(db, from, to, money, ct)).Where(r => r.Kind is null).Sum(r => r.Value));
     }
 }

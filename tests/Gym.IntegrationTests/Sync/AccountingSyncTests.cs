@@ -1,0 +1,128 @@
+using Gym.Client;
+using Gym.IntegrationTests.Api;
+using Gym.Infrastructure.Sync;
+using Xunit.Abstractions;
+
+namespace Gym.IntegrationTests.Sync;
+
+/// <summary>
+/// A1 on real stations: a reception shift with its subscriptions, a till of the bar with its own warehouse and box, a sale on
+/// account to a new person, all made offline, and work of an older app without the new fields. Each station ends up with
+/// the server's rows.
+/// </summary>
+public sealed class AccountingSyncTests(ApiFactory fx, ITestOutputHelper output) : IClassFixture<ApiFactory>
+{
+    [Fact]
+    public async Task A_reception_pc_opens_sells_and_closes_its_shift_offline()
+    {
+        fx.Time.Set(TestTimeProvider.DefaultStart.AddDays(1));
+        var admin = await fx.AdminAsync();
+        var (_, staff) = await fx.StaffAsync(StaffRole.Reception);
+        var plan = await admin.PlanIdAsync(1);
+        var station = await StationHarness.OpenAsync(fx, ModelScope.Reception, "Reception A");
+        try
+        {
+            await station.LoginAsync(staff.Username!, ApiFactory.StaffPassword);
+            station.Offline = true;
+            var place = await station.Api.GetWorkplaceAsync();
+            Assert.Equal((AccountingIds.ReceptionSection, AccountingIds.ReceptionBox), (place.Section.Id, place.CashBox.Id));
+
+            var shift = await station.Api.OpenShiftAsync(new OpenShiftRequest("Reception A", Opening: new CurrencyAmounts(10m)));
+            var member = await station.Api.CreateMemberAsync(new CreateMemberRequest("Offline", "Payer", NationalNo: TestData.NationalNo(), PlanId: plan));
+            await station.Api.RenewMemberAsync(member.Id, plan);
+            var price = (await station.Api.GetPlansAsync()).Single(p => p.Id == plan).Price;
+            var local = await station.Api.CloseShiftAsync(shift.Id, new CloseShiftRequest(Counted: new CurrencyAmounts(10m + (2 * price))));
+            Assert.Equal((10m + (2 * price), 0m), (local.ExpectedCash, local.CashDifference));
+
+            station.Offline = false;
+            Assert.True(await station.Api.Sync.SyncNowAsync());
+            Assert.Empty(station.Api.Sync.Attention);
+            var shiftOnServer = Assert.Single(await admin.GetShiftsAsync(fx.Today, fx.Today, staff.Id));
+            var server = await admin.GetShiftSummaryAsync(shiftOnServer.Id);
+            Assert.Equal((local.ExpectedCash, 0m), (server.ExpectedCash, server.CashDifference));
+            Assert.Equal(10m + (2 * price), (await admin.GetCashBoxesAsync()).Single(b => b.Id == AccountingIds.ReceptionBox).Balance.Usd);
+            output.WriteLine($"{await Compare.AssertSameAsync(fx, station)} reception rows identical.");
+        }
+        finally
+        {
+            await station.DisposeAsync();
+            station.DeleteFiles();
+        }
+    }
+
+    [Fact]
+    public async Task A_bar_till_sells_offline_from_its_own_warehouse_into_its_own_box_and_on_account()
+    {
+        fx.Time.Set(TestTimeProvider.DefaultStart.AddDays(2));
+        var admin = await fx.AdminAsync();
+        var (_, cashier) = await fx.StaffAsync(StaffRole.Cashier);
+        var item = await admin.NewProductAsync(price: 3m, stock: 10); // in the cafeteria warehouse
+        await admin.StockInAsync(new StockInRequest(item.Id, 4, WarehouseId: AccountingIds.BarWarehouse));
+        var station = await StationHarness.OpenAsync(fx, ModelScope.Cafeteria, "Bar");
+        try
+        {
+            station.Api.SectionId = AccountingIds.BarSection;
+            await station.LoginAsync(cashier.Username!, ApiFactory.StaffPassword);
+            Assert.Equal(4m, (await station.Api.GetProductAsync(item.Id)).Stock);
+            Assert.Equal(14m, (await admin.GetProductAsync(item.Id)).Stock);
+
+            station.Offline = true;
+            var shift = await station.Api.OpenShiftAsync(new OpenShiftRequest("Bar", Opening: CurrencyAmounts.Zero));
+            Assert.Equal(AccountingIds.BarBox, shift.CashBoxId);
+            await station.Api.CreateSaleAsync(new CreateSaleRequest("Bar", [new(item.Id, 1)]));
+            await station.Api.CreateSaleAsync(new CreateSaleRequest("Bar", [new(item.Id, 1)], OnAccount: new OnAccountRequest(PersonName: "Bar visitor")));
+            var person = Assert.Single(await station.Api.GetPeopleAsync(), p => p.Name == "Bar visitor");
+            await station.Api.CreateSaleAsync(new CreateSaleRequest("Bar", [new(item.Id, 1)], OnAccount: new OnAccountRequest(PersonId: person.Id)));
+            Assert.Equal(1m, (await station.Api.GetProductAsync(item.Id)).Stock);
+            var summary = await station.Api.CloseShiftAsync(shift.Id, new CloseShiftRequest(Counted: new CurrencyAmounts(3m)));
+            Assert.Equal((9m, 6m, 3m, 0m), (summary.SalesTotal, summary.OnAccountTotal, summary.ExpectedCash, summary.CashDifference));
+
+            station.Offline = false;
+            Assert.True(await station.Api.Sync.SyncNowAsync());
+            Assert.Empty(station.Api.Sync.Attention);
+            Assert.Equal(6m, Assert.Single(await admin.GetDebtorsAsync(), d => d.Name == "Bar visitor").Balance.Usd);
+            Assert.Equal(3m, (await admin.GetCashBoxesAsync()).Single(b => b.Id == AccountingIds.BarBox).Balance.Usd);
+            Assert.Equal(1m, (await admin.GetWarehouseStockAsync()).Rows.Single(r => r.ProductId == item.Id).QuantityIn(AccountingIds.BarWarehouse));
+            output.WriteLine($"{await Compare.AssertSameAsync(fx, station)} cafeteria rows identical.");
+        }
+        finally
+        {
+            await station.DisposeAsync();
+            station.DeleteFiles();
+        }
+    }
+
+    /// <summary>What a v0.8 till had queued: a shift, a sale and a close without any A1 field.</summary>
+    [Fact]
+    public async Task Work_queued_by_an_older_app_is_applied_with_the_cafeterias_box_and_warehouse_also_in_a_closed_month()
+    {
+        fx.Time.Set(TestTimeProvider.DefaultStart.AddDays(10));
+        var admin = await fx.AdminAsync();
+        var (client, cashier) = await fx.StaffAsync(StaffRole.Cashier);
+        var item = await admin.NewProductAsync(price: 3m, stock: 10);
+        await admin.CloseMonthAsync(fx.Today.Year, fx.Today.Month, new MonthCloseRequest());
+        try
+        {
+            var at = fx.Time.GetUtcNow().UtcDateTime.AddHours(-2);
+            SyncOperationDto Op(string kind, int minutes, string json) =>
+                new(Guid.NewGuid(), kind, at.AddMinutes(minutes), cashier.Id, true, System.Text.Json.JsonDocument.Parse(json).RootElement.Clone());
+            var response = await client.PushSyncAsync(new SyncPushRequest("old-till", "Old till", SyncScopeNames.Cafeteria,
+            [
+                Op(SyncOpKinds.ShiftOpen, 0, """{"station":"Old till","openingCash":5}"""),
+                Op(SyncOpKinds.SaleCreate, 5, $$"""{"sale":{"station":"Old till","lines":[{"productId":{{item.Id}},"quantity":2}]},"localNumber":"O-1"}"""),
+                Op(SyncOpKinds.ShiftClose, 30, """{"close":{"closingCash":11}}"""),
+            ]));
+            Assert.All(response.Results, r => Assert.Equal(SyncOpStatus.Applied, r.Status));
+
+            var sale = await admin.GetSaleAsync(Assert.Single(await admin.GetSalesAsync(fx.Today, fx.Today, cashier.Id)).Id);
+            Assert.Equal((3, 4, 3), (sale.SectionId, sale.CashBoxId, sale.WarehouseId));
+            var shift = await admin.GetShiftSummaryAsync(sale.ShiftId!.Value);
+            Assert.Equal((4, 11m, 0m), (shift.Shift.CashBoxId, shift.ExpectedCash, shift.CashDifference));
+            Assert.Contains(await admin.GetAlertsAsync(), a => a.Kind == AlertKinds.LateInClosedMonth);
+        }
+        finally
+        {
+            await admin.ReopenMonthAsync(fx.Today.Year, fx.Today.Month, new MonthCloseRequest());
+        }
+    }
+}

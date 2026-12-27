@@ -41,6 +41,31 @@ internal sealed class StationLive : ILiveConnection
         _ = CloseQuietlyAsync(old);
     }
 
+    /// <summary>
+    /// A1: this PC's own stock levels of the products given (its section's warehouse); the server's event has the stock of
+    /// all warehouses together. Null: the server's levels are shown as they are.
+    /// </summary>
+    public Func<IReadOnlyCollection<int>, Task<IReadOnlyList<StockLevelDto>>>? OwnLevels { get; init; }
+
+    private async Task RaiseStockAsync(StockChangedEvent e)
+    {
+        if (OwnLevels is { } read)
+        {
+            try
+            {
+                e = new StockChangedEvent(await read(e.Products.Select(p => p.ProductId).ToList()).ConfigureAwait(false));
+            }
+#pragma warning disable CA1031 // The database may just be closing: the page reloads at the next change.
+            catch (Exception)
+#pragma warning restore CA1031
+            {
+                return;
+            }
+        }
+
+        StockChanged?.Invoke(e);
+    }
+
     private static async Task CloseQuietlyAsync(ILiveConnection old)
     {
         try
@@ -77,7 +102,7 @@ internal sealed class StationLive : ILiveConnection
             }
         };
         source.MemberChanged += e => HoldIf(Current(), () => MemberChanged?.Invoke(e));
-        source.StockChanged += e => HoldIf(Current(), () => StockChanged?.Invoke(e));
+        source.StockChanged += e => HoldIf(Current(), () => _ = RaiseStockAsync(e));
         source.ProductChanged += e => HoldIf(Current(), () => ProductChanged?.Invoke(e));
         source.SaleCompleted += e => HoldIf(Current(), () => SaleCompleted?.Invoke(e));
         source.SettingsChanged += e => HoldIf(Current(), () => SettingsChanged?.Invoke(e));

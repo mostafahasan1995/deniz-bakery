@@ -43,7 +43,10 @@ public class StockMovement
     public Product? Product { get; set; }
 
     /// <summary>Positive for stock-in, negative for a sale, either sign for an adjustment.</summary>
-    public int Quantity { get; set; }
+    public decimal Quantity { get; set; }
+
+    /// <summary>The warehouse it changed (A1; everything before A1 was in the cafeteria's).</summary>
+    public int WarehouseId { get; set; } = AccountingIds.CafeteriaWarehouse;
 
     public StockMovementType Type { get; set; }
 

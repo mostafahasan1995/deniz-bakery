@@ -54,6 +54,26 @@ public class Sale
     /// <summary>How the customer paid (H2, <c>payment_methods</c>); null: cash.</summary>
     public int? PaymentMethodId { get; set; }
 
+    /// <summary>The section that sold it (A1; null: before A1, the cafeteria).</summary>
+    public int? SectionId { get; set; }
+
+    /// <summary>The box the money went to (A1; null: before A1, or on account).</summary>
+    public int? CashBoxId { get; set; }
+
+    /// <summary>Where the goods came from (A1; null: before A1, the cafeteria warehouse).</summary>
+    public int? WarehouseId { get; set; }
+
+    /// <summary>On account of a staff member (A1): nothing was paid, <see cref="PaidAmount"/> is what he owes for it.</summary>
+    public int? DebtorStaffId { get; set; }
+
+    /// <summary>On account of another person (A1).</summary>
+    public int? DebtorPersonId { get; set; }
+
+    /// <summary>The name of the one it is on account of (A1).</summary>
+    public string? DebtorName { get; set; }
+
+    public bool IsOnAccount => DebtorName is not null;
+
     public List<SaleLine> Lines { get; set; } = [];
 
     /// <summary>The change in <see cref="Currency"/>.</summary>

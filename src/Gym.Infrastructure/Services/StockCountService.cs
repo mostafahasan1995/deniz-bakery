@@ -36,14 +36,15 @@ public sealed class StockCountService(GymDbContext db, GymClock clock, SettingsS
                 c.Id, c.Status, c.CategoryId, c.StartedAt, names.GetValueOrDefault(c.StartedById, ""), c.ClosedAt,
                 c.ClosedById is { } by ? names.GetValueOrDefault(by) : null, c.Note, c.Currency, own.Count, counted.Count,
                 counted.Count(l => l.CountedQuantity != l.SystemQuantity),
-                counted.Sum(l => l.CountedQuantity!.Value - l.SystemQuantity),
-                counted.Sum(l => StockCountRules.DifferenceValue(l.SystemQuantity, l.CountedQuantity, l.UnitPrice)));
+                QuantityRules.Trim(counted.Sum(l => l.CountedQuantity!.Value - l.SystemQuantity)),
+                counted.Sum(l => StockCountRules.DifferenceValue(l.SystemQuantity, l.CountedQuantity, l.UnitPrice)), c.WarehouseId);
         }).ToList();
     }
 
     public async Task<StockCountDto> GetAsync(int id, CancellationToken ct = default)
     {
         var count = await db.StockCounts.AsNoTracking().FirstOrDefaultAsync(c => c.Id == id, ct) ?? throw NotFound(id);
+        var warehouse = count.WarehouseId;
         var lines = await db.StockCountLines.AsNoTracking()
             .Where(l => l.CountId == id)
             .Select(l => new
@@ -56,24 +57,26 @@ public sealed class StockCountService(GymDbContext db, GymClock clock, SettingsS
                 CategoryNameAr = l.Product.Category.NameAr,
                 CategorySort = l.Product.Category.SortOrder,
                 l.Product.Barcode,
-                Stock = l.Product.Movements.Sum(m => m.Quantity),
+                l.Product.Unit,
+                Stock = l.Product.Movements.Where(m => m.WarehouseId == warehouse).Sum(m => m.Quantity),
             })
             .ToListAsync(ct);
         var names = await NamesAsync(ct);
         var dtos = lines
             .OrderBy(l => l.CategorySort).ThenBy(l => l.CategoryId).ThenBy(l => l.NameEn, StringComparer.OrdinalIgnoreCase).ThenBy(l => l.Line.ProductId)
             .Select(l => new StockCountLineDto(
-                l.Line.ProductId, l.NameEn, l.NameAr, l.CategoryId, l.CategoryNameEn, l.CategoryNameAr, l.Barcode, l.Line.SystemQuantity,
-                l.Line.CountedQuantity, l.Line.UnitPrice, l.Stock, l.Line.CountedAt, l.Line.CountedById is { } by ? names.GetValueOrDefault(by) : null))
+                l.Line.ProductId, l.NameEn, l.NameAr, l.CategoryId, l.CategoryNameEn, l.CategoryNameAr, l.Barcode, QuantityRules.Trim(l.Line.SystemQuantity),
+                l.Line.CountedQuantity is { } counted ? QuantityRules.Trim(counted) : null, l.Line.UnitPrice, QuantityRules.Trim(l.Stock), l.Line.CountedAt,
+                l.Line.CountedById is { } by ? names.GetValueOrDefault(by) : null, l.Unit))
             .ToList();
         return new StockCountDto(
             count.Id, count.Status, count.CategoryId, count.StartedAt, names.GetValueOrDefault(count.StartedById, ""), count.ClosedAt,
-            count.ClosedById is { } closer ? names.GetValueOrDefault(closer) : null, count.Note, count.Currency, dtos);
+            count.ClosedById is { } closer ? names.GetValueOrDefault(closer) : null, count.Note, count.Currency, dtos, count.WarehouseId);
     }
 
     /// <summary>
-    /// A new count: every active item (or one category's) and every inactive item that still has stock, with its system
-    /// quantity and price now. Several counts may be open at once (e.g. one per category).
+    /// A new count of one warehouse (A1; the cafeteria's when none is given): every active item that tracks stock (or one
+    /// category's) and every inactive item that still has stock there, with its system quantity and price now. Several counts may be open at once (e.g. one per category).
     /// </summary>
     public async Task<StockCountDto> StartAsync(StartStockCountRequest request, int staffId, CancellationToken ct = default)
     {
@@ -83,14 +86,21 @@ public sealed class StockCountService(GymDbContext db, GymClock clock, SettingsS
             throw new NotFoundException("category_not_found", $"Category {categoryId} does not exist.");
         }
 
+        var warehouse = request.WarehouseId ?? AccountingIds.CafeteriaWarehouse;
+        if (!await db.Warehouses.AnyAsync(w => w.Id == warehouse, ct))
+        {
+            throw new NotFoundException("warehouse_not_found", $"Warehouse {warehouse} does not exist.");
+        }
+
         var products = await db.Products.AsNoTracking()
-            .Where(p => request.CategoryId == null || p.CategoryId == request.CategoryId)
-            .Select(p => new { p.Id, p.IsActive, p.Price, Stock = p.Movements.Sum(m => m.Quantity) })
+            .Where(p => p.TracksStock && (request.CategoryId == null || p.CategoryId == request.CategoryId))
+            .Select(p => new { p.Id, p.IsActive, p.Price, Stock = p.Movements.Where(m => m.WarehouseId == warehouse).Sum(m => m.Quantity) })
             .ToListAsync(ct);
         var count = new StockCount
         {
             Status = StockCountStatus.Open,
             CategoryId = request.CategoryId,
+            WarehouseId = warehouse,
             StartedAt = clock.UtcNow,
             StartedById = staffId,
             Note = Guard.Optional(request.Note, "Note", StockCount.NoteMaxLength),
@@ -122,14 +132,14 @@ public sealed class StockCountService(GymDbContext db, GymClock clock, SettingsS
         {
             var product = await db.Products.AsNoTracking()
                 .Where(p => p.Id == productId)
-                .Select(p => new { p.Price, Stock = p.Movements.Sum(m => m.Quantity) })
+                .Select(p => new { p.Price, Stock = p.Movements.Where(m => m.WarehouseId == count.WarehouseId).Sum(m => m.Quantity) })
                 .FirstOrDefaultAsync(ct)
                 ?? throw new NotFoundException("product_not_found", $"Product {productId} does not exist.");
             line = new StockCountLine { CountId = count.Id, ProductId = productId, SystemQuantity = product.Stock, UnitPrice = product.Price };
             db.StockCountLines.Add(line);
         }
 
-        line.CountedQuantity = (int?)request.CountedQuantity;
+        line.CountedQuantity = request.CountedQuantity is { } typed ? QuantityRules.Round(typed) : null;
         line.CountedAt = request.CountedQuantity is null ? null : clock.UtcNow;
         line.CountedById = request.CountedQuantity is null ? null : staffId;
         await db.SaveChangesAsync(ct);
@@ -171,6 +181,7 @@ public sealed class StockCountService(GymDbContext db, GymClock clock, SettingsS
             db.StockMovements.Add(new StockMovement
             {
                 ProductId = line.ProductId,
+                WarehouseId = count.WarehouseId,
                 Quantity = difference,
                 Type = StockMovementType.CountAdjustment,
                 Note = text,
@@ -224,7 +235,7 @@ public sealed class StockCountService(GymDbContext db, GymClock clock, SettingsS
         return rows
             .OrderBy(r => r.AppliedAt).ThenBy(r => r.Id).ThenBy(r => r.NameEn, StringComparer.OrdinalIgnoreCase)
             .Select(r => new StockCountDifferenceDto(
-                r.Id, r.AppliedAt, r.ProductId, r.NameEn, r.NameAr, r.Counted - r.SystemQuantity,
+                r.Id, r.AppliedAt, r.ProductId, r.NameEn, r.NameAr, QuantityRules.Trim(r.Counted - r.SystemQuantity),
                 money.Amount(r.Currency, (r.Counted - r.SystemQuantity) * r.UnitPrice, null, r.AppliedAt)))
             .ToList();
     }

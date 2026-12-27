@@ -18,6 +18,8 @@ internal sealed class StockCountConfiguration : IEntityTypeConfiguration<StockCo
         b.HasOne<ProductCategory>().WithMany().HasForeignKey(c => c.CategoryId).OnDelete(DeleteBehavior.Restrict);
         b.HasOne<StaffMember>().WithMany().HasForeignKey(c => c.StartedById).OnDelete(DeleteBehavior.Restrict);
         b.HasOne<StaffMember>().WithMany().HasForeignKey(c => c.ClosedById).OnDelete(DeleteBehavior.Restrict);
+        b.Property(c => c.WarehouseId).HasDefaultValue(AccountingIds.CafeteriaWarehouse);
+        b.HasOne<Warehouse>().WithMany().HasForeignKey(c => c.WarehouseId).OnDelete(DeleteBehavior.Restrict);
         b.HasMany(c => c.Lines).WithOne().HasForeignKey(l => l.CountId).OnDelete(DeleteBehavior.Cascade);
         b.HasIndex(c => c.StartedAt);
         b.HasIndex(c => c.ClosedAt);
@@ -34,6 +36,8 @@ internal sealed class StockCountLineConfiguration : IEntityTypeConfiguration<Sto
             t.HasCheckConstraint("ck_stock_count_lines_price", "unit_price >= 0");
         });
         b.HasKey(l => l.Id);
+        b.Property(l => l.SystemQuantity).HasPrecision(14, QuantityRules.Decimals);
+        b.Property(l => l.CountedQuantity).HasPrecision(14, QuantityRules.Decimals);
         b.HasOne(l => l.Product).WithMany().HasForeignKey(l => l.ProductId).OnDelete(DeleteBehavior.Restrict);
         b.HasOne<StaffMember>().WithMany().HasForeignKey(l => l.CountedById).OnDelete(DeleteBehavior.Restrict);
         b.HasIndex(l => new { l.CountId, l.ProductId }).IsUnique().HasDatabaseName("ux_stock_count_lines_product");

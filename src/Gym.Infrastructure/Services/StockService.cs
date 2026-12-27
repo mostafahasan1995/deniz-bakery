@@ -1,24 +1,31 @@
 namespace Gym.Infrastructure.Services;
 
-/// <summary>Stock-in, adjustments and stock levels. Current stock = sum of the stock movements.</summary>
+/// <summary>
+/// Stock-in, adjustments and stock levels. Current stock = sum of the stock movements, per warehouse (A1) or in all of them.
+/// </summary>
 public sealed class StockService(GymDbContext db, GymClock clock)
 {
     public const int MaxStockIn = 1_000_000;
     public const int MaxListSize = 1000;
 
+    /// <summary>A station: the stock of its own warehouse is shown, and its stock-in goes there. Null (the server): all warehouses.</summary>
+    public int? WarehouseId { get; init; }
+
     public async Task<StockLevelDto> StockInAsync(StockInRequest request, int staffId, CancellationToken ct = default)
     {
         ArgumentNullException.ThrowIfNull(request);
-        var quantity = Guard.Range((int)request.Quantity, "Quantity", 1, MaxStockIn);
+        var quantity = QuantityRules.CheckPositive(request.Quantity);
         var note = Guard.Optional(request.Note, "Note", StockMovement.NoteMaxLength);
         if (!await db.Products.AnyAsync(p => p.Id == request.ProductId, ct))
         {
             throw ProductService.ProductNotFound(request.ProductId);
         }
 
+        var warehouse = await WarehouseOfAsync(request.WarehouseId, ct);
         db.StockMovements.Add(new StockMovement
         {
             ProductId = request.ProductId,
+            WarehouseId = warehouse,
             Quantity = quantity,
             Type = StockMovementType.StockIn,
             Note = note,
@@ -49,14 +56,16 @@ public sealed class StockService(GymDbContext db, GymClock clock)
             throw ProductService.ProductNotFound(request.ProductId);
         }
 
-        var current = (await CurrentStockAsync([request.ProductId], ct)).GetValueOrDefault(request.ProductId);
-        var delta = StockRules.AdjustmentDelta(current, request.Delta, request.CountedQuantity, allowNegative);
+        var warehouse = await WarehouseOfAsync(request.WarehouseId, ct);
+        var current = (await CurrentStockAsync([request.ProductId], warehouse, ct)).GetValueOrDefault(request.ProductId);
+        var delta = StockRules.AdjustmentDelta(current, Rounded(request.Delta), Rounded(request.CountedQuantity), allowNegative);
         if (delta != 0)
         {
             db.StockMovements.Add(new StockMovement
             {
                 ProductId = request.ProductId,
-                Quantity = (int)delta,
+                WarehouseId = warehouse,
+                Quantity = delta,
                 Type = StockMovementType.Adjustment,
                 Note = note,
                 StaffId = staffId,
@@ -83,13 +92,18 @@ public sealed class StockService(GymDbContext db, GymClock clock)
             query = query.Where(p => ids.Contains(p.Id));
         }
 
+        var warehouse = WarehouseId;
         var rows = await query
             .OrderBy(p => p.NameEn).ThenBy(p => p.Id)
-            .Select(p => new { p.Id, p.NameEn, p.NameAr, p.MinStock, Stock = p.Movements.Sum(m => m.Quantity) })
+            .Select(p => new
+            {
+                p.Id, p.NameEn, p.NameAr, p.MinStock, p.TracksStock, Stock = p.Movements.Where(m => warehouse == null || m.WarehouseId == warehouse).Sum(m => m.Quantity),
+            })
             .ToListAsync(ct);
 
         return rows
-            .Select(r => new StockLevelDto(r.Id, r.NameEn, r.NameAr, r.Stock, r.MinStock, StockRules.IsLow(r.Stock, r.MinStock)))
+            .Select(r => new StockLevelDto(
+                r.Id, r.NameEn, r.NameAr, QuantityRules.Trim(r.Stock), QuantityRules.Trim(r.MinStock), r.TracksStock && StockRules.IsLow(r.Stock, r.MinStock), warehouse))
             .Where(l => !lowOnly || l.IsLow)
             .ToList();
     }
@@ -103,13 +117,23 @@ public sealed class StockService(GymDbContext db, GymClock clock)
             query = query.Where(m => m.ProductId == id);
         }
 
-        return await query
-            .OrderByDescending(m => m.At).ThenByDescending(m => m.Id)
-            .Take(MaxListSize)
-            .Select(m => new StockMovementDto(
-                m.Id, m.ProductId, m.Product!.NameEn, m.Product.NameAr, m.Quantity, m.Type, m.SaleId, m.Note, m.Staff!.FullName, m.At))
-            .ToListAsync(ct);
+        return (await query
+                .OrderByDescending(m => m.At).ThenByDescending(m => m.Id)
+                .Take(MaxListSize)
+                .Select(m => new StockMovementDto(
+                    m.Id, m.ProductId, m.Product!.NameEn, m.Product.NameAr, m.Quantity, m.Type, m.SaleId, m.Note, m.Staff!.FullName, m.At, m.WarehouseId))
+                .ToListAsync(ct))
+            .Select(m => m with { Quantity = QuantityRules.Trim(m.Quantity) })
+            .ToList();
     }
+
+    /// <summary>The warehouse asked for, else the station's, else the cafeteria's (an app from before A1).</summary>
+    private async Task<int> WarehouseOfAsync(int? wanted, CancellationToken ct) =>
+        wanted is not { } id ? WarehouseId ?? AccountingIds.CafeteriaWarehouse
+        : await db.Warehouses.AnyAsync(w => w.Id == id, ct) ? id
+        : throw new NotFoundException("warehouse_not_found", $"Warehouse {id} does not exist.");
+
+    private static decimal? Rounded(decimal? quantity) => quantity is { } value ? QuantityRules.Round(value) : null;
 
     /// <summary>
     /// Locks the product rows (in id order, so two tills never deadlock) until the transaction ends.
@@ -120,11 +144,12 @@ public sealed class StockService(GymDbContext db, GymClock clock)
             ? db.Products.FromSql($"SELECT * FROM products WHERE id = ANY({productIds}) ORDER BY id FOR UPDATE").ToListAsync(ct)
             : db.Products.Where(p => productIds.Contains(p.Id)).OrderBy(p => p.Id).ToListAsync(ct);
 
-    internal Task<Dictionary<int, int>> CurrentStockAsync(IReadOnlyCollection<int> productIds, CancellationToken ct)
+    /// <summary>The stock of the products in a warehouse (null: in all of them).</summary>
+    internal Task<Dictionary<int, decimal>> CurrentStockAsync(IReadOnlyCollection<int> productIds, int? warehouseId, CancellationToken ct)
     {
         var ids = productIds.ToList();
         return db.StockMovements
-            .Where(m => ids.Contains(m.ProductId))
+            .Where(m => ids.Contains(m.ProductId) && (warehouseId == null || m.WarehouseId == warehouseId))
             .GroupBy(m => m.ProductId)
             .Select(g => new { ProductId = g.Key, Quantity = g.Sum(m => m.Quantity) })
             .ToDictionaryAsync(x => x.ProductId, x => x.Quantity, ct);

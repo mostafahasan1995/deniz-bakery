@@ -12,8 +12,13 @@ public sealed partial class LocalFirstGymApi
     public Task<IReadOnlyList<StockCountSummaryDto>> GetStockCountsAsync(DateOnly? from = null, DateOnly? to = null, CancellationToken ct = default) =>
         engine.OnlineAsync(c => remote.GetStockCountsAsync(from, to, c), ct);
 
-    public Task<StockCountDto> StartStockCountAsync(StartStockCountRequest request, CancellationToken ct = default) =>
-        engine.OnlineAsync(c => remote.StartStockCountAsync(request, c), ct);
+    /// <summary>Counts this PC's own warehouse unless another one is asked for (A1).</summary>
+    public async Task<StockCountDto> StartStockCountAsync(StartStockCountRequest request, CancellationToken ct = default)
+    {
+        ArgumentNullException.ThrowIfNull(request);
+        var own = request with { WarehouseId = request.WarehouseId ?? await WarehouseIdAsync(ct) };
+        return await engine.OnlineAsync(c => remote.StartStockCountAsync(own, c), ct);
+    }
 
     public Task<StockCountDto> GetStockCountAsync(int id, CancellationToken ct = default) =>
         engine.OnlineAsync(c => remote.GetStockCountAsync(id, c), ct);

@@ -238,6 +238,9 @@ public class PaymentMethod
 
     public bool IsActive { get; set; } = true;
 
+    /// <summary>The bank box its payments go to (A1; null: the built-in bank box; cash goes to the PC's box).</summary>
+    public int? CashBoxId { get; set; }
+
     public static IReadOnlyList<PaymentMethod> Defaults() =>
     [
         new() { Code = PaymentMethodCodes.Cash, NameEn = "Cash", NameAr = "نقدًا", SortOrder = 1 },

@@ -201,6 +201,11 @@ public sealed class SyncApplyService(GymDbContext db, GymClock clock, PhotoStore
             case SyncOpKinds.MemberCreate:
             {
                 var create = Payload<MemberCreateOp>(c.Op);
+                if (create.Member?.PlanId is not null)
+                {
+                    await AlertClosedMonthAsync(c, create.MemberId, ct);
+                }
+
                 if (await db.Members.AnyAsync(m => m.Id == create.MemberId, ct))
                 {
                     throw new ConflictException("duplicate_member", "A member with this id already exists.");
@@ -234,6 +239,7 @@ public sealed class SyncApplyService(GymDbContext db, GymClock clock, PhotoStore
             case SyncOpKinds.MemberRenew:
             {
                 var renew = Payload<MemberRenewOp>(c.Op);
+                await AlertClosedMonthAsync(c, renew.MemberId, ct);
                 var subscription = await Members(c.Clock).RenewAsync(renew.MemberId, renew.PlanId, renew.Payment, c.StaffId, Pinned(c, renew.Price), ct);
                 CheckChained(c, renew.MemberId, renew.ExpectedStart, subscription);
                 c.Effects.Members.Add((renew.MemberId, MemberChangeKind.Renewed));
@@ -243,6 +249,7 @@ public sealed class SyncApplyService(GymDbContext db, GymClock clock, PhotoStore
             case SyncOpKinds.TrainerService:
             {
                 var service = Payload<TrainerServiceOp>(c.Op);
+                await AlertClosedMonthAsync(c, service.TrainerId, ct);
                 var subscription = await Members(c.Clock).AddPrivateServiceAsync(service.TrainerId, service.Months, service.Payment, c.StaffId, Pinned(c, service.Price), ct);
                 CheckChained(c, service.TrainerId, service.ExpectedStart, subscription);
                 c.Effects.Members.Add((service.TrainerId, MemberChangeKind.PrivateServiceChanged));
@@ -316,13 +323,20 @@ public sealed class SyncApplyService(GymDbContext db, GymClock clock, PhotoStore
             case SyncOpKinds.SaleCreate:
             {
                 var sale = Payload<SaleCreateOp>(c.Op);
+                if (sale.Sale?.OnAccount is not null
+                    && !await new PermissionService(db, clock).AllowsAsync(c.StaffId, PermissionNames.CafeteriaOnAccount, ct))
+                {
+                    throw new ForbiddenException("not_allowed", "The manager has not allowed selling on account for this login.");
+                }
+
+                await AlertClosedMonthAsync(c, null, ct);
                 var stock = new StockService(db, c.Clock);
                 var receipt = await new SalesService(db, c.Clock, stock, Rates(c.Clock))
                     .CreateAsync(sale.Sale, c.StaffId, new SaleOptions(c.Op.Offline, sale.LocalNumber, c.Op.Offline ? sale.Prices : null), ct);
                 var ids = receipt.Lines.Select(l => l.ProductId).Distinct().ToList();
                 if (c.Op.Offline)
                 {
-                    await AlertNegativeStockAsync(c, stock, ids, ct);
+                    await AlertNegativeStockAsync(c, stock, ids, receipt.WarehouseId ?? AccountingIds.CafeteriaWarehouse, ct);
                     await AlertSaleAfterShiftCloseAsync(c, receipt, ct);
                 }
 
@@ -346,7 +360,8 @@ public sealed class SyncApplyService(GymDbContext db, GymClock clock, PhotoStore
                 await stock.AdjustAsync(adjust.For(c.Op.Offline), c.StaffId, allowNegative: c.Op.Offline, ct);
                 if (c.Op.Offline)
                 {
-                    await AlertNegativeStockAsync(c, stock, [adjust.Adjustment.ProductId], ct);
+                    await AlertNegativeStockAsync(
+                        c, stock, [adjust.Adjustment.ProductId], adjust.Adjustment.WarehouseId ?? AccountingIds.CafeteriaWarehouse, ct);
                 }
 
                 c.Effects.Products.Add(adjust.Adjustment.ProductId);
@@ -382,19 +397,20 @@ public sealed class SyncApplyService(GymDbContext db, GymClock clock, PhotoStore
                 return new SyncOpOutcome(MemberId: restore.MemberId, Changed: changed);
             }
 
-            case SyncOpKinds.ShiftOpen:
+            case SyncOpKinds.ShiftOpen or SyncOpKinds.ReceptionShiftOpen:
             {
                 var open = Payload<OpenShiftRequest>(c.Op);
                 var settings = new SettingsService(db, c.Clock);
-                var shift = await new ShiftService(db, c.Clock, settings, new CurrencyService(db, c.Clock)).OpenAsync(open, c.StaffId, ct);
+                var shift = await new ShiftService(db, c.Clock, settings, new CurrencyService(db, c.Clock)).OpenAsync(open, c.StaffId, SectionOf(c.Op.Kind), ct);
                 return new SyncOpOutcome(ShiftId: shift.Id);
             }
 
-            case SyncOpKinds.ShiftClose:
+            case SyncOpKinds.ShiftClose or SyncOpKinds.ReceptionShiftClose:
             {
                 // H2: a close made on a cafeteria PC (maybe offline), applied as of its time; the server records when it got it.
                 // Its permission, cafeteria.shift-close, is checked with the others (PermissionService.ForOperation).
                 var close = Payload<ShiftCloseOp>(c.Op);
+                await AlertClosedMonthAsync(c, null, ct);
                 var shifts = new ShiftService(db, c.Clock, new SettingsService(db, c.Clock), new CurrencyService(db, c.Clock));
                 var shiftId = await shifts.ShiftToCloseAsync(close.ShiftId, c.StaffId, ct);
                 // Another cashier's shift only with cafeteria.all-sales (H2).
@@ -440,14 +456,30 @@ public sealed class SyncApplyService(GymDbContext db, GymClock clock, PhotoStore
         }
     }
 
-    private async Task AlertNegativeStockAsync(OpContext c, StockService stock, IReadOnlyCollection<int> productIds, CancellationToken ct)
+    /// <summary>The section of a shift operation: the reception's own kinds, else the cafeteria (the box can be another one).</summary>
+    internal static int SectionOf(string kind) =>
+        kind is SyncOpKinds.ReceptionShiftOpen or SyncOpKinds.ReceptionShiftClose ? AccountingIds.ReceptionSection : AccountingIds.CafeteriaSection;
+
+    /// <summary>Money work of a station dated in a closed month (A1) is always accepted; the admin gets an alert.</summary>
+    private async Task AlertClosedMonthAsync(OpContext c, Guid? memberId, CancellationToken ct)
     {
-        var levels = await stock.CurrentStockAsync(productIds, ct);
+        var day = c.Clock.Today;
+        if (await MonthGuard.IsClosedAsync(db, day, ct))
+        {
+            var alert = Alert(c, AlertKinds.LateInClosedMonth, memberId);
+            alert.Detail = string.Create(CultureInfo.InvariantCulture, $"month={day:yyyy-MM}");
+            db.SyncAlerts.Add(alert);
+        }
+    }
+
+    private async Task AlertNegativeStockAsync(OpContext c, StockService stock, IReadOnlyCollection<int> productIds, int warehouseId, CancellationToken ct)
+    {
+        var levels = await stock.CurrentStockAsync(productIds, warehouseId, ct);
         foreach (var (productId, quantity) in levels.Where(l => l.Value < 0))
         {
             var alert = Alert(c, AlertKinds.NegativeStock, null);
             alert.ProductId = productId;
-            alert.Detail = string.Create(CultureInfo.InvariantCulture, $"stock={quantity}");
+            alert.Detail = string.Create(CultureInfo.InvariantCulture, $"stock={QuantityRules.Trim(quantity)}");
             db.SyncAlerts.Add(alert);
         }
     }

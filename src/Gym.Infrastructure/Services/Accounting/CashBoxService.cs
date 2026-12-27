@@ -1,0 +1,341 @@
+namespace Gym.Infrastructure.Services;
+
+/// <summary>
+/// The sections and cash boxes (A1): the lists, what each box holds (the sum of its movements per currency), its statement,
+/// the transfers between boxes and the handovers. A station reads the lists and its workplace from its own copy; there a
+/// box's balance is what the shifts say (the last count and what moved since).
+/// </summary>
+public sealed class CashBoxService(GymDbContext db, GymClock clock)
+{
+    public const int MaxReportDays = 3700;
+
+    private readonly CashBook book = new(db, clock);
+
+    // Sections
+
+    public async Task<IReadOnlyList<SectionDto>> SectionsAsync(bool includeInactive, CancellationToken ct = default) =>
+        (await db.Sections.AsNoTracking().Where(s => includeInactive || s.IsActive).OrderBy(s => s.SortOrder).ThenBy(s => s.Id).ToListAsync(ct))
+            .Select(ToDto)
+            .ToList();
+
+    public async Task<SectionDto> CreateSectionAsync(SaveSectionRequest request, CancellationToken ct = default)
+    {
+        ArgumentNullException.ThrowIfNull(request);
+        var section = new Section();
+        await ApplyAsync(section, request, ct);
+        db.Sections.Add(section);
+        await db.SaveChangesOrConflictAsync(ct);
+        return ToDto(section);
+    }
+
+    public async Task<SectionDto> UpdateSectionAsync(int id, SaveSectionRequest request, CancellationToken ct = default)
+    {
+        ArgumentNullException.ThrowIfNull(request);
+        var section = await db.Sections.FindAsync([id], ct) ?? throw SectionNotFound(id);
+        await ApplyAsync(section, request, ct);
+        await db.SaveChangesOrConflictAsync(ct);
+        return ToDto(section);
+    }
+
+    /// <summary>The section, box and warehouse of a PC; without a section the app's own (<paramref name="defaultSectionId"/>).</summary>
+    public async Task<WorkplaceDto> WorkplaceAsync(int? sectionId, int defaultSectionId, CancellationToken ct = default)
+    {
+        var id = sectionId ?? defaultSectionId;
+        var section = await db.Sections.AsNoTracking().FirstOrDefaultAsync(s => s.Id == id, ct)
+            ?? Section.Defaults().FirstOrDefault(s => s.Id == id) // a station that was just updated
+            ?? throw SectionNotFound(id);
+        var boxId = await book.BoxOfSectionAsync(id, ct);
+        var box = await db.CashBoxes.AsNoTracking().FirstOrDefaultAsync(b => b.Id == boxId, ct) ?? CashBox.Defaults().First(b => b.Id == boxId);
+        WarehouseDto? warehouse = null;
+        if (section.WarehouseId is { } warehouseId && db.Scope != ModelScope.Reception)
+        {
+            warehouse = (await db.Warehouses.AsNoTracking().FirstOrDefaultAsync(w => w.Id == warehouseId, ct)
+                         ?? Warehouse.Defaults().FirstOrDefault(w => w.Id == warehouseId)) is { } found
+                ? WarehouseService.ToDto(found)
+                : null;
+        }
+
+        return new WorkplaceDto(ToDto(section), (await ToDtosAsync([box], ct))[0], warehouse);
+    }
+
+    // Boxes
+
+    public async Task<IReadOnlyList<CashBoxDto>> BoxesAsync(bool includeInactive, CancellationToken ct = default) =>
+        await ToDtosAsync(await db.CashBoxes.AsNoTracking().Where(b => includeInactive || b.IsActive).OrderBy(b => b.Id).ToListAsync(ct), ct);
+
+    public async Task<CashBoxDto> CreateBoxAsync(SaveCashBoxRequest request, CancellationToken ct = default)
+    {
+        ArgumentNullException.ThrowIfNull(request);
+        var box = new CashBox();
+        await ApplyAsync(box, request, ct);
+        db.CashBoxes.Add(box);
+        await db.SaveChangesOrConflictAsync(ct);
+        return await GetBoxAsync(box.Id, ct);
+    }
+
+    public async Task<CashBoxDto> UpdateBoxAsync(int id, SaveCashBoxRequest request, CancellationToken ct = default)
+    {
+        ArgumentNullException.ThrowIfNull(request);
+        var box = await db.CashBoxes.FindAsync([id], ct) ?? throw BoxNotFound(id);
+        await ApplyAsync(box, request, ct);
+        await db.SaveChangesOrConflictAsync(ct);
+        return await GetBoxAsync(id, ct);
+    }
+
+    /// <summary>What the box had before its first movement; typed again, the earlier opening balance is taken back.</summary>
+    public async Task<CashBoxDto> SetOpeningBalanceAsync(int id, SetOpeningBalanceRequest request, int staffId, CancellationToken ct = default)
+    {
+        ArgumentNullException.ThrowIfNull(request);
+        var amounts = CashBook.Check(request.Amount, "Opening balance");
+        var day = request.Date ?? clock.Today;
+        await using var transaction = await Transactions.BeginAsync(db, ct);
+        await book.FindBoxAsync(id, ct);
+        await MonthGuard.EnsureOpenAsync(db, ct, day, clock.Today);
+        await book.ReverseAsync(db.CashMovements.Where(m => m.CashBoxId == id && m.Type == CashMovementType.OpeningBalance), staffId, "New opening balance", ct);
+        foreach (var currency in CashBook.Currencies.Where(c => amounts.In(c) != 0))
+        {
+            await book.AddAsync(
+                id, CashMovementType.OpeningBalance, currency, amounts.In(currency), staffId, day, note: Guard.Optional(request.Note, "Note", CashMovement.NoteMaxLength), ct: ct);
+        }
+
+        await db.SaveChangesOrConflictAsync(ct);
+        await transaction.CommitAsync(ct);
+        return await GetBoxAsync(id, ct);
+    }
+
+    /// <summary>The box over local days (both included): opening + in − out = closing, with every movement, oldest first.</summary>
+    public async Task<CashBoxStatementDto> StatementAsync(int id, DateOnly from, DateOnly to, CancellationToken ct = default)
+    {
+        HrService.CheckRange(from, to, MaxReportDays);
+        var box = await GetBoxAsync(id, ct);
+        var opening = CurrencyAmounts.Sum((await db.CashMovements.AsNoTracking()
+                .Where(m => m.CashBoxId == id && m.Day < from)
+                .GroupBy(m => m.Currency)
+                .Select(g => new { Currency = g.Key, Amount = g.Sum(m => m.Amount) })
+                .ToListAsync(ct))
+            .Select(b => (b.Currency, b.Amount)));
+        var rows = await db.CashMovements.AsNoTracking()
+            .Where(m => m.CashBoxId == id && m.Day >= from && m.Day <= to)
+            .OrderBy(m => m.Day).ThenBy(m => m.At).ThenBy(m => m.Id)
+            .ToListAsync(ct);
+        var names = await StaffNamesAsync(ct);
+        var payments = rows.Where(m => m.Note is null && m.SubscriptionId is not null).Select(m => m.SubscriptionId!.Value).Distinct().ToList();
+        var members = payments.Count == 0
+            ? new Dictionary<int, string>()
+            : await db.Subscriptions.AsNoTracking()
+                .Where(s => payments.Contains(s.Id))
+                .Select(s => new { s.Id, s.Member!.FirstName, s.Member.FatherName, s.Member.LastName })
+                .ToDictionaryAsync(s => s.Id, s => string.Join(' ', new[] { s.FirstName, s.FatherName, s.LastName }.Where(n => !string.IsNullOrEmpty(n))), ct);
+        var movements = rows
+            .Select(m => new CashMovementDto(
+                m.Id, m.CashBoxId, m.Day, m.At, m.Type, m.Currency, m.Amount, m.ExchangeRate, names.GetValueOrDefault(m.StaffId, ""),
+                m.Note ?? (m.SubscriptionId is { } payment ? members.GetValueOrDefault(payment) : null), m.Number, m.ShiftId, m.SaleId, m.SubscriptionId, m.VoucherId,
+                m.TransferId, m.ExpenseId, m.PayrollRunId, m.RefundId, m.ReversesId))
+            .ToList();
+        var into = CurrencyAmounts.Sum(rows.Where(m => m.Amount > 0).Select(m => (m.Currency, m.Amount)));
+        var outOf = CurrencyAmounts.Sum(rows.Where(m => m.Amount < 0).Select(m => (m.Currency, -m.Amount)));
+        return new CashBoxStatementDto(box, from, to, opening, into, outOf, opening.Plus(into).Minus(outOf), movements);
+    }
+
+    // Transfers
+
+    public async Task<IReadOnlyList<CashTransferDto>> TransfersAsync(DateOnly from, DateOnly to, int? cashBoxId, CancellationToken ct = default) =>
+        await ToDtosAsync(
+            db.CashTransfers.AsNoTracking()
+                .Where(t => t.Date >= from && t.Date <= to && (cashBoxId == null || t.FromBoxId == cashBoxId || t.ToBoxId == cashBoxId))
+                .OrderByDescending(t => t.Date).ThenByDescending(t => t.Id),
+            ct);
+
+    /// <summary>Money from one box to another: two movements. Never automatic, never blocked for the balance (a warning).</summary>
+    public async Task<AccountingResult<CashTransferDto>> TransferAsync(CreateCashTransferRequest request, int staffId, CancellationToken ct = default)
+    {
+        ArgumentNullException.ThrowIfNull(request);
+        await using var transaction = await Transactions.BeginAsync(db, ct);
+        var source = await book.FindBoxAsync(request.FromBoxId, ct);
+        var target = await book.FindBoxAsync(request.ToBoxId, ct);
+        if (source.Id == target.Id)
+        {
+            throw new DomainException("same_cash_box", "Choose two different boxes.");
+        }
+
+        var amount = CashBook.CheckPositive(request.Amount, request.Currency, "Amount");
+        var day = request.Date ?? clock.Today;
+        await MonthGuard.EnsureOpenAsync(db, ct, day);
+        var transfer = new CashTransfer
+        {
+            Number = await DocumentNumbers.NextAsync(db, DocumentNumbers.CashTransfers, db.CashTransfers.Select(t => t.Number), ct),
+            Date = day,
+            At = clock.UtcNow,
+            FromBoxId = source.Id,
+            ToBoxId = target.Id,
+            Currency = request.Currency,
+            Amount = amount,
+            Note = Guard.Optional(request.Note, "Note", CashMovement.NoteMaxLength),
+            CreatedById = staffId,
+        };
+        db.CashTransfers.Add(transfer);
+        await db.SaveChangesOrConflictAsync(ct);
+        foreach (var (box, type, signed) in new[] { (source.Id, CashMovementType.TransferOut, -amount), (target.Id, CashMovementType.TransferIn, amount) })
+        {
+            var movement = await book.AddAsync(box, type, request.Currency, signed, staffId, day, note: transfer.Note, ct: ct);
+            movement.TransferId = transfer.Id;
+            movement.Number = transfer.Number;
+        }
+
+        await db.SaveChangesOrConflictAsync(ct);
+        await transaction.CommitAsync(ct);
+        return new AccountingResult<CashTransferDto>(await GetTransferAsync(transfer.Id, ct), await book.WarningsAsync(source.Id, request.Currency, ct));
+    }
+
+    public async Task<CashTransferDto> CancelTransferAsync(int id, CancelRequest request, int staffId, CancellationToken ct = default)
+    {
+        ArgumentNullException.ThrowIfNull(request);
+        await using var transaction = await Transactions.BeginAsync(db, ct);
+        var transfer = await db.CashTransfers.FindAsync([id], ct) ?? throw new NotFoundException("cash_transfer_not_found", $"Transfer {id} does not exist.");
+        await MonthGuard.EnsureOpenAsync(db, ct, transfer.Date, clock.Today);
+        CancelRules.Cancel(transfer, request.Reason, staffId, clock.UtcNow);
+        await book.ReverseAsync(db.CashMovements.Where(m => m.TransferId == id), staffId, transfer.CancelReason!, ct);
+        await db.SaveChangesOrConflictAsync(ct);
+        await transaction.CommitAsync(ct);
+        return await GetTransferAsync(id, ct);
+    }
+
+    // Handovers
+
+    /// <summary>The shifts closed in the days that gave the box to someone else, newest first, with their count.</summary>
+    public async Task<IReadOnlyList<HandoverDto>> HandoversAsync(DateOnly from, DateOnly to, int? cashBoxId, ShiftService shifts, CancellationToken ct = default)
+    {
+        ArgumentNullException.ThrowIfNull(shifts);
+        var (start, end) = clock.UtcRange(from, to);
+        var ids = await db.Shifts.AsNoTracking()
+            .Where(s => s.HandedToId != null && s.CashBoxId != null && s.ClosedAt >= start && s.ClosedAt < end && (cashBoxId == null || s.CashBoxId == cashBoxId))
+            .OrderByDescending(s => s.ClosedAt).ThenByDescending(s => s.Id)
+            .Take(1000)
+            .Select(s => s.Id)
+            .ToListAsync(ct);
+        var boxes = await db.CashBoxes.AsNoTracking().ToDictionaryAsync(b => b.Id, ct);
+        var result = new List<HandoverDto>(ids.Count);
+        foreach (var id in ids)
+        {
+            var summary = await shifts.GetSummaryAsync(id, 0, isAdmin: true, ct);
+            var shift = summary.Shift;
+            var box = boxes[shift.CashBoxId!.Value];
+            result.Add(new HandoverDto(
+                id, shift.ClosedAt!.Value, shift.Station, box.Id, box.NameEn, box.NameAr, shift.CashierId, shift.CashierName, shift.HandedToId!.Value, shift.HandedTo ?? "",
+                summary.Cash!.Expected, summary.Cash.Counted, summary.Cash.Difference, shift.StockCountId, shift.Note));
+        }
+
+        return result;
+    }
+
+    // Plumbing
+
+    public async Task<CashBoxDto> GetBoxAsync(int id, CancellationToken ct = default) => (await ToDtosAsync([await book.FindBoxAsync(id, ct)], ct))[0];
+
+    private async Task<List<CashBoxDto>> ToDtosAsync(IReadOnlyList<CashBox> boxes, CancellationToken ct)
+    {
+        var names = await StaffNamesAsync(ct);
+        var open = (await db.Shifts.AsNoTracking()
+                .Where(s => s.ClosedAt == null && s.CashBoxId != null)
+                .OrderByDescending(s => s.OpenedAt)
+                .ToListAsync(ct))
+            .GroupBy(s => s.CashBoxId!.Value)
+            .ToDictionary(g => g.Key, g => g.First());
+        var balances = db.Scope != ModelScope.Server
+            ? new Dictionary<int, CurrencyAmounts>()
+            : (await db.CashMovements.AsNoTracking()
+                .GroupBy(m => new { m.CashBoxId, m.Currency })
+                .Select(g => new { g.Key.CashBoxId, g.Key.Currency, Amount = g.Sum(m => m.Amount) })
+                .ToListAsync(ct))
+            .GroupBy(b => b.CashBoxId)
+            .ToDictionary(g => g.Key, g => CurrencyAmounts.Sum(g.Select(b => (b.Currency, b.Amount))));
+        var result = new List<CashBoxDto>(boxes.Count);
+        foreach (var box in boxes)
+        {
+            var shift = open.GetValueOrDefault(box.Id);
+            var last = await book.LastCountAsync(box.Id, ct);
+            var balance = db.Scope == ModelScope.Server ? balances.GetValueOrDefault(box.Id, CurrencyAmounts.Zero) : await StationBalanceAsync(box.Id, shift, ct);
+            result.Add(new CashBoxDto(
+                box.Id, box.Code, box.NameEn, box.NameAr, box.Kind, box.SectionId, box.HolderId, box.HolderId is { } holder ? names.GetValueOrDefault(holder) : null, box.IsActive,
+                balance, shift?.Id, shift is null ? null : names.GetValueOrDefault(shift.CashierId),
+                last is null ? null : new CashBoxCountDto(last.ClosedAt!.Value, names.GetValueOrDefault(last.CashierId, ""), CashBook.Counted(last)!)));
+        }
+
+        return result;
+    }
+
+    /// <summary>On a station: the open shift's opening and movements, else the last count and what moved since.</summary>
+    private async Task<CurrencyAmounts> StationBalanceAsync(int boxId, Shift? shift, CancellationToken ct)
+    {
+        if (shift is null)
+        {
+            return await book.CarriedAsync(boxId, ct);
+        }
+
+        var moved = await db.CashMovements.AsNoTracking()
+            .Where(m => m.CashBoxId == boxId && m.ShiftId == shift.Id)
+            .Select(m => new { m.Type, m.Currency, m.Amount })
+            .ToListAsync(ct);
+        return ShiftCashRules.Of(CashBook.Opening(shift), moved.Select(m => (m.Type, m.Currency, m.Amount)), null).Cash.Expected;
+    }
+
+    private async Task<CashTransferDto> GetTransferAsync(int id, CancellationToken ct) =>
+        (await ToDtosAsync(db.CashTransfers.AsNoTracking().Where(t => t.Id == id), ct)).Single();
+
+    private async Task<List<CashTransferDto>> ToDtosAsync(IQueryable<CashTransfer> query, CancellationToken ct)
+    {
+        var rows = await query.Take(2000).ToListAsync(ct);
+        var names = await StaffNamesAsync(ct);
+        var boxes = await db.CashBoxes.AsNoTracking().ToDictionaryAsync(b => b.Id, ct);
+        return rows
+            .Select(t => new CashTransferDto(
+                t.Id, t.Number, t.Date, t.At, t.FromBoxId, boxes[t.FromBoxId].NameEn, boxes[t.FromBoxId].NameAr, t.ToBoxId, boxes[t.ToBoxId].NameEn, boxes[t.ToBoxId].NameAr,
+                t.Currency, t.Amount, t.Note, names.GetValueOrDefault(t.CreatedById, ""), Cancelled(t, names)))
+            .ToList();
+    }
+
+    internal static CancelledDto? Cancelled(ICancellable record, IReadOnlyDictionary<int, string> names) =>
+        record.CancelledAt is { } at ? new CancelledDto(at, names.GetValueOrDefault(record.CancelledById ?? 0, ""), record.CancelReason ?? "") : null;
+
+    private Task<Dictionary<int, string>> StaffNamesAsync(CancellationToken ct) => db.Staff.AsNoTracking().ToDictionaryAsync(s => s.Id, s => s.FullName, ct);
+
+    private async Task ApplyAsync(Section section, SaveSectionRequest request, CancellationToken ct)
+    {
+        section.NameEn = Guard.Required(request.NameEn, "Name (English)", Section.NameMaxLength);
+        section.NameAr = Guard.Required(request.NameAr, "Name (Arabic)", Section.NameMaxLength);
+        if (request.WarehouseId is { } warehouse && !await db.Warehouses.AnyAsync(w => w.Id == warehouse, ct))
+        {
+            throw new NotFoundException("warehouse_not_found", $"Warehouse {warehouse} does not exist.");
+        }
+
+        section.WarehouseId = request.WarehouseId;
+        section.SortOrder = request.SortOrder;
+        section.IsActive = request.IsActive;
+    }
+
+    private async Task ApplyAsync(CashBox box, SaveCashBoxRequest request, CancellationToken ct)
+    {
+        box.NameEn = Guard.Required(request.NameEn, "Name (English)", Section.NameMaxLength);
+        box.NameAr = Guard.Required(request.NameAr, "Name (Arabic)", Section.NameMaxLength);
+        box.Kind = Guard.Defined(request.Kind, "Kind");
+        if (request.SectionId is { } section && !await db.Sections.AnyAsync(s => s.Id == section, ct))
+        {
+            throw SectionNotFound(section);
+        }
+
+        if (request.HolderId is { } holder && !await db.Staff.AnyAsync(s => s.Id == holder, ct))
+        {
+            throw new NotFoundException("staff_not_found", $"Staff member {holder} does not exist.");
+        }
+
+        box.SectionId = request.SectionId;
+        box.HolderId = request.HolderId;
+        box.IsActive = request.IsActive;
+    }
+
+    private static SectionDto ToDto(Section s) => new(s.Id, s.Code, s.NameEn, s.NameAr, s.WarehouseId, s.SortOrder, s.IsActive);
+
+    internal static NotFoundException SectionNotFound(int id) => new("section_not_found", $"Section {id} does not exist.");
+
+    private static NotFoundException BoxNotFound(int id) => new("cash_box_not_found", $"Cash box {id} does not exist.");
+}

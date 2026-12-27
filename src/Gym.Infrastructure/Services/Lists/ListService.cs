@@ -90,6 +90,7 @@ public sealed class ListService(GymDbContext db)
         ArgumentNullException.ThrowIfNull(request);
         var method = new PaymentMethod();
         Apply(method, request);
+        method.CashBoxId = await BankBoxAsync(request.CashBoxId, ct);
         db.PaymentMethods.Add(method);
         await db.SaveChangesAsync(ct);
         return ToDto(method);
@@ -105,6 +106,7 @@ public sealed class ListService(GymDbContext db)
         }
 
         Apply(method, request);
+        method.CashBoxId = method.Code == PaymentMethodCodes.Cash ? null : await BankBoxAsync(request.CashBoxId, ct);
         await db.SaveChangesAsync(ct);
         return ToDto(method);
     }
@@ -179,7 +181,7 @@ public sealed class ListService(GymDbContext db)
 
     public static LeaveTypeDto ToDto(LeaveTypeEntry t) => new(t.Id, t.Code, t.NameEn, t.NameAr, t.Paid, t.FromAnnualBalance, t.SortOrder, t.IsActive, t.BuiltIn);
 
-    public static PaymentMethodDto ToDto(PaymentMethod m) => new(m.Id, m.Code, m.NameEn, m.NameAr, m.SortOrder, m.IsActive);
+    public static PaymentMethodDto ToDto(PaymentMethod m) => new(m.Id, m.Code, m.NameEn, m.NameAr, m.SortOrder, m.IsActive, m.CashBoxId);
 
     public static CustomFieldDto ToDto(CustomFieldDefinition d) =>
         new(d.Id, d.Entity, d.LabelEn, d.LabelAr, d.Kind, OptionsOf(d), d.SortOrder, d.IsActive);
@@ -218,6 +220,12 @@ public sealed class ListService(GymDbContext db)
         type.SortOrder = request.SortOrder;
         type.IsActive = request.IsActive;
     }
+
+    /// <summary>The box a method's payments go to (A1; null: the built-in bank box).</summary>
+    private async Task<int?> BankBoxAsync(int? boxId, CancellationToken ct) =>
+        boxId is not { } id ? null
+        : await db.CashBoxes.AnyAsync(b => b.Id == id, ct) ? id
+        : throw NotFound("cash_box_not_found", id);
 
     private static void Apply(PaymentMethod method, SavePaymentMethodRequest request)
     {

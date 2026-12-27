@@ -69,6 +69,9 @@ internal static class GymEntityTypes
         typeof(PayItemType), typeof(PayRule), typeof(LeaveTypeEntry), typeof(PaymentMethod), typeof(CustomFieldDefinition),
         typeof(MemberFieldValue), typeof(StaffFieldValue),
         typeof(DocumentTemplate), typeof(DocumentTemplateVersion), typeof(DocumentAcceptance), typeof(StaffContract),
+        typeof(Section), typeof(CashBox), typeof(CashMovement), typeof(CashTransfer), typeof(Voucher), typeof(MonthClose),
+        typeof(Warehouse), typeof(StockDocument), typeof(StockDocumentLine), typeof(ProductCost), typeof(Supplier), typeof(Purchase),
+        typeof(PurchaseLine), typeof(Person), typeof(DebtMovement), typeof(PayrollDebt), typeof(Refund), typeof(RefundLine),
     ];
 }
 

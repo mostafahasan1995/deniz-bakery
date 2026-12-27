@@ -38,6 +38,9 @@ public class StockCount
 
     public string? Note { get; set; }
 
+    /// <summary>The warehouse that is counted (A1).</summary>
+    public int WarehouseId { get; set; } = AccountingIds.CafeteriaWarehouse;
+
     /// <summary>The input currency when the count started: the currency of the differences' value.</summary>
     public Currency Currency { get; set; } = Currency.Usd;
 
@@ -55,9 +58,9 @@ public class StockCountLine
 
     public Product? Product { get; set; }
 
-    public int SystemQuantity { get; set; }
+    public decimal SystemQuantity { get; set; }
 
-    public int? CountedQuantity { get; set; }
+    public decimal? CountedQuantity { get; set; }
 
     /// <summary>The item's price when the count started (in <see cref="StockCount.Currency"/>), for the value of a difference.</summary>
     public decimal UnitPrice { get; set; }

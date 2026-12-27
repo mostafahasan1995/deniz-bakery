@@ -8,6 +8,8 @@ public sealed class SalesService(GymDbContext db, GymClock clock, StockService s
 {
     public const int MaxListSize = 1000;
 
+    private readonly CashBook book = new(db, clock);
+
     public Task<ReceiptDto> CreateAsync(CreateSaleRequest request, int cashierId, CancellationToken ct = default) =>
         CreateAsync(request, cashierId, SaleOptions.Online, ct);
 
@@ -37,6 +39,7 @@ public sealed class SalesService(GymDbContext db, GymClock clock, StockService s
             .OrderBy(w => w.ProductId)
             .ToList();
         var ids = wanted.Select(w => w.ProductId).ToArray();
+        var (sectionId, warehouseId) = await PlaceAsync(request, ct);
 
         await using var transaction = await Transactions.BeginAsync(db, ct);
         var products = (await stock.LockProductsAsync(ids, ct)).ToDictionary(p => p.Id);
@@ -54,8 +57,8 @@ public sealed class SalesService(GymDbContext db, GymClock clock, StockService s
 
         if (!options.AllowNegativeStock)
         {
-            var available = await stock.CurrentStockAsync(ids, ct);
-            StockRules.EnsureAvailable(wanted.Select(w => (products[w.ProductId], (decimal)available.GetValueOrDefault(w.ProductId), (decimal)w.Quantity)));
+            var available = await stock.CurrentStockAsync(ids, warehouseId, ct);
+            StockRules.EnsureAvailable(wanted.Where(w => products[w.ProductId].TracksStock).Select(w => (products[w.ProductId], available.GetValueOrDefault(w.ProductId), (decimal)w.Quantity)));
         }
 
         // One cashier's sales run one after the other, so a first sale on two tills opens only one shift.
@@ -63,7 +66,10 @@ public sealed class SalesService(GymDbContext db, GymClock clock, StockService s
         var now = clock.UtcNow;
         var shift = await db.Shifts.FirstOrDefaultAsync(s => s.CashierId == cashierId && s.ClosedAt == null, ct);
         var localNumber = options.LocalNumber is { } typed ? Guard.Optional(typed, "Receipt number", Sale.LocalNumberMaxLength) : null;
-        var sale = new Sale { Station = station, CashierId = cashierId, At = now, LocalNumber = localNumber };
+        var sale = new Sale
+        {
+            Station = station, CashierId = cashierId, At = now, LocalNumber = localNumber, SectionId = sectionId, WarehouseId = warehouseId,
+        };
         foreach (var (productId, quantity) in wanted)
         {
             if (options.Prices?.FirstOrDefault(p => p.ProductId == productId) is { } pinned)
@@ -75,9 +81,15 @@ public sealed class SalesService(GymDbContext db, GymClock clock, StockService s
                 sale.AddLine(products[productId], quantity);
             }
 
+            if (!products[productId].TracksStock)
+            {
+                continue; // made to order (A1): no stock to take from
+            }
+
             db.StockMovements.Add(new StockMovement
             {
                 ProductId = productId,
+                WarehouseId = warehouseId,
                 Quantity = -quantity,
                 Type = StockMovementType.Sale,
                 Sale = sale,
@@ -89,18 +101,112 @@ public sealed class SalesService(GymDbContext db, GymClock clock, StockService s
         if (shift is null)
         {
             // Selling without an open shift opens one, so every sale belongs to a shift. Its cash is in the prices' currency.
-            shift = new Shift { CashierId = cashierId, Station = station, OpenedAt = now, CashCurrency = sale.PriceCurrency };
+            var box = await book.BoxOfPaymentAsync(null, request.Payment?.CashBoxId, null, sectionId, ct);
+            shift = await ShiftService.StartAsync(book, new CurrencyService(db, clock), cashierId, station, box, sale.PriceCurrency, now, ct);
             db.Shifts.Add(shift);
         }
 
         sale.Shift = shift;
         var payment = await rates.GetDueAsync(sale.Total, sale.PriceCurrency, request.Payment, ct);
-        sale.SetPayment(payment, request.CashReceived);
-        sale.PaymentMethodId = await ListService.PaymentMethodOfAsync(db, request.Payment, ct);
+        if (request.OnAccount is { } account)
+        {
+            // A1: nothing is paid now; the amount due is what the person owes.
+            sale.SetPayment(payment, null);
+            await PutOnAccountAsync(sale, account, ct);
+        }
+        else
+        {
+            sale.SetPayment(payment, request.CashReceived);
+            sale.PaymentMethodId = await ListService.PaymentMethodOfAsync(db, request.Payment, ct);
+            sale.CashBoxId = await book.BoxOfPaymentAsync(sale.PaymentMethodId, request.Payment?.CashBoxId, shift.CashBoxId, sectionId, ct);
+        }
+
         db.Sales.Add(sale);
+        await db.SaveChangesOrConflictAsync(ct);
+
+        // The movement or the debt needs the sale's id and number.
+        await RecordAsync(sale, shift, ct);
         await db.SaveChangesOrConflictAsync(ct);
         await transaction.CommitAsync(ct);
         return await GetReceiptAsync(sale.Id, ct);
+    }
+
+    /// <summary>The section and warehouse of a sale; an unknown one (or none, an app from before A1) is the cafeteria's.</summary>
+    private async Task<(int SectionId, int WarehouseId)> PlaceAsync(CreateSaleRequest request, CancellationToken ct)
+    {
+        var section = await db.Sections.AsNoTracking()
+            .Where(s => s.Id == (request.SectionId ?? AccountingIds.CafeteriaSection))
+            .Select(s => new { s.Id, s.WarehouseId })
+            .FirstOrDefaultAsync(ct);
+        var warehouse = request.WarehouseId ?? section?.WarehouseId;
+        return (
+            section?.Id ?? AccountingIds.CafeteriaSection,
+            warehouse is { } id && await db.Warehouses.AnyAsync(w => w.Id == id, ct) ? id : AccountingIds.CafeteriaWarehouse);
+    }
+
+    /// <summary>The money into its box, or (on the server) the debt of the person it is on account of.</summary>
+    private async Task RecordAsync(Sale sale, Shift shift, CancellationToken ct)
+    {
+        if (sale.PaidAmount == 0)
+        {
+            return;
+        }
+
+        if (sale.CashBoxId is { } box)
+        {
+            var movement = await book.AddAsync(
+                box, CashMovementType.Sale, sale.Currency, sale.PaidAmount, sale.CashierId, rate: sale.ExchangeRate, shiftId: shift.CashBoxId == box ? shift.Id : null, ct: ct);
+            movement.SaleId = sale.Id;
+            movement.Number = sale.Number;
+        }
+        else if (sale.IsOnAccount && db.Scope == ModelScope.Server)
+        {
+            db.DebtMovements.Add(new DebtMovement
+            {
+                StaffId = sale.DebtorStaffId,
+                PersonId = sale.DebtorPersonId,
+                Date = clock.ToLocalDate(sale.At),
+                At = sale.At,
+                Kind = AccountEntryKind.SaleOnAccount,
+                Currency = sale.Currency,
+                Amount = sale.PaidAmount,
+                SaleId = sale.Id,
+                Number = sale.Number,
+            });
+        }
+    }
+
+    /// <summary>Who pays later: a staff member, a known person, or one by name and phone (the same name and phone is the same person).</summary>
+    private async Task PutOnAccountAsync(Sale sale, OnAccountRequest account, CancellationToken ct)
+    {
+        if (account.StaffId is { } staffId)
+        {
+            sale.DebtorStaffId = staffId;
+            sale.DebtorName = await db.Staff.AsNoTracking().Where(s => s.Id == staffId).Select(s => s.FullName).FirstOrDefaultAsync(ct)
+                ?? throw new NotFoundException("staff_not_found", $"Staff member {staffId} does not exist.");
+            return;
+        }
+
+        if (account.PersonId is { } personId)
+        {
+            sale.DebtorPersonId = personId;
+            sale.DebtorName = await db.People.AsNoTracking().Where(p => p.Id == personId).Select(p => p.Name).FirstOrDefaultAsync(ct)
+                ?? throw new NotFoundException("person_not_found", $"Person {personId} does not exist.");
+            return;
+        }
+
+        var name = Guard.Optional(account.PersonName, "Name", Person.NameMaxLength) ?? throw new DomainException("debtor_required", "Choose who pays later.");
+        var phone = Guard.Optional(PhoneNumber.Normalize(account.PersonPhone), "Phone", Person.PhoneMaxLength);
+        var person = await db.People.FirstOrDefaultAsync(p => p.Name == name && p.Phone == phone, ct);
+        if (person is null)
+        {
+            person = new Person { Name = name, Phone = phone };
+            db.People.Add(person);
+            await db.SaveChangesAsync(ct);
+        }
+
+        sale.DebtorPersonId = person.Id;
+        sale.DebtorName = person.Name;
     }
 
     public async Task<ReceiptDto> GetReceiptAsync(long id, CancellationToken ct = default)
@@ -124,6 +230,12 @@ public sealed class SalesService(GymDbContext db, GymClock clock, StockService s
                 s.PriceCurrency,
                 s.LocalNumber,
                 s.PaymentMethodId,
+                s.SectionId,
+                s.CashBoxId,
+                s.WarehouseId,
+                s.DebtorStaffId,
+                s.DebtorPersonId,
+                s.DebtorName,
             })
             .SingleOrDefaultAsync(ct) ?? throw new NotFoundException("sale_not_found", $"Sale {id} does not exist.");
 
@@ -136,7 +248,7 @@ public sealed class SalesService(GymDbContext db, GymClock clock, StockService s
         return new ReceiptDto(
             sale.Id, sale.Number, sale.At, sale.Station, sale.CashierId, sale.CashierName, sale.ShiftId,
             lines, sale.Total, sale.CashReceived, sale.CashReceived - sale.PaidAmount, sale.Currency, sale.PaidAmount, sale.ExchangeRate, sale.PriceCurrency,
-            sale.LocalNumber, sale.PaymentMethodId);
+            sale.LocalNumber, sale.PaymentMethodId, sale.SectionId, sale.CashBoxId, sale.WarehouseId, sale.DebtorStaffId, sale.DebtorPersonId, sale.DebtorName);
     }
 
     public async Task<IReadOnlyList<SaleSummaryDto>> ListAsync(DateOnly from, DateOnly to, int? cashierId, CancellationToken ct = default)
@@ -152,7 +264,7 @@ public sealed class SalesService(GymDbContext db, GymClock clock, StockService s
             .OrderByDescending(s => s.At).ThenByDescending(s => s.Id)
             .Take(MaxListSize)
             .Select(s => new SaleSummaryDto(
-                s.Id, s.Number, s.At, s.Station, s.CashierId, s.Cashier!.FullName, s.Total, s.Lines.Sum(l => l.Quantity), s.Currency, s.PaidAmount, s.PriceCurrency, s.LocalNumber, s.PaymentMethodId))
+                s.Id, s.Number, s.At, s.Station, s.CashierId, s.Cashier!.FullName, s.Total, s.Lines.Sum(l => l.Quantity), s.Currency, s.PaidAmount, s.PriceCurrency, s.LocalNumber, s.PaymentMethodId, s.DebtorName))
             .ToListAsync(ct);
     }
 }

@@ -3,6 +3,9 @@ namespace Gym.Infrastructure.Services;
 /// <summary>Cafeteria categories and products. Product lists include the current stock.</summary>
 public sealed class ProductService(GymDbContext db, GymClock clock, SettingsService settings)
 {
+    /// <summary>A station: an item's stock is the one in its own warehouse. Null (the server): in all warehouses (A1).</summary>
+    public int? WarehouseId { get; init; }
+
     public async Task<IReadOnlyList<CategoryDto>> ListCategoriesAsync(bool includeInactive, CancellationToken ct = default) =>
         await db.ProductCategories.AsNoTracking()
             .Where(c => includeInactive || c.IsActive)
@@ -83,15 +86,16 @@ public sealed class ProductService(GymDbContext db, GymClock clock, SettingsServ
 
     private static NotFoundException CategoryNotFound(int id) => new("category_not_found", $"Category {id} does not exist.");
 
-    private static async Task<List<ProductDto>> ToDtosAsync(IQueryable<Product> query, CancellationToken ct)
+    private async Task<List<ProductDto>> ToDtosAsync(IQueryable<Product> query, CancellationToken ct)
     {
+        var warehouse = WarehouseId;
         var rows = await query
             .Select(p => new
             {
                 Product = p,
                 CategoryNameEn = p.Category!.NameEn,
                 CategoryNameAr = p.Category.NameAr,
-                Stock = p.Movements.Sum(m => m.Quantity),
+                Stock = p.Movements.Where(m => warehouse == null || m.WarehouseId == warehouse).Sum(m => m.Quantity),
             })
             .ToListAsync(ct);
 
@@ -105,11 +109,14 @@ public sealed class ProductService(GymDbContext db, GymClock clock, SettingsServ
                 r.CategoryNameAr,
                 r.Product.Barcode,
                 r.Product.Price,
-                r.Product.MinStock,
+                QuantityRules.Trim(r.Product.MinStock),
                 r.Product.IsActive,
-                r.Stock,
-                StockRules.IsLow(r.Stock, r.Product.MinStock),
-                r.Product.PriceCurrency))
+                QuantityRules.Trim(r.Stock),
+                r.Product.TracksStock && StockRules.IsLow(r.Stock, r.Product.MinStock),
+                r.Product.PriceCurrency,
+                r.Product.Unit,
+                r.Product.IsForSale,
+                r.Product.TracksStock))
             .ToList();
     }
 
@@ -128,8 +135,13 @@ public sealed class ProductService(GymDbContext db, GymClock clock, SettingsServ
         var currency = await settings.GetInputCurrencyAsync(ct);
         product.Price = CurrencyRules.CheckAmount(request.Price, currency, "Price");
         product.PriceCurrency = currency;
-        product.MinStock = Guard.Range((int)request.MinStock, "Minimum stock", 0, 1_000_000);
+        product.MinStock = CheckMinStock(request.MinStock);
         product.IsActive = request.IsActive;
+
+        // A1: an app from before it does not send these: the item keeps them.
+        product.Unit = request.Unit is { } unit ? Guard.Defined(unit, "Unit") : product.Unit;
+        product.IsForSale = request.IsForSale ?? product.IsForSale;
+        product.TracksStock = request.TracksStock ?? product.TracksStock;
 
         var barcode = Product.NormalizeBarcode(request.Barcode);
         if (barcode is { Length: > Product.BarcodeMaxLength })
@@ -150,6 +162,10 @@ public sealed class ProductService(GymDbContext db, GymClock clock, SettingsServ
 
         product.CategoryId = request.CategoryId;
     }
+
+    private static decimal CheckMinStock(decimal quantity) => quantity is >= 0 and <= QuantityRules.Max
+        ? QuantityRules.Round(quantity)
+        : throw new DomainException("validation", "The minimum stock must be 0 or more.");
 
     private static void Apply(ProductCategory category, SaveCategoryRequest request)
     {

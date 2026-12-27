@@ -50,7 +50,16 @@ public class Product
     public Currency PriceCurrency { get; set; } = Currency.Usd;
 
     /// <summary>Low stock = current stock below this number.</summary>
-    public int MinStock { get; set; }
+    public decimal MinStock { get; set; }
+
+    /// <summary>The unit its stock is kept in (A1).</summary>
+    public ProductUnit Unit { get; set; }
+
+    /// <summary>False: a raw material, bought, moved and counted but never shown on the till (A1).</summary>
+    public bool IsForSale { get; set; } = true;
+
+    /// <summary>False: made to order (coffee, tea), so selling it never needs stock and makes no stock movement (A1).</summary>
+    public bool TracksStock { get; set; } = true;
 
     public bool IsActive { get; set; } = true;
 

@@ -3,11 +3,12 @@ using Gym.Domain;
 
 namespace Gym.Station;
 
-// Accounting (A1): bills, vouchers, transfers, refunds and the reports need the server (docs/PLAN.md "Accounting (A1)").
+// Accounting (A1): the lists a till needs (sections, its workplace, warehouses, the people who buy on account) come from this
+// PC's copy, also offline; bills, vouchers, transfers, refunds and the reports need the server (docs/PLAN.md "Accounting (A1)").
 public sealed partial class LocalFirstGymApi
 {
     public Task<IReadOnlyList<SectionDto>> GetSectionsAsync(bool includeInactive = false, CancellationToken ct = default) =>
-        engine.OnlineAsync(c => remote.GetSectionsAsync(includeInactive, c), ct);
+        ReadAsync((db, clock) => new CashBoxService(db, clock).SectionsAsync(includeInactive, ct), ct);
 
     public Task<SectionDto> CreateSectionAsync(SaveSectionRequest request, CancellationToken ct = default) =>
         OnlineThenSync(c => remote.CreateSectionAsync(request, c), ct);
@@ -16,7 +17,7 @@ public sealed partial class LocalFirstGymApi
         OnlineThenSync(c => remote.UpdateSectionAsync(id, request, c), ct);
 
     public Task<WorkplaceDto> GetWorkplaceAsync(int? sectionId = null, CancellationToken ct = default) =>
-        engine.OnlineAsync(c => remote.GetWorkplaceAsync(sectionId, c), ct);
+        ReadAsync((db, clock) => new CashBoxService(db, clock).WorkplaceAsync(sectionId, OwnSection, ct), ct);
 
     public Task<IReadOnlyList<CashBoxDto>> GetCashBoxesAsync(bool includeInactive = false, CancellationToken ct = default) =>
         engine.OnlineAsync(c => remote.GetCashBoxesAsync(includeInactive, c), ct);
@@ -94,7 +95,9 @@ public sealed partial class LocalFirstGymApi
         engine.OnlineAsync(c => remote.GetDebtorStatementAsync(staffId, personId, from, to, c), ct);
 
     public Task<IReadOnlyList<PersonDto>> GetPeopleAsync(bool includeInactive = false, CancellationToken ct = default) =>
-        engine.OnlineAsync(c => remote.GetPeopleAsync(includeInactive, c), ct);
+        store.Scope == ModelScope.Cafeteria
+            ? ReadAsync((db, clock) => new DebtService(db, clock).PeopleAsync(includeInactive, ct), ct)
+            : engine.OnlineAsync(c => remote.GetPeopleAsync(includeInactive, c), ct);
 
     public Task<PersonDto> CreatePersonAsync(SavePersonRequest request, CancellationToken ct = default) =>
         OnlineThenSync(c => remote.CreatePersonAsync(request, c), ct);
@@ -106,7 +109,9 @@ public sealed partial class LocalFirstGymApi
         OnlineThenSync(c => remote.SetPayrollDebtAsync(year, month, staffId, request, c), ct);
 
     public Task<IReadOnlyList<WarehouseDto>> GetWarehousesAsync(bool includeInactive = false, CancellationToken ct = default) =>
-        engine.OnlineAsync(c => remote.GetWarehousesAsync(includeInactive, c), ct);
+        store.Scope == ModelScope.Cafeteria
+            ? ReadAsync((db, clock) => new WarehouseService(db, clock).ListAsync(includeInactive, ct), ct)
+            : engine.OnlineAsync(c => remote.GetWarehousesAsync(includeInactive, c), ct);
 
     public Task<WarehouseDto> CreateWarehouseAsync(SaveWarehouseRequest request, CancellationToken ct = default) =>
         OnlineThenSync(c => remote.CreateWarehouseAsync(request, c), ct);

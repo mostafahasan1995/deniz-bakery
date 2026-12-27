@@ -43,6 +43,25 @@ public class Shift
     /// <summary>H2: when the server recorded the close (= <see cref="ClosedAt"/> for a close made online); null while open.</summary>
     public DateTime? CloseSyncedAt { get; set; }
 
+    /// <summary>The box this shift works on (A1; null: a shift from before A1 that is closed).</summary>
+    public int? CashBoxId { get; set; }
+
+    /// <summary>What was in the box at the start, per currency (A1; null: only <see cref="OpeningCash"/> is known).</summary>
+    public decimal? OpeningUsd { get; set; }
+
+    public decimal? OpeningSyp { get; set; }
+
+    /// <summary>What was counted at the close, per currency (A1).</summary>
+    public decimal? ClosingUsd { get; set; }
+
+    public decimal? ClosingSyp { get; set; }
+
+    /// <summary>Who took the box over (A1).</summary>
+    public int? HandedToId { get; set; }
+
+    /// <summary>The stock count made at the handover, if any (A1).</summary>
+    public int? StockCountId { get; set; }
+
     public bool IsOpen => ClosedAt is null;
 
     /// <summary>The input currency changed while this shift was open: its opening cash is converted at the change's rate.</summary>

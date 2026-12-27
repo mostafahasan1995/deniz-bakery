@@ -253,6 +253,8 @@ internal static class HrEndpoints
             .RequirePermission(PermissionNames.FinancePayroll);
         payroll.MapPost("/{year:int}/{month:int}/pay", (int year, int month, PayPayrollRequest request, ClaimsPrincipal user, PayrollService service, CancellationToken ct) =>
             service.PayAsync(year, month, request, user.StaffId(), ct)).RequirePermission(PermissionNames.FinancePayroll);
+        payroll.MapPut("/{year:int}/{month:int}/debts/{staffId:int}", (int year, int month, int staffId, SetPayrollDebtRequest request, PayrollService service, CancellationToken ct) =>
+            service.SetDebtAsync(year, month, staffId, request, ct)).RequirePermission(PermissionNames.FinancePayroll);
         payroll.MapGet("/{year:int}/{month:int}/staff/{staffId:int}", (int year, int month, int staffId, PayrollService service, CancellationToken ct) =>
             service.PayslipAsync(year, month, staffId, ct)).RequirePermission(PermissionNames.FinancePayroll);
 
@@ -275,11 +277,11 @@ internal static class HrEndpoints
             var expense = await service.CreateExpenseAsync(request, user.StaffId(), ct);
             return Results.Created($"/api/expenses/{expense.Id}", expense);
         });
-        expenses.MapPut("/{id:long}", (long id, SaveExpenseRequest request, FinanceService service, CancellationToken ct) =>
-            service.UpdateExpenseAsync(id, request, ct));
-        expenses.MapDelete("/{id:long}", async (long id, FinanceService service, CancellationToken ct) =>
+        expenses.MapPut("/{id:long}", (long id, SaveExpenseRequest request, ClaimsPrincipal user, FinanceService service, CancellationToken ct) =>
+            service.UpdateExpenseAsync(id, request, user.StaffId(), ct));
+        expenses.MapDelete("/{id:long}", async (long id, string? reason, ClaimsPrincipal user, FinanceService service, CancellationToken ct) =>
         {
-            await service.DeleteExpenseAsync(id, ct);
+            await service.DeleteExpenseAsync(id, reason, user.StaffId(), ct);
             return Results.NoContent();
         });
 

@@ -48,6 +48,13 @@ public static class DependencyInjection
         services.AddScoped<LeaveService>();
         services.AddScoped<PayrollService>();
         services.AddScoped<FinanceService>();
+        services.AddScoped<CashBoxService>();
+        services.AddScoped<VoucherService>();
+        services.AddScoped<PurchaseService>();
+        services.AddScoped<DebtService>();
+        services.AddScoped<WarehouseService>();
+        services.AddScoped<RefundService>();
+        services.AddScoped<SectionReportService>();
         services.AddScoped<PermissionService>();
         services.AddScoped<FingerprintService>();
         services.AddScoped<AuditService>();

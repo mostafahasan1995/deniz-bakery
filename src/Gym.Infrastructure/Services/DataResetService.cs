@@ -39,6 +39,22 @@ public static class DataResetPlan
         new("member_changes"),
         new("sync_operations"),
 
+        // A1, the money and goods records: refunds, debts, cash movements (every box holds 0 again), transfers, expenses and
+        // the vouchers they point to, purchase bills, stock documents, the people who bought on account, closed months.
+        new("refund_lines"),
+        new("refunds"),
+        new("debt_movements"),
+        new("payroll_debts"),
+        new("cash_movements"),
+        new("cash_transfers"),
+        new("expenses"),
+        new("vouchers"),
+        new("purchase_lines"),
+        new("purchases"),
+        new("stock_document_lines"),
+        new("stock_documents"),
+        new("month_closes"),
+
         // Members with everything that hangs on them: acceptances of the documents, fingerprints, custom field values,
         // check-ins, payments (memberships and private training), trainer links.
         new("document_acceptances", "member_id IS NOT NULL"),
@@ -55,6 +71,7 @@ public static class DataResetPlan
         new("sale_lines"),
         new("sales"),
         new("shifts"),
+        new("people"),
 
         // Staff activity: punches and their corrections, schedule day changes, leave, overtime, absence reviews.
         new("punch_corrections"),
@@ -65,8 +82,7 @@ public static class DataResetPlan
         new("overtime_requests"),
         new("absence_reviews"),
 
-        // Money: expenses (the payroll's Salaries expense too), payrolls and payslips, bonuses and deductions, penalties.
-        new("expenses"),
+        // Money: payrolls and payslips, bonuses and deductions, penalties (the expenses went above).
         new("payroll_lines"),
         new("payroll_runs"),
         new("pay_adjustments"),
@@ -79,7 +95,8 @@ public static class DataResetPlan
     /// <summary>
     /// The setup that stays: staff and their logins, positions and pay terms, permissions, work shifts, cards, pay extras,
     /// plans, items and categories, settings and gym hours, exchange rates and currency changes, the lists and custom
-    /// field definitions (and the staff's values), the pay rules, document templates and staff contracts, the audit log.
+    /// field definitions (and the staff's values), the pay rules, document templates and staff contracts, the audit log. A1:
+    /// the sections, cash boxes, warehouses, suppliers (their opening balance becomes 0) and item costs.
     /// The staff's fingerprints and document acceptances stay too (only the members' rows of those tables go).
     /// </summary>
     public static IReadOnlyList<string> Kept { get; } =
@@ -88,7 +105,7 @@ public static class DataResetPlan
         "position_permissions", "work_shifts", "plans", "products", "product_categories", "settings", "exchange_rates",
         "currency_changes", "pay_item_types", "pay_rules", "leave_types", "payment_methods", "custom_field_definitions",
         "expense_categories", "document_templates", "document_template_versions", "staff_contracts", "audit_log",
-        "sync_meta",
+        "sync_meta", "sections", "cash_boxes", "warehouses", "suppliers", "product_costs",
     ];
 
     /// <summary>Server bookkeeping emptied at the end: the deletes above leave a tombstone per row, useless after the new epoch.</summary>
@@ -149,6 +166,7 @@ public sealed class DataResetService(
 
             // A client points to his private trainer (another member): the links go first.
             await db.Database.ExecuteSqlRawAsync("UPDATE members SET private_trainer_id = NULL WHERE private_trainer_id IS NOT NULL", ct);
+            await db.Database.ExecuteSqlRawAsync("UPDATE suppliers SET opening_usd = 0, opening_syp = 0", ct); // A1: we owe nobody anything any more
             foreach (var step in DataResetPlan.Steps)
             {
                 counts[step.Table] = counts.GetValueOrDefault(step.Table) + await db.Database.ExecuteSqlRawAsync(step.Sql, ct);

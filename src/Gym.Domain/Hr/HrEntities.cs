@@ -459,6 +459,12 @@ public class PayrollLine
     /// <summary>The recurring deductions of the month (H2 pay rules), frozen when paid.</summary>
     public decimal RuleDeductions { get; set; }
 
+    /// <summary>What was taken of his debt (A1): not a cost less, only less cash paid out.</summary>
+    public decimal DebtDeduction { get; set; }
+
+    /// <summary>His section when the month was paid (A1; null: General).</summary>
+    public int? SectionId { get; set; }
+
     public int TargetMinutes { get; set; }
 
     public int WorkedMinutes { get; set; }
@@ -525,6 +531,15 @@ public class Expense
 
     /// <summary>The paid payroll this Salaries expense comes from, or null.</summary>
     public int? PayrollRunId { get; set; }
+
+    /// <summary>The section that bears it (A1; null: General).</summary>
+    public int? SectionId { get; set; }
+
+    /// <summary>The box it was paid from (A1; null: not from a box).</summary>
+    public int? CashBoxId { get; set; }
+
+    /// <summary>The payment voucher it was made with (A1): it changes only through the voucher.</summary>
+    public int? VoucherId { get; set; }
 
     public int CreatedById { get; set; }
 

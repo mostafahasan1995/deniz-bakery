@@ -5,6 +5,8 @@ public sealed class MemberService(GymDbContext db, GymClock clock, SettingsServi
 {
     public const int MaxPrivateServiceMonths = PrivateTrainingRules.MaxMonths;
 
+    private readonly CashBook book = new(db, clock);
+
     public Task<MemberDto> CreateAsync(CreateMemberRequest request, int staffId, CancellationToken ct = default) =>
         CreateAsync(request, staffId, null, null, null, ct);
 
@@ -35,19 +37,27 @@ public sealed class MemberService(GymDbContext db, GymClock clock, SettingsServi
             member.LinkToPrivateTrainer(await FindAsync(trainerId, ct));
         }
 
+        await using var transaction = await Transactions.BeginAsync(db, ct);
         db.Members.Add(member);
         await CustomFieldValues.ApplyToMemberAsync(db, member.Id, request.Fields, ct);
+        Subscription? first = null;
         if (request.PlanId is { } planId)
         {
             var plan = await FindActivePlanAsync(planId, ct);
             var (amount, currency) = Price(price, plan.Price, plan.PriceCurrency);
             var payment = await rates.GetDueAsync(amount, currency, request.Payment, ct);
-            var first = Subscription.Start(member.Id, SubscriptionKind.Membership, plan.Days, amount, null, clock.Today, staffId, now, plan.Id, payment);
+            first = Subscription.Start(member.Id, SubscriptionKind.Membership, plan.Days, amount, null, clock.Today, staffId, now, plan.Id, payment);
             first.PaymentMethodId = await ListService.PaymentMethodOfAsync(db, request.Payment, ct);
             db.Subscriptions.Add(first);
         }
 
         await db.SaveChangesOrConflictAsync(ct);
+        if (first is not null)
+        {
+            await RecordPaymentAsync(first, request.Payment?.CashBoxId, ct);
+        }
+
+        await transaction.CommitAsync(ct);
         return await GetAsync(member.Id, ct);
     }
 
@@ -187,7 +197,7 @@ public sealed class MemberService(GymDbContext db, GymClock clock, SettingsServi
         var (amount, currency) = Price(price, plan.Price, plan.PriceCurrency);
         var due = await rates.GetDueAsync(amount, currency, payment, ct);
         var method = await ListService.PaymentMethodOfAsync(db, payment, ct);
-        return await AddSubscriptionAsync(memberId, SubscriptionKind.Membership, plan.Days, amount, plan.Id, staffId, check: null, due, ct, method);
+        return await AddSubscriptionAsync(memberId, SubscriptionKind.Membership, plan.Days, amount, plan.Id, staffId, check: null, due, ct, method, payment?.CashBoxId);
     }
 
     /// <summary>Buys or renews a private trainer's private training service (months × the fixed monthly fee).</summary>
@@ -208,7 +218,7 @@ public sealed class MemberService(GymDbContext db, GymClock clock, SettingsServi
         var due = await rates.GetDueAsync(price, currency, payment, ct);
         var method = await ListService.PaymentMethodOfAsync(db, payment, ct);
         return await AddSubscriptionAsync(
-            trainerId, SubscriptionKind.PrivateTraining, months, price, null, staffId, PrivateTrainingRules.EnsureCanHaveService, due, ct, method);
+            trainerId, SubscriptionKind.PrivateTraining, months, price, null, staffId, PrivateTrainingRules.EnsureCanHaveService, due, ct, method, payment?.CashBoxId);
     }
 
     /// <summary>The price a station charged offline (checked), or the current one.</summary>
@@ -338,7 +348,7 @@ public sealed class MemberService(GymDbContext db, GymClock clock, SettingsServi
     /// <param name="length">A membership: the plan's days; the private training service: months.</param>
     private async Task<SubscriptionDto> AddSubscriptionAsync(
         Guid memberId, SubscriptionKind kind, int length, decimal price, int? planId, int staffId, Action<Member>? check, PaymentAmount payment, CancellationToken ct,
-        int? paymentMethodId = null)
+        int? paymentMethodId = null, int? cashBoxId = null)
     {
         await using var transaction = await Transactions.BeginAsync(db, ct);
 
@@ -358,9 +368,34 @@ public sealed class MemberService(GymDbContext db, GymClock clock, SettingsServi
         db.Subscriptions.Add(subscription);
         member.UpdatedAt = now;
         await db.SaveChangesOrConflictAsync(ct);
+        await RecordPaymentAsync(subscription, cashBoxId, ct);
         await transaction.CommitAsync(ct);
 
         return await ProjectSubscriptions(db.Subscriptions.AsNoTracking().Where(s => s.Id == subscription.Id)).SingleAsync(ct);
+    }
+
+    /// <summary>
+    /// The money of a payment into its box (A1): the receptionist's shift's, else the reception's; another method than cash
+    /// into its bank box. No member name in the row: the cafeteria PCs get the shifts' movements too.
+    /// </summary>
+    private async Task RecordPaymentAsync(Subscription payment, int? cashBoxId, CancellationToken ct)
+    {
+        if (payment.PaidAmount == 0)
+        {
+            return;
+        }
+
+        // The person's shift, unless it is a till's (someone who also works in the cafeteria).
+        var shift = await db.Shifts.AsNoTracking()
+            .Where(s => s.CashierId == payment.CreatedById && s.ClosedAt == null
+                        && db.CashBoxes.Any(b => b.Id == s.CashBoxId && (b.SectionId == null || b.SectionId == AccountingIds.ReceptionSection)))
+            .Select(s => s.CashBoxId)
+            .FirstOrDefaultAsync(ct);
+        var box = await book.BoxOfPaymentAsync(payment.PaymentMethodId, cashBoxId, shift, AccountingIds.ReceptionSection, ct);
+        var type = payment.Kind == SubscriptionKind.PrivateTraining ? CashMovementType.PrivateTraining : CashMovementType.Subscription;
+        var movement = await book.AddAsync(box, type, payment.Currency, payment.PaidAmount, payment.CreatedById, rate: payment.ExchangeRate, ct: ct);
+        movement.SubscriptionId = payment.Id;
+        await db.SaveChangesOrConflictAsync(ct);
     }
 
     private static IQueryable<SubscriptionDto> ProjectSubscriptions(IQueryable<Subscription> query) =>

@@ -29,6 +29,10 @@ internal sealed class ProductConfiguration : IEntityTypeConfiguration<Product>
         b.Property(p => p.NameAr).HasMaxLength(Product.NameMaxLength);
         b.Property(p => p.Barcode).HasMaxLength(Product.BarcodeMaxLength);
         b.HasIndex(p => p.Barcode).IsUnique().HasDatabaseName("ux_products_barcode");
+        b.Property(p => p.MinStock).HasPrecision(14, QuantityRules.Decimals);
+        b.Property(p => p.Unit).HasConversion<string>().HasMaxLength(16).HasDefaultValue(ProductUnit.Piece).HasSentinel((ProductUnit)(-1));
+        b.Property(p => p.IsForSale).HasDefaultValue(true);
+        b.Property(p => p.TracksStock).HasDefaultValue(true);
         b.Property(p => p.PriceCurrency).HasConversion<string>().HasMaxLength(8).HasDefaultValue(Currency.Usd).HasSentinel((Currency)(-1));
         b.HasOne(p => p.Category).WithMany().HasForeignKey(p => p.CategoryId).OnDelete(DeleteBehavior.Restrict);
     }
@@ -47,6 +51,9 @@ internal sealed class StockMovementConfiguration : IEntityTypeConfiguration<Stoc
         b.HasOne(m => m.Sale).WithMany().HasForeignKey(m => m.SaleId).OnDelete(DeleteBehavior.Restrict);
         b.HasOne(m => m.Staff).WithMany().HasForeignKey(m => m.StaffId).OnDelete(DeleteBehavior.Restrict);
         b.HasIndex(m => m.At);
+        b.Property(m => m.Quantity).HasPrecision(14, QuantityRules.Decimals);
+        b.Property(m => m.WarehouseId).HasDefaultValue(AccountingIds.CafeteriaWarehouse);
+        b.HasOne<Warehouse>().WithMany().HasForeignKey(m => m.WarehouseId).OnDelete(DeleteBehavior.Restrict);
     }
 }
 

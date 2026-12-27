@@ -38,13 +38,17 @@ public sealed class DashboardService(GymDbContext db, GymClock clock, SettingsSe
             .ToListAsync(ct))
             .Select(s => (s.Kind, Value: money.Payment(s.PriceCurrency, s.PricePaid, s.Currency, s.PaidAmount, s.ExchangeRate, s.CreatedAt)))
             .ToList();
-        var revenueSubscriptions = payments.Where(p => p.Kind == SubscriptionKind.Membership).Sum(p => p.Value);
-        var revenuePrivateTraining = payments.Where(p => p.Kind == SubscriptionKind.PrivateTraining).Sum(p => p.Value);
+        
+        // A1: today's refunds lower today's revenue.
+        var refunds = await RefundService.ValuesAsync(db, today, today, money, ct);
+        decimal Back(SubscriptionKind? kind) => refunds.Where(r => r.Kind == kind).Sum(r => r.Value);
+        var revenueSubscriptions = payments.Where(p => p.Kind == SubscriptionKind.Membership).Sum(p => p.Value) - Back(SubscriptionKind.Membership);
+        var revenuePrivateTraining = payments.Where(p => p.Kind == SubscriptionKind.PrivateTraining).Sum(p => p.Value) - Back(SubscriptionKind.PrivateTraining);
         var revenueCafeteria = (await db.Sales.AsNoTracking()
             .Where(s => s.At >= start && s.At < end)
             .Select(s => new { s.Total, s.PriceCurrency, s.Currency, s.PaidAmount, s.ExchangeRate, s.At })
             .ToListAsync(ct))
-            .Sum(s => money.Payment(s.PriceCurrency, s.Total, s.Currency, s.PaidAmount, s.ExchangeRate, s.At));
+            .Sum(s => money.Payment(s.PriceCurrency, s.Total, s.Currency, s.PaidAmount, s.ExchangeRate, s.At)) - Back(null);
 
         var lowStock = await stock.GetLevelsAsync(null, lowOnly: true, ct);
         var expiringList = await members

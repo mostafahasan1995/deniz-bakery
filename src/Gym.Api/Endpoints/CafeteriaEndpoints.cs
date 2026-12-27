@@ -1,6 +1,7 @@
 using System.Security.Claims;
 using Gym.Api.Auth;
 using Gym.Api.Live;
+using Gym.Infrastructure.Persistence;
 
 namespace Gym.Api.Endpoints;
 
@@ -8,6 +9,9 @@ internal static class CafeteriaEndpoints
 {
     /// <summary>Who may read the cafeteria's stock, sales and shifts (H2): the Cafeteria app or the Admin app.</summary>
     private static readonly string[] CafeteriaReaders = [PermissionNames.AppCafeteria, PermissionNames.AppAdmin];
+
+    /// <summary>Who may read shifts (A1: the reception has them too); without cafeteria.all-sales only the login's own.</summary>
+    private static readonly string[] ShiftReaders = [.. CafeteriaReaders, PermissionNames.ReceptionShift];
 
     public static void MapCafeteriaEndpoints(this RouteGroupBuilder api)
     {
@@ -76,9 +80,15 @@ internal static class CafeteriaEndpoints
         var sales = api.MapGroup("/sales").WithTags("Cafeteria").RequireAuthorization(Policies.AnyStaff);
 
         // One transaction: lines + stock movements. A line above the current stock is refused (insufficient_stock).
-        sales.MapPost("/", async (CreateSaleRequest request, ClaimsPrincipal user, SalesService service, StockService stockService, LiveUpdates live, CancellationToken ct) =>
+        sales.MapPost("/", async (CreateSaleRequest request, HttpContext http, SalesService service, StockService stockService, LiveUpdates live, GymDbContext db, GymClock clock, CancellationToken ct) =>
         {
-            var receipt = await service.CreateAsync(request, user.StaffId(), ct);
+            if (request.OnAccount is not null && !await http.AllowsAsync(PermissionNames.CafeteriaOnAccount))
+            {
+                throw new ForbiddenException("not_allowed", "The manager has not allowed selling on account for this login.");
+            }
+
+            await MonthGuard.EnsureOpenAsync(db, ct, clock.Today);
+            var receipt = await service.CreateAsync(request, http.User.StaffId(), ct);
             await live.SaleCompletedAsync(receipt);
             await live.StockChangedAsync(await stockService.GetLevelsAsync(receipt.Lines.Select(l => l.ProductId).ToList(), lowOnly: false, ct));
             return Results.Created($"/api/sales/{receipt.Id}", receipt);
@@ -93,21 +103,24 @@ internal static class CafeteriaEndpoints
 
         var shifts = api.MapGroup("/shifts").WithTags("Cafeteria").RequireAuthorization(Policies.AnyStaff);
 
-        shifts.MapPost("/open", (OpenShiftRequest request, ClaimsPrincipal user, ShiftService service, CancellationToken ct) =>
-            service.OpenAsync(request, user.StaffId(), ct)).RequirePermission(PermissionNames.CafeteriaSell);
+        // A1: the reception has shifts too; without a box, the box of the login's own section.
+        shifts.MapPost("/open", async (OpenShiftRequest request, HttpContext http, ShiftService service, CancellationToken ct) =>
+            await service.OpenAsync(
+                request, http.User.StaffId(), await http.AllowsAsync(PermissionNames.CafeteriaSell) ? AccountingIds.CafeteriaSection : AccountingIds.ReceptionSection, ct))
+            .RequirePermission(PermissionNames.CafeteriaSell, PermissionNames.ReceptionShift);
 
         shifts.MapGet("/current", async (ClaimsPrincipal user, ShiftService service, CancellationToken ct) =>
-            await service.GetCurrentAsync(user.StaffId(), ct) is { } shift ? Results.Ok(shift) : Results.NoContent()).RequirePermission(CafeteriaReaders);
+            await service.GetCurrentAsync(user.StaffId(), ct) is { } shift ? Results.Ok(shift) : Results.NoContent()).RequirePermission(ShiftReaders);
 
         shifts.MapPost("/{id:int}/close", async (int id, CloseShiftRequest request, HttpContext http, ShiftService service, CancellationToken ct) =>
-            await service.CloseAsync(id, request, http.User.StaffId(), await AllSalesAsync(http), ct)).RequirePermission(PermissionNames.CafeteriaShiftClose);
+            await service.CloseAsync(id, request, http.User.StaffId(), await AllSalesAsync(http), ct)).RequirePermission(PermissionNames.CafeteriaShiftClose, PermissionNames.ReceptionShift);
 
         shifts.MapGet("/{id:int}/summary", async (int id, HttpContext http, ShiftService service, CancellationToken ct) =>
-            await service.GetSummaryAsync(id, http.User.StaffId(), await AllSalesAsync(http), ct)).RequirePermission(CafeteriaReaders);
+            await service.GetSummaryAsync(id, http.User.StaffId(), await AllSalesAsync(http), ct)).RequirePermission(ShiftReaders);
 
         shifts.MapGet("/", async (DateOnly? from, DateOnly? to, int? cashierId, HttpContext http, ShiftService service, GymClock clock, CancellationToken ct) =>
             await service.ListAsync(from ?? clock.Today, to ?? from ?? clock.Today, await AllSalesAsync(http) ? cashierId : http.User.StaffId(), ct))
-            .RequirePermission(CafeteriaReaders);
+            .RequirePermission(ShiftReaders);
     }
 
     /// <summary>Every cashier's sales and shifts (H2: cafeteria.all-sales; before, the Admin role).</summary>

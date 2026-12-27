@@ -124,10 +124,11 @@ internal static class LocalOperations
                 await members.RestoreAsync(Read<MemberRestoreOp>(payload).MemberId, entry.StaffId, null, ct);
                 return null;
 
-            case SyncOpKinds.ShiftOpen:
-                return await new ShiftService(db, clock, settings, new CurrencyService(db, clock)).OpenAsync(Read<OpenShiftRequest>(payload), entry.StaffId, ct);
+            case SyncOpKinds.ShiftOpen or SyncOpKinds.ReceptionShiftOpen:
+                return await new ShiftService(db, clock, settings, new CurrencyService(db, clock))
+                    .OpenAsync(Read<OpenShiftRequest>(payload), entry.StaffId, SyncApplyService.SectionOf(entry.Kind), ct);
 
-            case SyncOpKinds.ShiftClose:
+            case SyncOpKinds.ShiftClose or SyncOpKinds.ReceptionShiftClose:
             {
                 // H2: closed here at once (also offline); the server closes it again as of this time when it arrives.
                 var close = Read<ShiftCloseOp>(payload);

@@ -1,6 +1,7 @@
 using System.Security.Claims;
 using Gym.Api.Auth;
 using Gym.Api.Live;
+using Gym.Infrastructure.Persistence;
 using Gym.Infrastructure.Storage;
 using Gym.Infrastructure.Sync;
 
@@ -43,8 +44,13 @@ internal static class MemberEndpoints
             return await service.GetAsync(id, ct);
         }).RequirePermission(PermissionNames.MembersDelete);
 
-        members.MapPost("/", async (CreateMemberRequest request, ClaimsPrincipal user, MemberService service, LiveUpdates live, CancellationToken ct) =>
+        members.MapPost("/", async (CreateMemberRequest request, ClaimsPrincipal user, MemberService service, LiveUpdates live, GymDbContext db, GymClock clock, CancellationToken ct) =>
         {
+            if (request.PlanId is not null)
+            {
+                await MonthGuard.EnsureOpenAsync(db, ct, clock.Today);
+            }
+
             var member = await service.CreateAsync(request, user.StaffId(), ct);
             await live.MemberChangedAsync(member.Id, MemberChangeKind.Created);
             return Results.Created($"/api/members/{member.Id}", member);
@@ -58,8 +64,9 @@ internal static class MemberEndpoints
             return member;
         }).RequirePermission(PermissionNames.MembersEdit);
 
-        members.MapPost("/{id:guid}/renew", async (Guid id, RenewRequest request, ClaimsPrincipal user, MemberService service, LiveUpdates live, CancellationToken ct) =>
+        members.MapPost("/{id:guid}/renew", async (Guid id, RenewRequest request, ClaimsPrincipal user, MemberService service, LiveUpdates live, GymDbContext db, GymClock clock, CancellationToken ct) =>
         {
+            await MonthGuard.EnsureOpenAsync(db, ct, clock.Today);
             var subscription = await service.RenewAsync(id, request.PlanId, request.Payment, user.StaffId(), ct);
             await live.MemberChangedAsync(id, MemberChangeKind.Renewed);
             return subscription;
@@ -149,8 +156,9 @@ internal static class MemberEndpoints
         });
 
         // Buy or renew the private training service: months × the monthly fee from the settings.
-        trainers.MapPost("/{id:guid}/service", async (Guid id, PrivateServiceRequest request, ClaimsPrincipal user, MemberService service, LiveUpdates live, CancellationToken ct) =>
+        trainers.MapPost("/{id:guid}/service", async (Guid id, PrivateServiceRequest request, ClaimsPrincipal user, MemberService service, LiveUpdates live, GymDbContext db, GymClock clock, CancellationToken ct) =>
         {
+            await MonthGuard.EnsureOpenAsync(db, ct, clock.Today);
             var subscription = await service.AddPrivateServiceAsync(id, request.Months, request.Payment, user.StaffId(), ct);
             await live.MemberChangedAsync(id, MemberChangeKind.PrivateServiceChanged);
             return subscription;

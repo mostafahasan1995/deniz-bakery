@@ -64,6 +64,9 @@ public class StaffMember
     /// <summary>His position (job, H1); its staff type is his <see cref="Type"/>.</summary>
     public int? PositionId { get; set; }
 
+    /// <summary>The section his salary counts in (A1; null: General).</summary>
+    public int? SectionId { get; set; }
+
     /// <summary>His fixed weekly shift (H1).</summary>
     public int? ShiftId { get; set; }
 

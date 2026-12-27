@@ -306,6 +306,21 @@ public sealed class StaffService(GymDbContext db, GymClock clock, IPasswordHashe
                 .OrderBy(r => r.Staff!.FullName))
             .ToListAsync(ct);
 
+    /// <summary>The section his salary counts in (A1; null: General).</summary>
+    public async Task<StaffDto> SetSectionAsync(int id, SetStaffSectionRequest request, CancellationToken ct = default)
+    {
+        ArgumentNullException.ThrowIfNull(request);
+        var staff = await FindAsync(id, ct);
+        if (request.SectionId is { } section && !await db.Sections.AnyAsync(s => s.Id == section, ct))
+        {
+            throw CashBoxService.SectionNotFound(section);
+        }
+
+        staff.SectionId = request.SectionId;
+        await db.SaveChangesAsync(ct);
+        return ToDto(staff);
+    }
+
     public static StaffDto ToDto(StaffMember s) => ToDto(s, null);
 
     public static StaffDto ToDto(StaffMember s, string? deletedBy)
@@ -314,7 +329,7 @@ public sealed class StaffService(GymDbContext db, GymClock clock, IPasswordHashe
         return new(
             s.Id, s.FullName, s.Phone, s.Type, s.IsActive, s.Username, s.Role, s.CanLogIn, s.CreatedAt, s.LastLoginAt, s.PositionId,
             s.DeletedAt is { } at ? new DeletedInfoDto(at, s.DeletedById, deletedBy, s.DeleteNote) : null,
-            Dto.StaffPhotoUrl(s.Id, s.PhotoFile));
+            Dto.StaffPhotoUrl(s.Id, s.PhotoFile), s.SectionId);
     }
 
     /// <summary>

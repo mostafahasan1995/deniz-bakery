@@ -12,6 +12,11 @@ public static class AuditActions
 
     /// <summary>v0.8: "Reset data" (the entity id is the backup taken just before it).</summary>
     public const string DataReset = "data.reset";
+
+    /// <summary>A1: a month closed or opened again (the entity id is <c>yyyy-MM</c>), an expense deleted.</summary>
+    public const string MonthClosed = "month.close";
+    public const string MonthReopened = "month.reopen";
+    public const string ExpenseDelete = "expense.delete";
 }
 
 /// <summary>What <see cref="AuditEntry.Entity"/> says (H2).</summary>
@@ -23,6 +28,10 @@ public static class AuditEntities
 
     /// <summary>v0.8: the whole database ("Reset data").</summary>
     public const string Database = "database";
+
+    /// <summary>A1.</summary>
+    public const string Month = "month";
+    public const string Expense = "expense";
 }
 
 /// <summary>The audit log (H2): deletes, restores and permission changes, with who, when, where and a note. Server only.</summary>

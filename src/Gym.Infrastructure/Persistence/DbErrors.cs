@@ -34,6 +34,7 @@ public static class DbErrors
         "ux_positions_code" => new("duplicate_position", "This position already exists."),
         "ux_payroll_runs_month" => new("payroll_paid", "This month's payroll is already paid."),
         "ux_fingerprints_staff_finger" or "ux_fingerprints_member_finger" => new("duplicate_fingerprint", "This finger is already enrolled."),
+        "ux_cash_movements_reverses" => new("already_cancelled", "This was already cancelled."),
         _ => new("duplicate", "The data conflicts with an existing record."),
     };
 
