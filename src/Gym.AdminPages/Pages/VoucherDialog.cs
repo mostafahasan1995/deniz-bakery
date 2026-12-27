@@ -162,6 +162,7 @@ internal static class VoucherDialog
         await LoadBillsAsync().ConfigureAwait(true);
 
         VoucherDto? saved = null;
+        var requestId = Guid.NewGuid(); // one per opened form: a retry never records it twice
         await context.Ui.ShowDialogAsync(new DialogRequest
         {
             Title = start.Purpose is { } fixedPurpose ? VouchersText.Purpose(fixedPurpose) : start.Kind == VoucherKind.Receipt ? VouchersText.Receipt : VouchersText.Payment,
@@ -190,7 +191,7 @@ internal static class VoucherDialog
                     return false;
                 }
 
-                if (await AccountingUi.TryAsync(page, () => context.Api.CreateVoucherAsync(request)).ConfigureAwait(true) is not { } done)
+                if (await AccountingUi.TryAsync(page, () => context.Api.CreateVoucherAsync(request with { RequestId = requestId })).ConfigureAwait(true) is not { } done)
                 {
                     return false;
                 }

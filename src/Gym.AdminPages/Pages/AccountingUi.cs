@@ -104,7 +104,7 @@ internal static class AccountingUi
         {
             var language = UiLanguage.Current;
             var chosen = boxes.FirstOrDefault(b => b.Id == FinanceUi.SelectedId(box));
-            field.Hint = chosen is null ? null : AccountingUiText.BoxHolds.Format(language, AccountingFormat.Pair(chosen.Balance, language));
+            field.Hint = chosen is null or { BalanceHidden: true } ? null : AccountingUiText.BoxHolds.Format(language, AccountingFormat.Pair(chosen.Balance, language));
         }
 
         box.SelectionChanged += (_, _) => Update();

@@ -410,7 +410,9 @@ public partial class MembersPage : PageView
             p.PricePaid,
             p.PriceCurrency,
             CurrencyLine(p, language),
-            CurrencyLine(p, language).Length > 0 ? Visibility.Visible : Visibility.Collapsed)).ToList();
+            CurrencyLine(p, language).Length > 0 ? Visibility.Visible : Visibility.Collapsed,
+            p,
+            Context.Session.Access.Allows(PermissionNames.AccountingRefunds) ? Visibility.Visible : Visibility.Collapsed)).ToList();
         NoPayments.Visibility = d.Payments.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
 
         CheckInsTitle.Text = MembersText.CheckInsTitle.Format(language, NumberText.Format(d.CheckIns.Count(c => c.Admitted)));
@@ -420,6 +422,33 @@ public partial class MembersPage : PageView
             (c.Admitted ? c.IsRepeat ? MembersText.Repeat : MembersText.Admitted : MembersText.Refused).For(language),
             c.Admitted ? c.IsRepeat ? PillTone.Warning : PillTone.Good : PillTone.Bad)).ToList();
         NoCheckIns.Visibility = d.CheckIns.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
+    }
+
+    /// <summary>Smoke screenshots (A1): the refund of the chosen member's newest payment.</summary>
+    internal void RefundForSmoke()
+    {
+        if (PaymentList.Items.OfType<PaymentRow>().FirstOrDefault() is { } row)
+        {
+            _ = RefundDialog.SubscriptionAsync(this, row.Payment, row.Title, fill: true);
+        }
+    }
+
+    private async void OnRefundClick(object sender, RoutedEventArgs e)
+    {
+        if (sender is FrameworkElement { Tag: PaymentRow row } && await RefundDialog.SubscriptionAsync(this, row.Payment, row.Title).ConfigureAwait(true)
+            && selectedId is { } id)
+        {
+            try
+            {
+                await LoadDetailAsync(id, CancellationToken.None).ConfigureAwait(true);
+            }
+#pragma warning disable CA1031 // The refund is saved; the card reloads on the next visit.
+            catch (Exception ex)
+#pragma warning restore CA1031
+            {
+                Context.Ui.ShowError(ex);
+            }
+        }
     }
 
     /// <summary>
@@ -736,7 +765,8 @@ public partial class MembersPage : PageView
     public sealed record ClientRow(string Name, FlowDirection NameDirection, SubscriptionStatus? Status);
 
     public sealed record PaymentRow(
-        string Title, string Period, string Paid, decimal Price, Currency PriceCurrency, string CurrencyLine, Visibility CurrencyVisibility);
+        string Title, string Period, string Paid, decimal Price, Currency PriceCurrency, string CurrencyLine, Visibility CurrencyVisibility,
+        SubscriptionDto Payment, Visibility RefundVisibility);
 
     public sealed record CheckInRow(string When, string Result, PillTone Tone);
 

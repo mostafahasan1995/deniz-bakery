@@ -97,6 +97,7 @@ public sealed class ManagementGroupTests
     [InlineData(PermissionNames.AccountingSuppliers, "suppliers")]
     [InlineData(PermissionNames.AccountingPurchases, "purchases")]
     [InlineData(PermissionNames.AccountingDebts, "debts")]
+    [InlineData(PermissionNames.AccountingRefunds, "refunds")]
     [InlineData(PermissionNames.AccountingWarehouses, "warehouses")]
     [InlineData(PermissionNames.AccountingSections, "section-profit")]
     [InlineData(PermissionNames.AccountingMonthClose, "month-close")]

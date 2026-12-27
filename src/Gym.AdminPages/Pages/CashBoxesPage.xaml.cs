@@ -119,7 +119,7 @@ public partial class CashBoxesPage : PageView
             boxes.OrderBy(b => b.Kind).ThenBy(b => b.Id).Select(b => new AccountRow(
                 Key(b),
                 HrFormat.Name(b.NameEn, b.NameAr, language),
-                AccountingFormat.Pair(b.Balance, language),
+                b.BalanceHidden ? "" : AccountingFormat.Pair(b.Balance, language),
                 b.OpenShiftStaff is { } onShift ? CashBoxesText.OpenShift.Format(language, onShift)
                 : b.HolderName is { } holder ? CashBoxesText.HeldBy.Format(language, holder)
                 : "",
@@ -166,6 +166,7 @@ public partial class CashBoxesPage : PageView
         AccountingUi.ShowBalance(to.Field, to.Box, boxes);
         var money = MoneyInput.Create();
         money.Box.Text = fill ?? "";
+        var requestId = Guid.NewGuid(); // one per opened form: a retry never records it twice
         var date = Forms.Date(AdminText.Date, FinanceUi.Today);
         var note = Forms.Text(FinanceText.NoteOptional, maxLength: 200);
         await Context.Ui.ShowDialogAsync(new DialogRequest
@@ -183,7 +184,7 @@ public partial class CashBoxesPage : PageView
                 money.Field.Error = result.AmountError?.For(language);
                 date.Field.Error = result.DateError?.For(language);
                 if (result.Request is not { } request
-                    || await AccountingUi.TryAsync(this, () => Context.Api.CreateCashTransferAsync(request)).ConfigureAwait(true) is not { } done)
+                    || await AccountingUi.TryAsync(this, () => Context.Api.CreateCashTransferAsync(request with { RequestId = requestId })).ConfigureAwait(true) is not { } done)
                 {
                     return false;
                 }

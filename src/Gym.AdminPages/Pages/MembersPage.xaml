@@ -202,8 +202,12 @@
                                 <DataTemplate>
                                     <Border BorderBrush="{DynamicResource Brush.Line}" BorderThickness="0,0,0,1" Padding="0,8">
                                         <DockPanel>
-                                            <controls:MoneyText DockPanel.Dock="Right" Amount="{Binding Price}" Currency="{Binding PriceCurrency}" Style="{DynamicResource Text.Strong}" FontSize="14"
-                                                                Foreground="{DynamicResource Brush.Gold}" VerticalAlignment="Top" />
+                                            <StackPanel DockPanel.Dock="Right" Margin="8,0,0,0">
+                                                <controls:MoneyText Amount="{Binding Price}" Currency="{Binding PriceCurrency}" Style="{DynamicResource Text.Strong}" FontSize="14"
+                                                                    Foreground="{DynamicResource Brush.Gold}" HorizontalAlignment="Right" />
+                                                <Button Style="{DynamicResource Button.Ghost}" Padding="6,2" Content="{ui:Loc {x:Static pages:RefundsText.Refund}}" Tag="{Binding}"
+                                                        HorizontalAlignment="Right" Visibility="{Binding RefundVisibility}" Click="OnRefundClick" />
+                                            </StackPanel>
                                             <StackPanel>
                                                 <TextBlock Text="{Binding Title}" Style="{DynamicResource Text.Strong}" FontSize="14" />
                                                 <TextBlock Text="{Binding Period}" Style="{DynamicResource Text.Caption}" FontSize="12" Margin="0,2,0,0" />

@@ -225,6 +225,7 @@ public partial class WarehousesPage : PageView
         var receivedBy = Forms.Pick(WarehousesText.ReceivedBy, staff, null);
         var note = Forms.Text(FinanceText.NoteOptional, maxLength: 200);
         var goods = Goods(lists, from.Box, language, fill);
+        var requestId = Guid.NewGuid(); // one per opened form: a retry never records it twice
         await Context.Ui.ShowDialogAsync(new DialogRequest
         {
             Title = WarehousesText.TransferTitle,
@@ -241,7 +242,7 @@ public partial class WarehousesPage : PageView
                 to.Field.Error = result.ToError?.For(language);
                 date.Field.Error = result.DateError?.For(language);
                 goods.ShowErrors(result.LineErrors, result.LinesError);
-                return result.Request is { } request && await SaveAsync(() => Context.Api.CreateStockTransferAsync(request)).ConfigureAwait(true);
+                return result.Request is { } request && await SaveAsync(() => Context.Api.CreateStockTransferAsync(request with { RequestId = requestId })).ConfigureAwait(true);
             },
         }).ConfigureAwait(true);
     }
@@ -258,6 +259,7 @@ public partial class WarehousesPage : PageView
         var date = Forms.Date(AdminText.Date, FinanceUi.Today);
         var reason = Forms.Text(AccountingUiText.Reason, maxLength: 200);
         var goods = Goods(lists, from.Box, language, fill);
+        var requestId = Guid.NewGuid(); // one per opened form: a retry never records it twice
         await Context.Ui.ShowDialogAsync(new DialogRequest
         {
             Title = kind == StockDocumentKind.Waste ? WarehousesText.WasteTitle : WarehousesText.IssueTitle,
@@ -271,7 +273,7 @@ public partial class WarehousesPage : PageView
                 date.Field.Error = result.DateError?.For(language);
                 reason.Field.Error = result.ReasonError?.For(language);
                 goods.ShowErrors(result.LineErrors, result.LinesError);
-                return result.Request is { } request && await SaveAsync(() => Context.Api.CreateStockIssueAsync(request)).ConfigureAwait(true);
+                return result.Request is { } request && await SaveAsync(() => Context.Api.CreateStockIssueAsync(request with { RequestId = requestId })).ConfigureAwait(true);
             },
         }).ConfigureAwait(true);
     }

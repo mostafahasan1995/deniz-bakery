@@ -49,6 +49,7 @@ internal static class AdminApp
 
             // Local-first sync: the alerts from the stations (owner's conflict rules) and a member's change log.
             new("dashboard-alerts", "dashboard", view => ((DashboardPage)view).ShowAlertsForSmokeAsync()),
+            new("members-refund", "members", view => Open(() => ((MembersPage)view).RefundForSmoke())),
             new("members-change-log", "members", view => Open(() => ((MembersPage)view).ChangeLogForSmoke())),
             new("backups-failed", "backups", _ => Task.CompletedTask),
             new("settings-rules", "settings", view => Open(() => ((SettingsPage)view).ShowSectionForSmoke(SettingsSection.Rules))),

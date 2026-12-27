@@ -57,7 +57,7 @@ public sealed class AdminNavTests
         Assert.Equal(["members", "plans"], Of(AdminNav.Members));
         Assert.Equal(["staff", "positions", "schedule", "attendance", "overtime", "leave", "contracts"], Of(AdminNav.Staff));
         Assert.Equal(["payroll", "pay-adjustments", "pay-rules", "penalties", "expenses", "profit"], Of(AdminNav.Finance));
-        Assert.Equal(["cash-boxes", "vouchers", "suppliers", "purchases", "debts", "warehouses", "section-profit", "month-close", "accounting-setup"], Of(AdminNav.Accounting));
+        Assert.Equal(["cash-boxes", "vouchers", "suppliers", "purchases", "debts", "refunds", "warehouses", "section-profit", "month-close", "accounting-setup"], Of(AdminNav.Accounting));
         Assert.Equal(["cafeteria-items"], Of(AdminNav.Cafeteria));
         Assert.Equal(["reports", "weekly-report"], Of(AdminNav.Reports));
         Assert.Equal(

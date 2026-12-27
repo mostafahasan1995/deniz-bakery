@@ -48,6 +48,8 @@ public static class AccountingUiText
     public static LocalText Box { get; } = new("Box", "الصندوق");
 
     /// <summary>0 = the box's balance.</summary>
+    public static LocalText FromBoxLabel { get; } = new("From box", "من صندوق");
+
     public static LocalText BoxHolds { get; } = new("In it now: {0}", "فيه الآن: {0}");
 
     public static LocalText Section { get; } = new("Section", "القسم");

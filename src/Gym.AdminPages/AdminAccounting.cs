@@ -18,6 +18,7 @@ internal static class AdminAccounting
     public const string PurchasesId = "purchases";
     public const string WarehousesId = "warehouses";
     public const string DebtsId = "debts";
+    public const string RefundsId = "refunds";
     public const string SectionProfitId = "section-profit";
     public const string MonthCloseId = "month-close";
     public const string SetupId = "accounting-setup";
@@ -30,6 +31,7 @@ internal static class AdminAccounting
         new(PurchasesId, UiIcons.Receipt, AccountingUiText.Purchases, context => new PurchasesPage(context)),
         new(WarehousesId, AccountingIcons.Warehouse, AccountingUiText.Warehouses, context => new WarehousesPage(context)),
         new(DebtsId, UiIcons.Users, AccountingUiText.Debts, context => new DebtsPage(context)) { Title = AccountingUiText.DebtsTitle },
+        new(RefundsId, UiIcons.Renew, RefundsText.Page, context => new RefundsPage(context)),
         new(SectionProfitId, AccountingIcons.Pie, AccountingUiText.SectionProfit, context => new SectionProfitPage(context)),
         new(MonthCloseId, UiIcons.Lock, AccountingUiText.MonthClose, context => new MonthClosePage(context)),
         new(SetupId, UiIcons.Settings, AccountingUiText.Setup, context => new AccountingSetupPage(context)),
@@ -37,7 +39,7 @@ internal static class AdminAccounting
 
     /// <summary>The page ids in the sidebar's order: the daily ones first.</summary>
     public static IReadOnlyList<string> Order { get; } =
-        [CashBoxesId, VouchersId, SuppliersId, PurchasesId, DebtsId, WarehousesId, SectionProfitId, MonthCloseId, SetupId];
+        [CashBoxesId, VouchersId, SuppliersId, PurchasesId, DebtsId, RefundsId, WarehousesId, SectionProfitId, MonthCloseId, SetupId];
 
     public static IReadOnlyDictionary<string, IReadOnlyList<string>> Permissions { get; } = new Dictionary<string, IReadOnlyList<string>>(StringComparer.Ordinal)
     {
@@ -47,6 +49,7 @@ internal static class AdminAccounting
         [PurchasesId] = [PermissionNames.AccountingPurchases],
         [WarehousesId] = [PermissionNames.AccountingWarehouses],
         [DebtsId] = [PermissionNames.AccountingDebts],
+        [RefundsId] = [PermissionNames.AccountingRefunds],
         [SectionProfitId] = [PermissionNames.AccountingSections],
         [MonthCloseId] = [PermissionNames.AccountingMonthClose],
         [SetupId] = [PermissionNames.AccountingSetup],
@@ -79,6 +82,8 @@ internal static class AdminAccounting
         new("debts-receive", DebtsId, view => Open(((DebtsPage)view).ReceiveForSmoke)),
         new("debts-advance", DebtsId, view => Open(((DebtsPage)view).AdvanceForSmoke)),
         new("debts-person", DebtsId, view => Open(((DebtsPage)view).AddPersonForSmoke)),
+        new("refunds-sale", RefundsId, view => Open(((RefundsPage)view).RefundForSmoke)),
+        new("refunds-list", RefundsId, view => ((RefundsPage)view).ShowRefundsForSmokeAsync()),
         new("section-profit-last-month", SectionProfitId, view => ((SectionProfitPage)view).ShowLastMonthForSmokeAsync()),
         new("month-close-confirm", MonthCloseId, view => Open(((MonthClosePage)view).CloseForSmoke)),
         new("accounting-setup-box", SetupId, view => ((AccountingSetupPage)view).EditForSmokeAsync(SetupTab.Boxes)),

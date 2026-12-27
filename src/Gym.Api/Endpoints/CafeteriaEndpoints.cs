@@ -10,6 +10,9 @@ internal static class CafeteriaEndpoints
     /// <summary>Who may read the cafeteria's stock, sales and shifts (H2): the Cafeteria app or the Admin app.</summary>
     private static readonly string[] CafeteriaReaders = [PermissionNames.AppCafeteria, PermissionNames.AppAdmin];
 
+    /// <summary>Who may read sales (A1: also who refunds them, everybody's).</summary>
+    private static readonly string[] SaleReaders = [.. CafeteriaReaders, PermissionNames.AccountingRefunds];
+
     /// <summary>Who may read shifts (A1: the reception has them too); without cafeteria.all-sales only the login's own.</summary>
     private static readonly string[] ShiftReaders = [.. CafeteriaReaders, PermissionNames.ReceptionShift];
 
@@ -94,12 +97,12 @@ internal static class CafeteriaEndpoints
             return Results.Created($"/api/sales/{receipt.Id}", receipt);
         }).RequirePermission(PermissionNames.CafeteriaSell);
 
-        sales.MapGet("/{id:long}", (long id, SalesService service, CancellationToken ct) => service.GetReceiptAsync(id, ct)).RequirePermission(CafeteriaReaders);
+        sales.MapGet("/{id:long}", (long id, SalesService service, CancellationToken ct) => service.GetReceiptAsync(id, ct)).RequirePermission(SaleReaders);
 
         // A cashier sees his own sales; cafeteria.all-sales (an admin) sees all (or one cashier's).
         sales.MapGet("/", async (DateOnly? from, DateOnly? to, int? cashierId, HttpContext http, SalesService service, GymClock clock, CancellationToken ct) =>
-            await service.ListAsync(from ?? clock.Today, to ?? from ?? clock.Today, await AllSalesAsync(http) ? cashierId : http.User.StaffId(), ct))
-            .RequirePermission(CafeteriaReaders);
+            await service.ListAsync(from ?? clock.Today, to ?? from ?? clock.Today, await AllSalesAsync(http) || await http.AllowsAsync(PermissionNames.AccountingRefunds) ? cashierId : http.User.StaffId(), ct))
+            .RequirePermission(SaleReaders);
 
         var shifts = api.MapGroup("/shifts").WithTags("Cafeteria").RequireAuthorization(Policies.AnyStaff);
 

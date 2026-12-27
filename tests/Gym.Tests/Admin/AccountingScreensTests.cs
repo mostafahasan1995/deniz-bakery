@@ -185,7 +185,7 @@ public sealed class AccountingScreensTests
     [Fact]
     public void Renaming_a_payment_method_keeps_its_box()
     {
-        var entry = new ListEntry(3, "Card", "بطاقة", false, false, true, 2, CashBoxId: 5);
+        var entry = new ListEntry(3, "Card", "بطاقة", false, true, true, 2, CashBoxId: 5);
         Assert.Equal(new SavePaymentMethodRequest("Visa", "فيزا", 2, true, 5), ListsLogic.PaymentMethod("Visa", "فيزا", entry, 9));
     }
 }

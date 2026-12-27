@@ -82,6 +82,7 @@ internal static class PurchaseDialog
         }
 
         var saved = false;
+        var requestId = Guid.NewGuid(); // one per opened form: a retry never records it twice
         await context.Ui.ShowDialogAsync(new DialogRequest
         {
             Title = PurchasesText.NewBillTitle,
@@ -110,7 +111,7 @@ internal static class PurchaseDialog
                 paid.Field.Error = result.PaidError?.For(language);
                 goods.ShowErrors(result.LineErrors, result.LinesError);
                 if (result.Request is not { } request
-                    || await AccountingUi.TryAsync(page, () => context.Api.CreatePurchaseBillAsync(request)).ConfigureAwait(true) is not { } done)
+                    || await AccountingUi.TryAsync(page, () => context.Api.CreatePurchaseBillAsync(request with { RequestId = requestId })).ConfigureAwait(true) is not { } done)
                 {
                     return false;
                 }
@@ -171,6 +172,7 @@ internal static class PurchaseDialog
 
         goods.Refresh();
         PurchaseBillDto? saved = null;
+        var requestId = Guid.NewGuid(); // one per opened form: a retry never records it twice
         await context.Ui.ShowDialogAsync(new DialogRequest
         {
             Title = bill is null ? PurchasesText.NewReturnTitle : FinanceUi.Both(l => PurchasesText.ReturnOf.Format(l, bill.Summary.Number)),
@@ -194,7 +196,7 @@ internal static class PurchaseDialog
                 date.Field.Error = result.DateError?.For(language);
                 goods.ShowErrors(result.LineErrors, result.LinesError);
                 if (result.Request is not { } request
-                    || await AccountingUi.TryAsync(page, () => context.Api.CreatePurchaseReturnAsync(request)).ConfigureAwait(true) is not { } done)
+                    || await AccountingUi.TryAsync(page, () => context.Api.CreatePurchaseReturnAsync(request with { RequestId = requestId })).ConfigureAwait(true) is not { } done)
                 {
                     return false;
                 }

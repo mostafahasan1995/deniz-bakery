@@ -1,0 +1,88 @@
+<!--
+    Refunds (A1): find the sale and give back all or some of its items; the list of what was given back (sales and
+    subscriptions). A subscription is refunded from the member's card.
+-->
+<shell:PageView x:Class="Gym.Admin.Pages.RefundsPage"
+                xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+                xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+                xmlns:ui="clr-namespace:Gym.UI;assembly=Gym.UI"
+                xmlns:shell="clr-namespace:Gym.UI.Shell;assembly=Gym.UI"
+                xmlns:shared="clr-namespace:Gym.UI.Controls;assembly=Gym.UI"
+                xmlns:controls="clr-namespace:Gym.Admin.Controls"
+                xmlns:pages="clr-namespace:Gym.Admin.Pages">
+    <DockPanel>
+        <Border DockPanel.Dock="Top" Style="{DynamicResource Card}" Padding="18,12,18,6" Margin="0,0,0,14">
+            <StackPanel>
+                <shared:SplitRow Gap="16" RowGap="6">
+                    <Border Padding="4" CornerRadius="12" BorderThickness="1" Margin="0,0,0,6" HorizontalAlignment="Left"
+                            Background="{DynamicResource Brush.Panel}" BorderBrush="{DynamicResource Brush.Line}">
+                        <StackPanel Orientation="Horizontal">
+                            <RadioButton x:Name="SalesTab" Style="{DynamicResource Lang.Toggle}" GroupName="RefundTabs" IsChecked="True"
+                                         Content="{ui:Loc {x:Static pages:RefundsText.TabSales}}" Checked="OnTabChecked" />
+                            <RadioButton x:Name="RefundsTab" Style="{DynamicResource Lang.Toggle}" GroupName="RefundTabs" Margin="4,0,0,0"
+                                         Content="{ui:Loc {x:Static pages:RefundsText.TabRefunds}}" Checked="OnTabChecked" />
+                        </StackPanel>
+                    </Border>
+                    <shared:SearchBox x:Name="Search" Width="280" Margin="0,0,0,6" ui:ThemeAssist.Placeholder="{ui:Loc {x:Static pages:RefundsText.SearchSale}}"
+                                      SearchChanged="OnSearchChanged" />
+                </shared:SplitRow>
+                <controls:PeriodBar x:Name="Period" PeriodChanged="OnPeriodChanged" />
+            </StackPanel>
+        </Border>
+
+        <Border Style="{DynamicResource Card}" Padding="12,14,12,8">
+            <DockPanel>
+                <TextBlock x:Name="TopText" DockPanel.Dock="Top" Style="{DynamicResource Text.Caption}" FontSize="14" Margin="12,0,12,8" TextWrapping="Wrap" TextTrimming="None" />
+                <Grid>
+                    <DataGrid x:Name="ListGrid">
+                        <DataGrid.CellStyle>
+                            <Style TargetType="DataGridCell" BasedOn="{StaticResource {x:Type DataGridCell}}">
+                                <Setter Property="Padding" Value="10,0" />
+                            </Style>
+                        </DataGrid.CellStyle>
+                        <DataGrid.Columns>
+                            <DataGridTemplateColumn Header="{ui:Loc {x:Static pages:AccountingUiText.ColumnWhat}}" Width="1.3*" MinWidth="150">
+                                <DataGridTemplateColumn.CellTemplate>
+                                    <DataTemplate>
+                                        <StackPanel VerticalAlignment="Center">
+                                            <TextBlock Text="{Binding Title}" ToolTip="{Binding Title}" Style="{DynamicResource Text.Strong}" FontSize="14" TextTrimming="CharacterEllipsis" />
+                                            <TextBlock Text="{Binding When}" Style="{DynamicResource Text.Caption}" FontSize="12" TextTrimming="CharacterEllipsis" />
+                                        </StackPanel>
+                                    </DataTemplate>
+                                </DataGridTemplateColumn.CellTemplate>
+                            </DataGridTemplateColumn>
+                            <DataGridTemplateColumn Header="{ui:Loc {x:Static pages:RefundsText.ColumnDetails}}" Width="1.6*" MinWidth="150">
+                                <DataGridTemplateColumn.CellTemplate>
+                                    <DataTemplate>
+                                        <StackPanel VerticalAlignment="Center">
+                                            <TextBlock Text="{Binding Detail}" ToolTip="{Binding Detail}" Style="{DynamicResource Text.Body}" FontSize="14" TextTrimming="CharacterEllipsis" />
+                                            <TextBlock Text="{Binding Detail2}" ToolTip="{Binding Detail2}" Style="{DynamicResource Text.Caption}" FontSize="12"
+                                                       TextTrimming="CharacterEllipsis" />
+                                        </StackPanel>
+                                    </DataTemplate>
+                                </DataGridTemplateColumn.CellTemplate>
+                            </DataGridTemplateColumn>
+                            <DataGridTemplateColumn Header="{ui:Loc {x:Static pages:AccountingUiText.Amount}}" Width="*" MinWidth="120">
+                                <DataGridTemplateColumn.CellTemplate>
+                                    <DataTemplate>
+                                        <TextBlock Text="{Binding Amount}" Style="{DynamicResource Text.Strong}" FontSize="14" VerticalAlignment="Center"
+                                                   Foreground="{DynamicResource Brush.Gold}" TextTrimming="CharacterEllipsis" />
+                                    </DataTemplate>
+                                </DataGridTemplateColumn.CellTemplate>
+                            </DataGridTemplateColumn>
+                            <DataGridTemplateColumn x:Name="ActionColumn" Width="116">
+                                <DataGridTemplateColumn.CellTemplate>
+                                    <DataTemplate>
+                                        <Button Style="{DynamicResource Button.Ghost}" Content="{ui:Loc {x:Static pages:RefundsText.Refund}}" Tag="{Binding}"
+                                                HorizontalAlignment="Right" Click="OnRefundClick" />
+                                    </DataTemplate>
+                                </DataGridTemplateColumn.CellTemplate>
+                            </DataGridTemplateColumn>
+                        </DataGrid.Columns>
+                    </DataGrid>
+                    <TextBlock x:Name="EmptyText" Style="{DynamicResource Text.Caption}" HorizontalAlignment="Center" VerticalAlignment="Center" Visibility="Collapsed" />
+                </Grid>
+            </DockPanel>
+        </Border>
+    </DockPanel>
+</shell:PageView>
