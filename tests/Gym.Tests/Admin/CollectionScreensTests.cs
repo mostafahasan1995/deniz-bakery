@@ -1,3 +1,4 @@
+using Gym.Admin;
 using Gym.Admin.Logic;
 using Gym.Admin.Pages;
 using Gym.Client.Sample;
@@ -108,7 +109,7 @@ public sealed class CollectionScreensTests
         Assert.True(row.IsShort); // the reception was one dollar short
         Assert.Equal((collection.Taken, collection.Difference), CollectionLists.Totals(past));
 
-        var cancelled = (await api.CancelCashCollectionAsync(collection.Id, new CancelRequest("Counted twice"))).Item;
+        var cancelled = await api.CancelCashCollectionAsync(collection.Id, new CancelRequest("Counted twice"));
         Assert.NotNull(SlipLayout.CashCollection(cancelled, language).Cancelled);
         Assert.Equal((CurrencyAmounts.Zero, CurrencyAmounts.Zero), CollectionLists.Totals([cancelled]));
         Assert.True(CollectionLists.Rows([cancelled], language)[0].IsCancelled);

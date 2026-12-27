@@ -93,7 +93,7 @@ public sealed class RefundAtTillTests
     {
         var api = new SampleGymApi(DateOnly.FromDateTime(DateTime.Now));
         await CafeteriaApp.Definition.SampleSetup!(api);
-        await api.LoginAsync(SampleGymApi.UsernameFor(StaffRole.Cafeteria), SampleGymApi.SamplePassword);
+        await api.LoginAsync(SampleGymApi.UsernameFor(StaffRole.Cashier), SampleGymApi.SamplePassword);
         var shift = (await api.GetCurrentShiftAsync())!;
         var before = await api.GetShiftSummaryAsync(shift.Id);
         var today = DateOnly.FromDateTime(DateTime.Now);
