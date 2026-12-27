@@ -59,6 +59,9 @@ internal static class AdminApp
             // Finance (H1): the finance pages' dialogs and states.
             .. AdminFinance.SmokeStates,
 
+            // Accounting (A1): cash boxes, vouchers, suppliers, bills, debts, warehouses, section profit, month close, setup.
+            .. AdminAccounting.SmokeStates,
+
             // H2: permissions, lists, custom fields, pay rules, weekly report, deleted staff and members, the sidebar.
             .. AdminH2.SmokeStates,
 
@@ -91,6 +94,7 @@ internal static class AdminApp
             new("reports-sales-syp", "reports", view => ((ReportsPage)view).ShowForSmokeAsync(sales: true)),
             .. AdminHr.SypStates,
             .. AdminFinance.SypStates,
+            .. AdminAccounting.SypStates,
             .. AdminH2.SypStates,
             new("settings-switch-usd", "settings", view => ((SettingsPage)view).OpenSwitchForSmokeAsync(Currency.Usd, "11600")),
             new("settings-usd-again", "settings", view => ((SettingsPage)view).SwitchForSmokeAsync(Currency.Usd)),

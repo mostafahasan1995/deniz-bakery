@@ -33,7 +33,7 @@ internal static class ListEndpoints
         lists.MapPost("/" + ListNames.PaymentMethods, async (SavePaymentMethodRequest request, ListService service, CancellationToken ct) =>
             Results.Created($"/api/lists/{ListNames.PaymentMethods}", await service.CreatePaymentMethodAsync(request, ct))).RequirePermission(PermissionNames.Lists);
         lists.MapPut("/" + ListNames.PaymentMethods + "/{id:int}", (int id, SavePaymentMethodRequest request, ListService service, CancellationToken ct) =>
-            service.UpdatePaymentMethodAsync(id, request, ct)).RequirePermission(PermissionNames.Lists);
+            service.UpdatePaymentMethodAsync(id, request, ct)).RequirePermission(PermissionNames.Lists, PermissionNames.AccountingSetup);
 
         lists.MapGet("/" + ListNames.CustomFields, (CustomFieldEntity? entity, bool? includeInactive, ListService service, CancellationToken ct) =>
             service.CustomFieldsAsync(entity, includeInactive ?? false, ct));

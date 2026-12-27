@@ -1,0 +1,88 @@
+using Gym.Admin.Pages;
+using Gym.Contracts;
+using Gym.Domain;
+using Gym.UI;
+using Gym.UI.Shell;
+
+namespace Gym.Admin;
+
+/// <summary>
+/// Accounting (A1): the pages of the sidebar group المحاسبة / Accounting, what opens each of them, and their smoke screenshot
+/// states. Spread into <see cref="AdminPages"/>, <see cref="AdminNav"/> and <see cref="AdminAccess"/>.
+/// </summary>
+internal static class AdminAccounting
+{
+    public const string CashBoxesId = "cash-boxes";
+    public const string VouchersId = "vouchers";
+    public const string SuppliersId = "suppliers";
+    public const string DebtsId = "debts";
+    public const string SectionProfitId = "section-profit";
+    public const string MonthCloseId = "month-close";
+    public const string SetupId = "accounting-setup";
+
+    public static IReadOnlyList<ShellPage> Pages { get; } =
+    [
+        new(CashBoxesId, AccountingIcons.Safe, AccountingUiText.CashBoxes, context => new CashBoxesPage(context)),
+        new(VouchersId, AccountingIcons.Exchange, AccountingUiText.Vouchers, context => new VouchersPage(context)),
+        new(SuppliersId, AccountingIcons.Truck, AccountingUiText.Suppliers, context => new SuppliersPage(context)),
+        new(DebtsId, UiIcons.Users, AccountingUiText.Debts, context => new DebtsPage(context)) { Title = AccountingUiText.DebtsTitle },
+        new(SectionProfitId, AccountingIcons.Pie, AccountingUiText.SectionProfit, context => new SectionProfitPage(context)),
+        new(MonthCloseId, UiIcons.Lock, AccountingUiText.MonthClose, context => new MonthClosePage(context)),
+        new(SetupId, UiIcons.Settings, AccountingUiText.Setup, context => new AccountingSetupPage(context)),
+    ];
+
+    /// <summary>The page ids in the sidebar's order: the daily ones first.</summary>
+    public static IReadOnlyList<string> Order { get; } =
+        [CashBoxesId, VouchersId, SuppliersId, DebtsId, SectionProfitId, MonthCloseId, SetupId];
+
+    public static IReadOnlyDictionary<string, IReadOnlyList<string>> Permissions { get; } = new Dictionary<string, IReadOnlyList<string>>(StringComparer.Ordinal)
+    {
+        [CashBoxesId] = [PermissionNames.AccountingBoxes],
+        [VouchersId] = [PermissionNames.AccountingVouchers],
+        [SuppliersId] = [PermissionNames.AccountingSuppliers],
+        [DebtsId] = [PermissionNames.AccountingDebts],
+        [SectionProfitId] = [PermissionNames.AccountingSections],
+        [MonthCloseId] = [PermissionNames.AccountingMonthClose],
+        [SetupId] = [PermissionNames.AccountingSetup],
+    };
+
+    /// <summary>The accounting dialogs and states, prices in dollars (nothing is saved: the sample keeps its figures).</summary>
+    public static IReadOnlyList<SmokeState> SmokeStates { get; } =
+    [
+        new("cash-boxes-transfer", CashBoxesId, view => Open(((CashBoxesPage)view).TransferForSmoke)),
+        new("cash-boxes-transfer-slip", CashBoxesId, view => Open(((CashBoxesPage)view).TransferSlipForSmoke)),
+        new("cash-boxes-opening", CashBoxesId, view => Open(((CashBoxesPage)view).OpeningForSmoke)),
+        new("cash-boxes-handovers", CashBoxesId, view => Open(((CashBoxesPage)view).HandoversForSmoke)),
+        new("vouchers-last-month", VouchersId, view => ((VouchersPage)view).ShowLastMonthForSmokeAsync()),
+        new("vouchers-payment", VouchersId, view => ((VouchersPage)view).ShowThisMonthForSmokeAsync(((VouchersPage)view).NewPaymentForSmoke)),
+        new("vouchers-expense", VouchersId, view => Open(() => ((VouchersPage)view).NewForSmoke(VoucherPurpose.Expense, 150_000m))),
+        new("vouchers-deposit", VouchersId, view => Open(() => ((VouchersPage)view).NewForSmoke(VoucherPurpose.ManagementDeposit, 1_000_000m))),
+        new("vouchers-open", VouchersId, view => Open(() => ((VouchersPage)view).OpenForSmoke(cancelled: false))),
+        new("vouchers-cancelled", VouchersId, view => Open(() => ((VouchersPage)view).OpenForSmoke(cancelled: true))),
+        new("suppliers-pay", SuppliersId, view => Open(((SuppliersPage)view).PayForSmoke)),
+        new("suppliers-edit", SuppliersId, view => Open(((SuppliersPage)view).EditForSmoke)),
+        new("suppliers-payables", SuppliersId, view => Open(((SuppliersPage)view).PayablesForSmoke)),
+        new("debts-receive", DebtsId, view => Open(((DebtsPage)view).ReceiveForSmoke)),
+        new("debts-advance", DebtsId, view => Open(((DebtsPage)view).AdvanceForSmoke)),
+        new("debts-person", DebtsId, view => Open(((DebtsPage)view).AddPersonForSmoke)),
+        new("section-profit-last-month", SectionProfitId, view => ((SectionProfitPage)view).ShowLastMonthForSmokeAsync()),
+        new("month-close-confirm", MonthCloseId, view => Open(((MonthClosePage)view).CloseForSmoke)),
+        new("accounting-setup-box", SetupId, view => ((AccountingSetupPage)view).EditForSmokeAsync(SetupTab.Boxes)),
+        new("accounting-setup-sections", SetupId, view => ((AccountingSetupPage)view).ShowTabForSmokeAsync(SetupTab.Sections)),
+        new("accounting-setup-warehouse", SetupId, view => ((AccountingSetupPage)view).EditForSmokeAsync(SetupTab.Warehouses)),
+        new("accounting-setup-methods", SetupId, view => ((AccountingSetupPage)view).ShowTabForSmokeAsync(SetupTab.Methods)),
+    ];
+
+    /// <summary>The accounting pages with prices in Syrian pounds (after the switch to pounds).</summary>
+    public static IReadOnlyList<SmokeState> SypStates { get; } =
+    [
+        new("cash-boxes-syp", CashBoxesId, _ => Task.CompletedTask),
+        new("section-profit-syp", SectionProfitId, _ => Task.CompletedTask),
+    ];
+
+    private static Task Open(Action open)
+    {
+        open();
+        return Task.CompletedTask;
+    }
+}

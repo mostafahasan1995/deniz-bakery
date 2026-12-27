@@ -260,7 +260,7 @@ internal static class HrEndpoints
 
         var categories = api.MapGroup("/expense-categories").WithTags("Expenses").RequireAuthorization(Policies.AnyStaff);
         categories.MapGet("/", (bool? includeInactive, FinanceService service, CancellationToken ct) => service.CategoriesAsync(includeInactive ?? false, ct))
-            .RequirePermission(PermissionNames.FinanceExpenses, PermissionNames.FinanceProfit, PermissionNames.ReportsWeekly);
+            .RequirePermission(PermissionNames.FinanceExpenses, PermissionNames.FinanceProfit, PermissionNames.ReportsWeekly, PermissionNames.AccountingVouchers);
         categories.MapPost("/", async (SaveExpenseCategoryRequest request, FinanceService service, CancellationToken ct) =>
         {
             var category = await service.CreateCategoryAsync(request, ct);

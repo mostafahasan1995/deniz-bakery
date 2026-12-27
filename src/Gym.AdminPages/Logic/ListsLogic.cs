@@ -20,7 +20,7 @@ public enum ListTab
 
 /// <summary>
 /// A row of a list: names, built-in (has a code), active, whether it may be switched off (not the built-in leave types and
-/// not cash), and for a leave type paid / from the annual balance.
+/// not cash), for a leave type paid / from the annual balance, and for a payment method the box its money goes to.
 /// </summary>
 public sealed record ListEntry(
     int Id,
@@ -31,7 +31,8 @@ public sealed record ListEntry(
     bool CanDeactivate,
     int SortOrder,
     bool? Paid = null,
-    bool? FromAnnualBalance = null);
+    bool? FromAnnualBalance = null,
+    int? CashBoxId = null);
 
 /// <summary>The Lists page's logic: the rows of each list, the form checks and the save requests.</summary>
 public static class ListsLogic
@@ -55,7 +56,7 @@ public static class ListsLogic
                 .ToList(),
             _ => methods
                 .OrderBy(m => m.SortOrder).ThenBy(m => m.Id)
-                .Select(m => new ListEntry(m.Id, m.NameEn, m.NameAr, m.IsBuiltIn, m.IsActive, !m.IsCash, m.SortOrder))
+                .Select(m => new ListEntry(m.Id, m.NameEn, m.NameAr, m.IsBuiltIn, m.IsActive, !m.IsCash, m.SortOrder, CashBoxId: m.CashBoxId))
                 .ToList(),
         };
     }
@@ -112,8 +113,9 @@ public static class ListsLogic
         string nameEn, string nameAr, bool paid, bool fromAnnualBalance, ListEntry? current, int nextSortOrder, bool? isActive = null) =>
         new(nameEn, nameAr, paid, fromAnnualBalance, current?.SortOrder ?? nextSortOrder, isActive ?? current?.IsActive ?? true);
 
+    /// <summary>A payment method; the box its money goes to (A1, chosen in the accounting setup) is kept.</summary>
     public static SavePaymentMethodRequest PaymentMethod(string nameEn, string nameAr, ListEntry? current, int nextSortOrder, bool? isActive = null) =>
-        new(nameEn, nameAr, current?.SortOrder ?? nextSortOrder, isActive ?? current?.IsActive ?? true);
+        new(nameEn, nameAr, current?.SortOrder ?? nextSortOrder, isActive ?? current?.IsActive ?? true, current?.CashBoxId);
 
     /// <summary>The choices of a payment method picker: the active methods (and the current one even when switched off), cash first.</summary>
     public static IReadOnlyList<PaymentMethodDto> PickerMethods(IReadOnlyList<PaymentMethodDto> methods, int? current = null)

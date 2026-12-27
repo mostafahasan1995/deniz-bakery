@@ -1,0 +1,11 @@
+<!--
+    Cash boxes (A1): every box with what it holds in pounds and dollars, and the chosen one's statement (opening, in, out,
+    closing, the movements). Transfer between boxes, the opening balance, and the handovers between employees.
+-->
+<shell:PageView x:Class="Gym.Admin.Pages.CashBoxesPage" MinHeight="480"
+                xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+                xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+                xmlns:shell="clr-namespace:Gym.UI.Shell;assembly=Gym.UI"
+                xmlns:controls="clr-namespace:Gym.Admin.Controls">
+    <controls:AccountsView x:Name="Accounts" />
+</shell:PageView>

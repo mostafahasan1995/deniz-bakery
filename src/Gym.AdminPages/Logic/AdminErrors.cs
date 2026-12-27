@@ -99,8 +99,9 @@ public static class AdminErrors
         ["unsupported_photo_type"] = InvalidPhoto,
     };
 
-    /// <summary>The message for an error code, or null when the code is not an Admin one.</summary>
-    public static LocalText? ForCode(string? code) => code is not null && ByCode.TryGetValue(code, out var text) ? text : null;
+    /// <summary>The message for an error code (the accounting ones too), or null when the code is not an Admin one.</summary>
+    public static LocalText? ForCode(string? code) =>
+        code is not null && ByCode.TryGetValue(code, out var text) ? text : AccountingErrors.ForCode(code);
 
     /// <summary>The message for <paramref name="error"/>: an Admin code first, then the shared <see cref="ErrorText"/>.</summary>
     public static string Describe(Exception error, AppLanguage language)

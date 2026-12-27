@@ -17,6 +17,8 @@ public static class NavText
 
     public static LocalText Finance { get; } = new("Payroll & finance", "الرواتب والمالية");
 
+    public static LocalText Accounting { get; } = new("Accounting", "المحاسبة");
+
     public static LocalText Cafeteria { get; } = new("Cafeteria & stock", "الكافتيريا والمخزون");
 
     public static LocalText Reports { get; } = new("Reports", "التقارير");
@@ -62,6 +64,9 @@ internal static class AdminNav
 
     public static NavGroup Finance { get; } = new("finance", NavText.Finance, FinanceIcons.Wallet);
 
+    /// <summary>A1: cash boxes, vouchers, suppliers, bills, debts, warehouses, section profit, month close, setup.</summary>
+    public static NavGroup Accounting { get; } = new("accounting", NavText.Accounting, AccountingIcons.Calculator);
+
     public static NavGroup Cafeteria { get; } = new("cafeteria", NavText.Cafeteria, UiIcons.Cart);
 
     public static NavGroup Reports { get; } = new("reports", NavText.Reports, UiIcons.Reports);
@@ -75,6 +80,7 @@ internal static class AdminNav
         new(Members, ["members", "plans"]),
         new(Staff, ["staff", "positions", "schedule", "attendance", "overtime", "leave", AdminDocuments.ContractsId]),
         new(Finance, ["payroll", "pay-adjustments", "pay-rules", "penalties", "expenses", "profit"]),
+        new(Accounting, AdminAccounting.Order),
         new(Cafeteria, ["cafeteria-items"]),
         new(Reports, ["reports", "weekly-report"]),
         new(Settings, ["settings", "permissions", "lists", "custom-fields", AdminDocuments.TemplatesId, AdminDocuments.AcceptancesId, "backups", ResetDataPage.Id]),
