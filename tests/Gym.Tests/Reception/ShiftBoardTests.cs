@@ -48,7 +48,7 @@ public sealed class ShiftBoardTests
         var box = board.Place!.CashBox;
         var counted = box.Balance.Minus(new CurrencyAmounts(0m, 5_000m));
 
-        Assert.Equal(new CurrencyAmounts(0m, -5_000m), ShiftDesk.OpeningGap(box, counted));
+        Assert.Equal(new CurrencyAmounts(0m, -5_000m), ShiftDesk.OpeningGap(board.Place, counted));
         await board.OpenAsync(counted);
 
         Assert.Equal(new CurrencyAmounts(0m, -5_000m), board.Current!.Cash!.OpeningDifference);

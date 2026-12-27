@@ -265,7 +265,11 @@ public sealed partial class SampleGymApi
             var document = AddStockDocument(
                 StockDocumentKind.Transfer, request.FromWarehouseId, request.ToWarehouseId, request.Lines, request.Date, request.Note, request.GivenById, request.ReceivedById,
                 DateTime.UtcNow, Me);
-            return new AccountingResult<StockDocumentDto>(document, StockWarnings(document.FromWarehouseId, document.Lines.Select(l => l.ProductId)));
+            return new AccountingResult<StockDocumentDto>(document,
+            [
+                .. StockWarnings(document.FromWarehouseId, document.Lines.Select(l => l.ProductId)),
+                .. document.Lines.Where(l => l.Cost is null).Select(l => new AccountingWarningDto(AccountingWarningKind.CostUnknown, l.NameEn, l.NameAr, l.Quantity, Id: l.ProductId)),
+            ]);
         }));
     }
 
@@ -332,7 +336,7 @@ public sealed partial class SampleGymApi
         ArgumentNullException.ThrowIfNull(request);
         return Task.FromResult(Once(request.RequestId, () =>
         {
-            var refund = AddSaleRefund(saleId, request, DateTime.UtcNow, Me);
+            var refund = AddSaleRefund(saleId, request.AtTill ? request with { CashBoxId = TillBox(saleId, request.CashBoxId) } : request, DateTime.UtcNow, Me);
             PublishStock(refund.Lines!.Select(l => l.ProductId));
             return new AccountingResult<RefundDto>(refund, refund.CashBoxId is { } box ? BoxWarnings(box, refund.Currency) : []);
         }));
@@ -394,7 +398,8 @@ public sealed partial class SampleGymApi
                 PurchasesIn(from, to, p => p.SectionId == id),
                 spent.Where(x => x.IsFromPayroll).Sum(x => SalaryOf(x, id)),
                 spent.Where(x => !x.IsFromPayroll && x.SectionId == id).Sum(x => money.Amount(x.Currency, x.Amount, x.ExchangeRate, x.CreatedAt)),
-                refundSale + refundMembership + refundPrivate);
+                refundSale + refundMembership + refundPrivate,
+                GoodsMovedTo(id, from, to));
         }
 
         var rows = sections.OrderBy(s => s.SortOrder).Select(s => Row(s.Id, s.NameEn, s.NameAr)).ToList();
@@ -710,7 +715,8 @@ public sealed partial class SampleGymApi
             lines.Select(l =>
             {
                 var product = Product(l.ProductId);
-                return new StockLineDto(product.Id, product.NameEn, product.NameAr, product.Unit, Quantity(l.Quantity));
+                var line = new StockLineDto(product.Id, product.NameEn, product.NameAr, product.Unit, Quantity(l.Quantity));
+                return to is null ? line : WithCost(line, from.Id, to.Id, day);
             }).ToList(),
             by.FullName, givenById, givenById is { } giver ? StaffName(giver) : null, receivedById, receivedById is { } receiver ? StaffName(receiver) : null, Clean(note));
         stockDocuments.Add(document);

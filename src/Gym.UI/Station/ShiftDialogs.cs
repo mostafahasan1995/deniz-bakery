@@ -35,12 +35,12 @@ public static class ShiftDialogs
             {
                 notes.Add(ShiftText.LastCount.Format(language, Money.Format(last.Counted, language), DateText.DateAndTime(last.At, language)));
             }
-            else if (ShiftDesk.IsFirstCount(box))
+            else if (place!.IsFirstCount)
             {
                 notes.Add(ShiftText.FirstCount.For(language));
             }
 
-            if (offline || context.Sync is { IsOnline: false } or { PendingCount: > 0 })
+            if (offline || place!.IsProvisional)
             {
                 notes.Add(ShiftText.Provisional.For(language));
             }
@@ -53,7 +53,7 @@ public static class ShiftDialogs
         }
 
         content.Children.Add(inputs.Row);
-        content.Children.Add(Difference(inputs, counted => ShiftDesk.OpeningGap(box, counted), language));
+        content.Children.Add(Difference(inputs, counted => ShiftDesk.OpeningGap(place, counted), language));
         return await context.Ui.ShowDialogAsync(new DialogRequest
         {
             Title = ShiftText.OpenTitle,

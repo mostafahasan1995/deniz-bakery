@@ -185,4 +185,96 @@ public sealed class SampleAccountingTests
         var handover = (await api.GetHandoversAsync(Today.AddDays(-1), Today.AddDays(400)))[0];
         Assert.Equal((4, 5, shift.Id), (handover.FromStaffId, handover.ToStaffId, handover.ShiftId));
     }
+
+    [Fact]
+    public async Task Emptying_the_boxes_leaves_zero_shows_the_difference_and_the_open_shift_still_adds_up()
+    {
+        await api.LoginAsync("ahmad", SampleGymApi.SamplePassword);
+        var shift = (await api.GetCurrentShiftAsync())!;
+        await api.CreateSaleAsync(new CreateSaleRequest("Cafeteria 1", [new SaleLineRequest(105, 10)]));
+        var boxes = await api.GetCashBoxesAsync();
+        var (main, till) = (boxes.Single(b => b.Code == "main"), boxes.Single(b => b.Code == "cafeteria"));
+        var counted = till.Balance.Minus(new CurrencyAmounts(1m));
+
+        var result = await api.CreateCashCollectionAsync(new CreateCashCollectionRequest([new CashCollectionLineRequest(till.Id, counted)]));
+
+        var line = Assert.Single(result.Item.Lines);
+        Assert.Equal((till.Balance, new CurrencyAmounts(-1m), CurrencyAmounts.Zero, shift.Id), (line.Balance, line.Difference, line.Remaining, line.ShiftId!.Value));
+        var after = await api.GetCashBoxesAsync();
+        Assert.Equal(CurrencyAmounts.Zero, after.Single(b => b.Id == till.Id).Balance);
+        Assert.Equal(main.Balance.Plus(counted), after.Single(b => b.Id == main.Id).Balance);
+        var summary = await api.GetShiftSummaryAsync(shift.Id);
+        Assert.Equal(CurrencyAmounts.Zero, summary.Cash!.Expected);
+        Assert.Contains(summary.CashLines!, l => l.Type == CashMovementType.TransferOut && l.Amount == -counted.Usd);
+
+        await api.CancelCashCollectionAsync(result.Item.Id, new CancelRequest("typed twice"));
+        Assert.Equal(till.Balance, (await api.GetCashBoxesAsync()).Single(b => b.Id == till.Id).Balance);
+        Assert.Equal(till.Balance, (await api.GetShiftSummaryAsync(shift.Id)).Cash!.Expected);
+    }
+
+    [Fact]
+    public async Task The_log_of_all_boxes_says_what_each_amount_was_for_and_keeps_the_transfers_apart()
+    {
+        var log = await api.GetCashLogAsync(Today.AddDays(-14), Today);
+
+        Assert.Equal(log.TransfersIn, log.TransfersOut);
+        Assert.False(log.TransfersIn.IsZero);
+        Assert.Equal(log.Closing, log.Opening!.Plus(log.In).Minus(log.Out).Plus(log.TransfersIn).Minus(log.TransfersOut));
+        Assert.Equal((await api.GetCashBoxesAsync()).Aggregate(CurrencyAmounts.Zero, (sum, b) => sum.Plus(b.Balance)), log.Closing);
+        Assert.All(log.Movements.Where(m => m.Type is CashMovementType.Sale or CashMovementType.Subscription), m =>
+        {
+            Assert.False(string.IsNullOrWhiteSpace(m.Detail!.SubjectEn));
+            Assert.False(string.IsNullOrWhiteSpace(m.Detail.SubjectAr));
+        });
+
+        var coffee = await api.GetCashLogAsync(Today.AddDays(-14), Today, type: CashMovementType.Sale, text: "PROTEIN");
+        Assert.NotEmpty(coffee.Movements);
+        Assert.Null(coffee.Opening);
+        Assert.All(coffee.Movements, m => Assert.Contains("protein", m.Detail!.SubjectEn, StringComparison.OrdinalIgnoreCase));
+        var moved = await api.GetCashLogAsync(Today.AddDays(-14), Today, type: CashMovementType.TransferOut);
+        Assert.Contains(moved.Movements, m => m.Type == CashMovementType.TransferIn);
+    }
+
+    [Fact]
+    public async Task Goods_sent_to_another_warehouse_take_their_cost_to_its_section()
+    {
+        var supplier = await api.CreateSupplierAsync(new SaveSupplierRequest("Test supplier"));
+        var before = await api.GetSectionProfitAsync(Today.AddYears(-1), Today.AddYears(5));
+        await api.CreatePurchaseBillAsync(new CreatePurchaseBillRequest(supplier.Id, Currency.Usd, 1, [new PurchaseLineRequest(104, 10m, 5m)]));
+
+        var transfer = (await api.CreateStockTransferAsync(new CreateStockTransferRequest(1, 2, [new StockLineRequest(104, 4m)]))).Item;
+
+        Assert.Equal((20m, (int?)null, (int?)2), (transfer.Lines[0].Cost!.Value, transfer.Lines[0].FromSectionId, transfer.Lines[0].ToSectionId));
+        var after = await api.GetSectionProfitAsync(Today.AddYears(-1), Today.AddYears(5));
+        Assert.Equal(before.Profit - 50m, after.Profit);
+        Assert.Equal(before.Sections.Single(s => s.SectionId == 2).Profit - 20m, after.Sections.Single(s => s.SectionId == 2).Profit);
+        Assert.Equal(before.Sections[^1].Profit - 30m, after.Sections[^1].Profit);
+        Assert.Equal(0m, after.Sections.Sum(s => s.GoodsMoved));
+    }
+
+    [Theory]
+    [InlineData(1)]
+    [InlineData(2)]
+    [InlineData(3)]
+    public async Task The_goods_movement_of_a_warehouse_closes_with_its_stock(int warehouse)
+    {
+        var report = await api.GetGoodsMovementAsync(warehouse, Today.AddDays(-5), Today);
+        var stock = await api.GetWarehouseStockAsync();
+
+        Assert.NotEmpty(report.Rows);
+        Assert.All(report.Rows, r => Assert.Equal(stock.Rows.Single(s => s.ProductId == r.ProductId).QuantityIn(warehouse), r.Quantity.Closing));
+        Assert.All(report.Rows, r => Assert.Equal(r.Quantity.Received, r.ReceivedFrom.Sum(q => q.Quantity)));
+        Assert.All((await api.GetGoodsMovementAsync(warehouse, Today.AddDays(-5), Today, forSale: false)).Rows, r => Assert.False(r.IsForSale));
+    }
+
+    [Fact]
+    public async Task A_refund_at_the_till_leaves_the_box_of_the_own_open_shift_only()
+    {
+        await api.LoginAsync("ahmad", SampleGymApi.SamplePassword);
+        var sale = await api.CreateSaleAsync(new CreateSaleRequest("Cafeteria 1", [new SaleLineRequest(1, 2)]));
+
+        var other = await Assert.ThrowsAsync<GymApiException>(() => api.RefundSaleAsync(sale.Id, new RefundSaleRequest("changed", CashBoxId: 1, AtTill: true)));
+        Assert.Equal("not_own_box", other.Code);
+        Assert.Equal(4, (await api.RefundSaleAsync(sale.Id, new RefundSaleRequest("changed", AtTill: true))).Item.CashBoxId);
+    }
 }

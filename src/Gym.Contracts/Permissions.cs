@@ -75,6 +75,9 @@ public static class PermissionNames
     /// <summary>Sell on account: a staff member or another person pays later (A1).</summary>
     public const string CafeteriaOnAccount = "cafeteria.on-account";
 
+    /// <summary>Refund a sale at the till, from the box of the own open shift (A2). Off for every position until the manager gives it.</summary>
+    public const string CafeteriaRefund = "cafeteria.refund";
+
     // Admin app
 
     /// <summary>The dashboard and the stations' alerts.</summary>
@@ -179,7 +182,7 @@ public static class PermissionNames
     /// <summary>Refunds of sales and subscriptions.</summary>
     public const string AccountingRefunds = "accounting.refunds";
 
-    /// <summary>The profit of each section.</summary>
+    /// <summary>What each section brings in and what it costs.</summary>
     public const string AccountingSections = "accounting.sections";
 
     /// <summary>Closing a month and opening it again.</summary>
@@ -284,6 +287,7 @@ public static class PermissionCatalog
         new(PermissionNames.CafeteriaItems, PermissionApp.Cafeteria, GroupCafeteria, "Cafeteria items, categories and prices", "أصناف الكافتيريا وفئاتها وأسعارها"),
         new(PermissionNames.CafeteriaAllSales, PermissionApp.Cafeteria, GroupCafeteria, "Every cashier's sales and shifts", "مبيعات وورديات جميع الكاشيرية"),
         new(PermissionNames.CafeteriaOnAccount, PermissionApp.Cafeteria, GroupCafeteria, "Sell on account (pay later)", "البيع على الحساب (الدفع لاحقًا)"),
+        new(PermissionNames.CafeteriaRefund, PermissionApp.Cafeteria, GroupCafeteria, "Refund a sale at the till", "إرجاع المبيعات من الكاشير"),
 
         new(PermissionNames.Dashboard, PermissionApp.Admin, GroupAdmin, "Dashboard and station alerts", "لوحة التحكم وتنبيهات الأجهزة"),
         new(PermissionNames.Plans, PermissionApp.Admin, GroupAdmin, "Plans and prices", "الخطط والأسعار"),
@@ -320,7 +324,7 @@ public static class PermissionCatalog
         new(PermissionNames.AccountingWarehouses, PermissionApp.Admin, GroupAccounting, "Warehouses: stock, transfers, issue and waste", "المستودعات: المخزون والنقل والإخراج والتالف"),
         new(PermissionNames.AccountingCosts, PermissionApp.Admin, GroupAccounting, "Item costs and margins", "تكلفة الأصناف وهامشها"),
         new(PermissionNames.AccountingRefunds, PermissionApp.Admin, GroupAccounting, "Refunds", "المبالغ المستردة"),
-        new(PermissionNames.AccountingSections, PermissionApp.Admin, GroupAccounting, "Section profit", "ربح الأقسام"),
+        new(PermissionNames.AccountingSections, PermissionApp.Admin, GroupAccounting, "Section income and costs", "دخل ومصروف الأقسام"),
         new(PermissionNames.AccountingMonthClose, PermissionApp.Admin, GroupAccounting, "Close and reopen a month", "إغلاق الشهر وإعادة فتحه"),
         new(PermissionNames.AccountingSetup, PermissionApp.Admin, GroupAccounting, "Sections, cash boxes and warehouses (setup)", "إعداد الأقسام والصناديق والمستودعات"),
 

@@ -240,13 +240,17 @@ public static class PermissionHelp
 
     public static LocalText AccountingRefunds { get; } = new("Refunds of sales and subscriptions.", "إرجاع مبيعات واشتراكات.");
 
-    public static LocalText AccountingSections { get; } = new("What each section took in and what it cost.", "دخل كل قسم ومصروفه.");
+    public static LocalText AccountingSections { get; } = new("What each section brings in and what it costs.", "دخل كل قسم ومصروفه.");
 
     public static LocalText AccountingMonthClose { get; } = new("Closing a month and opening it again.", "إغلاق الشهر وإعادة فتحه.");
 
     public static LocalText AccountingSetup { get; } = new("The lists of sections, cash boxes and warehouses, and the staff sections.", "إعداد الأقسام والصناديق والمستودعات وقسم كل موظف.");
 
     public static LocalText ReceptionShift { get; } = new("Open the reception cash box, count it and hand it over.", "فتح صندوق الاستقبال وجرده وتسليمه لموظف آخر.");
+
+    public static LocalText CafeteriaRefund { get; } = new(
+        "Give a customer's money back at the till, from the box of the own open shift. It does not show the other boxes.",
+        "إرجاع المال للزبون من الكاشير، من صندوق ورديته المفتوحة. لا يُظهر الصناديق الأخرى.");
 
     public static LocalText CafeteriaOnAccount { get; } = new("Sell on account: a staff member or another person pays later.", "البيع على الحساب: موظف أو شخص آخر يدفع لاحقًا.");
 
@@ -308,6 +312,7 @@ public static class PermissionHelp
         [PermissionNames.AccountingSetup] = AccountingSetup,
         [PermissionNames.ReceptionShift] = ReceptionShift,
         [PermissionNames.CafeteriaOnAccount] = CafeteriaOnAccount,
+        [PermissionNames.CafeteriaRefund] = CafeteriaRefund,
         [PermissionNames.Documents] = Documents,
         [PermissionNames.DocumentsContracts] = DocumentsContracts,
     };

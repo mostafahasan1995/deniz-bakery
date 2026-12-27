@@ -23,7 +23,10 @@ public sealed record SectionDto(int Id, string? Code, string NameEn, string Name
 
 public sealed record SaveSectionRequest(string NameEn, string NameAr, int? WarehouseId = null, int SortOrder = 0, bool IsActive = true);
 
-/// <summary>The last count of a box (at the close of a shift): the next shift's opening cash.</summary>
+/// <summary>
+/// The last count of a box: at the close of a shift, or when the boxes were emptied (A2; then <see cref="Counted"/> is what
+/// stayed in it). The next shift's opening cash.
+/// </summary>
 public sealed record CashBoxCountDto(DateTime At, string By, CurrencyAmounts Counted);
 
 /// <summary>
@@ -55,14 +58,18 @@ public sealed record SetOpeningBalanceRequest(CurrencyAmounts Amount, DateOnly? 
 
 /// <summary>
 /// The section, box and warehouse of a PC (<c>GET /api/accounting/workplace?sectionId=</c>): what a shift opens on and a
-/// sale takes from.
+/// sale takes from. A2: the box's balance is what the system expects in it before a shift opens, so the form shows it and
+/// the difference while the person types. <see cref="IsProvisional"/>: this PC's own figure (no server now, or work not sent yet).
+/// <see cref="IsFirstCount"/>: the box was never counted, so what is counted now is its opening balance and no difference.
 /// </summary>
-public sealed record WorkplaceDto(SectionDto Section, CashBoxDto CashBox, WarehouseDto? Warehouse);
+public sealed record WorkplaceDto(SectionDto Section, CashBoxDto CashBox, WarehouseDto? Warehouse, bool IsProvisional = false, bool IsFirstCount = false);
 
 /// <summary>
 /// One amount in (+) or out (−) of a box. <see cref="Day"/> is the day it counts on. The links say where it comes from;
 /// <see cref="ReversesId"/>: this row cancels that one. <see cref="AdjustsId"/> (on a count difference): that row arrived
 /// late from a station with a time before the count, so the counted cash already had it and this row takes it out again.
+/// A2: <see cref="Detail"/> says what the amount was for, <see cref="CollectionId"/>: the boxes were emptied
+/// (<see cref="CashCollectionDto"/>), <see cref="StaffId"/>: who did it (the filter of the log).
 /// </summary>
 public sealed record CashMovementDto(
     long Id,
@@ -85,7 +92,10 @@ public sealed record CashMovementDto(
     int? PayrollRunId = null,
     int? RefundId = null,
     long? ReversesId = null,
-    long? AdjustsId = null);
+    long? AdjustsId = null,
+    CashMovementDetailDto? Detail = null,
+    int? CollectionId = null,
+    int? StaffId = null);
 
 /// <summary>A box over local days (both ends included): opening + in − out = closing, per currency, with every movement (oldest first).</summary>
 public sealed record CashBoxStatementDto(
@@ -96,7 +106,8 @@ public sealed record CashBoxStatementDto(
     CurrencyAmounts In,
     CurrencyAmounts Out,
     CurrencyAmounts Closing,
-    IReadOnlyList<CashMovementDto> Movements);
+    IReadOnlyList<CashMovementDto> Movements,
+    IReadOnlyList<CashKindTotalDto>? Kinds = null);
 
 /// <summary>Money moved from one box to another, in one currency (two movements in one transaction).</summary>
 public sealed record CashTransferDto(
@@ -187,8 +198,10 @@ public sealed record MonthCloseDto(
 public sealed record MonthCloseRequest(string? Note = null);
 
 /// <summary>
-/// A section's profit = sales − purchases for it − the salaries of its staff − its expenses, in the report's currency.
-/// <see cref="SectionId"/> null: General. <see cref="Refunds"/> are already taken off the revenue lines.
+/// What stays of a section's income = sales − purchases for it − goods from other sections − the salaries of its staff −
+/// its expenses, in the report's currency. <see cref="SectionId"/> null: General. <see cref="Refunds"/> are already taken off
+/// the revenue lines. <see cref="GoodsMoved"/> (A2): the cost of the goods it received from other sections (+) less what it
+/// gave them (−), from the stock transfers; over all sections and General it is 0.
 /// </summary>
 public sealed record SectionProfitDto(
     int? SectionId,
@@ -200,11 +213,12 @@ public sealed record SectionProfitDto(
     decimal Purchases,
     decimal Salaries,
     decimal Expenses,
-    decimal Refunds = 0)
+    decimal Refunds = 0,
+    decimal GoodsMoved = 0)
 {
     public decimal Revenue => Subscriptions + PrivateTraining + Sales;
 
-    public decimal Profit => Revenue - Purchases - Salaries - Expenses;
+    public decimal Profit => Revenue - Purchases - GoodsMoved - Salaries - Expenses;
 }
 
 /// <summary>
@@ -261,9 +275,12 @@ public sealed record RefundSaleLineRequest(int ProductId, int Quantity, bool Was
 /// <summary>
 /// Refunds a sale: the given lines, or everything not refunded yet when <see cref="Lines"/> is null. The money leaves
 /// <see cref="CashBoxId"/> in the currency the customer paid (null: the box it went to).
+/// A2, <see cref="AtTill"/>: refunded by the till's employee, so the money leaves the box of the caller's own open shift
+/// (<c>no_open_shift</c> without one, <c>not_own_box</c> for another box; a sale on account needs no box). A login with only
+/// <c>cafeteria.refund</c> always refunds this way, whatever it sends.
 /// </summary>
 public sealed record RefundSaleRequest(
-    string Reason, IReadOnlyList<RefundSaleLineRequest>? Lines = null, int? CashBoxId = null, bool Waste = false, Guid? RequestId = null);
+    string Reason, IReadOnlyList<RefundSaleLineRequest>? Lines = null, int? CashBoxId = null, bool Waste = false, Guid? RequestId = null, bool AtTill = false);
 
 /// <summary>Refunds a subscription or a private training service: the amount the manager types, and optionally ends it today.</summary>
 public sealed record RefundSubscriptionRequest(string Reason, decimal Amount, Currency Currency, int CashBoxId, bool EndNow = false, Guid? RequestId = null);

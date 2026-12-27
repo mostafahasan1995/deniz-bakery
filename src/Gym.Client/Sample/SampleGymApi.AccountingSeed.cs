@@ -6,7 +6,7 @@ namespace Gym.Client.Sample;
 /// <summary>
 /// The accounting sample (A1): three sections, five boxes with the money of the sample's sales and payments, transfers,
 /// vouchers of every kind, suppliers with paid, part paid and unpaid bills, raw materials in the main warehouse, staff
-/// and other people who owe money, a refund of each kind, handovers and a closed month.
+/// and other people who owe money, a refund of each kind, handovers, the boxes emptied once (A2) and a closed month.
 /// </summary>
 public sealed partial class SampleGymApi
 {
@@ -35,6 +35,7 @@ public sealed partial class SampleGymApi
         AddSubscriptionRefund(membership.Id, new RefundSubscriptionRequest("سفر المشترك", 5m, Currency.Usd, BoxCalled(AccountingCodes.Reception).Id), At(yesterday, 18, 30), admin);
 
         SeedShiftCounts(admin);
+        SeedCollections(admin);
 
         var closed = FirstOfMonth(Today).AddMonths(-3);
         monthCloses.Add(new MonthCloseDto(closed.Year, closed.Month, true, At(FirstOfMonth(Today).AddMonths(-2).AddDays(4), 13, 0), admin.FullName, "تمت المراجعة"));

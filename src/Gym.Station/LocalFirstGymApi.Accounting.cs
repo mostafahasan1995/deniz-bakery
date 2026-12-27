@@ -37,6 +37,25 @@ public sealed partial class LocalFirstGymApi
     public Task<CashBoxStatementDto> GetCashBoxStatementAsync(int id, DateOnly from, DateOnly to, CancellationToken ct = default) =>
         engine.OnlineAsync(c => remote.GetCashBoxStatementAsync(id, from, to, c), ct);
 
+    public Task<CashLogDto> GetCashLogAsync(
+        DateOnly from, DateOnly to, int? cashBoxId = null, CashMovementType? type = null, int? staffId = null, string? text = null, CancellationToken ct = default) =>
+        engine.OnlineAsync(c => remote.GetCashLogAsync(from, to, cashBoxId, type, staffId, text, c), ct);
+
+    public Task<IReadOnlyList<CashCollectionDto>> GetCashCollectionsAsync(DateOnly from, DateOnly to, int? cashBoxId = null, CancellationToken ct = default) =>
+        engine.OnlineAsync(c => remote.GetCashCollectionsAsync(from, to, cashBoxId, c), ct);
+
+    public Task<CashCollectionDto> GetCashCollectionAsync(int id, CancellationToken ct = default) =>
+        engine.OnlineAsync(c => remote.GetCashCollectionAsync(id, c), ct);
+
+    public Task<AccountingResult<CashCollectionDto>> CreateCashCollectionAsync(CreateCashCollectionRequest request, CancellationToken ct = default) =>
+        OnlineThenSync(c => remote.CreateCashCollectionAsync(request, c), ct);
+
+    public Task<CashCollectionDto> CancelCashCollectionAsync(int id, CancelRequest request, CancellationToken ct = default) =>
+        OnlineThenSync(c => remote.CancelCashCollectionAsync(id, request, c), ct);
+
+    public Task<GoodsMovementReportDto> GetGoodsMovementAsync(int warehouseId, DateOnly from, DateOnly to, bool? forSale = null, CancellationToken ct = default) =>
+        engine.OnlineAsync(c => remote.GetGoodsMovementAsync(warehouseId, from, to, forSale, c), ct);
+
     public Task<IReadOnlyList<CashTransferDto>> GetCashTransfersAsync(DateOnly from, DateOnly to, int? cashBoxId = null, CancellationToken ct = default) =>
         engine.OnlineAsync(c => remote.GetCashTransfersAsync(from, to, cashBoxId, c), ct);
 
@@ -152,8 +171,17 @@ public sealed partial class LocalFirstGymApi
     public Task<IReadOnlyList<RefundDto>> GetSaleRefundsAsync(long saleId, CancellationToken ct = default) =>
         engine.OnlineAsync(c => remote.GetSaleRefundsAsync(saleId, c), ct);
 
-    public Task<AccountingResult<RefundDto>> RefundSaleAsync(long saleId, RefundSaleRequest request, CancellationToken ct = default) =>
-        OnlineThenSync(c => remote.RefundSaleAsync(saleId, request, c), ct);
+    /// <summary>From the till the money leaves this PC's box, where the login's own shift is open (the server checks it).</summary>
+    public async Task<AccountingResult<RefundDto>> RefundSaleAsync(long saleId, RefundSaleRequest request, CancellationToken ct = default)
+    {
+        ArgumentNullException.ThrowIfNull(request);
+        if (request is { AtTill: true, CashBoxId: null })
+        {
+            request = request with { CashBoxId = await OwnBoxAsync(ct) };
+        }
+
+        return await OnlineThenSync(c => remote.RefundSaleAsync(saleId, request, c), ct);
+    }
 
     public Task<AccountingResult<RefundDto>> RefundSubscriptionAsync(int subscriptionId, RefundSubscriptionRequest request, CancellationToken ct = default) =>
         OnlineThenSync(c => remote.RefundSubscriptionAsync(subscriptionId, request, c), ct);

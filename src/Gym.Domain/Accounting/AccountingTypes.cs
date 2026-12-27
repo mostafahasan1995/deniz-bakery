@@ -121,6 +121,9 @@ public enum AccountingWarningKind
 
     /// <summary>More of an item was given back to the supplier than its bill has (the value: how many too many).</summary>
     ReturnAboveBought = 3,
+
+    /// <summary>The cost of an item is not known, so it moved to the other warehouse's section with no cost (A2; the value: the quantity).</summary>
+    CostUnknown = 4,
 }
 
 public static class VoucherRules

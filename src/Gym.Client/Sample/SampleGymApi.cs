@@ -1211,13 +1211,14 @@ public sealed partial class SampleGymApi : IGymApi
         var nonCash = shiftSales.Where(s => !s.IsOnAccount && s.CashBoxId != shift.CashBoxId).Sum(s => ValueOf(s, money));
 
         // The expected cash: only what went through the shift's box (A1), per currency and as one value.
-        var own = cash.Where(m => m.ShiftId == shift.Id && m.CashBoxId == shift.CashBoxId && ShiftCashRules.IsShiftCash(m.Type)).ToList();
+        // A count made when the boxes were emptied during the shift (A2) moved the balance, so it is one of the shift's lines.
+        var own = cash.Where(m => m.ShiftId == shift.Id && m.CashBoxId == shift.CashBoxId && (ShiftCashRules.IsShiftCash(m.Type) || m.CollectionId is not null)).ToList();
         var others = own.Where(m => m.Type != CashMovementType.Sale).Sum(m => money.Amount(m.Currency, m.Amount, m.ExchangeRate, m.At));
         var expected = shift.OpeningCash + total - nonCash - onAccount + others;
         var (box, lines) = ShiftCashRules.Of(
-            shift.Opening ?? CurrencyAmounts.Of(shift.CashCurrency, shift.OpeningCash), own.Select(m => (m.Type, m.Currency, m.Amount)), shift.Counted);
+            shift.Opening ?? CurrencyAmounts.Of(shift.CashCurrency, shift.OpeningCash), own.Select(m => (m.Type, m.Currency, m.Amount)), shift.Counted, withCounts: true);
         var atOpening = CurrencyAmounts.Sum(cash
-            .Where(m => m.ShiftId == shift.Id && m.Type == CashMovementType.CountDifference && m.At == shift.OpenedAt)
+            .Where(m => m.ShiftId == shift.Id && m.Type == CashMovementType.CountDifference && m.At == shift.OpenedAt && m.CollectionId is null)
             .Select(m => (m.Currency, m.Amount)));
         box = box with { OpeningDifference = atOpening.IsZero ? null : atOpening };
         return new ShiftSummaryDto(
