@@ -31,7 +31,7 @@ public sealed class DataResetTests(ApiFactory fx) : IClassFixture<ApiFactory>
         {
             "members", "subscriptions", "check_ins", "member_field_values", "sales", "sale_lines", "stock_movements", "shifts", "stock_counts",
             "attendance_punches", "schedule_days", "leaves", "overtime_requests", "penalties", "pay_adjustments", "expenses", "payroll_runs",
-            "staff_ratings", "refunds", "refund_lines", "debt_movements", "cash_movements", "cash_transfers", "vouchers", "purchases", "purchase_lines",
+            "staff_ratings", "refunds", "refund_lines", "debt_movements", "cash_movements", "cash_transfers", "cash_collections", "cash_collection_lines", "vouchers", "purchases", "purchase_lines",
             "stock_documents", "stock_document_lines", "month_closes", "people", "member:fingerprints", "member:document_acceptances", "staff:fingerprints", "staff:document_acceptances",
         })
         {
@@ -236,6 +236,7 @@ public sealed class DataResetTests(ApiFactory fx) : IClassFixture<ApiFactory>
             supplier.Id, Currency.Usd, AccountingIds.MainWarehouse, [new(product.Id, 1m, 1m)], BillId: bill.Item.Id)); // points to the bill
         await admin.CreateStockTransferAsync(new CreateStockTransferRequest(AccountingIds.MainWarehouse, AccountingIds.CafeteriaWarehouse, [new(product.Id, 2m)]));
         await admin.CreateCashTransferAsync(new CreateCashTransferRequest(AccountingIds.CafeteriaBox, AccountingIds.MainBox, Currency.Usd, 1m));
+        await admin.CreateCashCollectionAsync(new CreateCashCollectionRequest([new(AccountingIds.CafeteriaBox)], Note: "Reset test"));
         var sale = await admin.CreateSaleAsync(new CreateSaleRequest("Cafeteria 1", [new(product.Id, 1)], OnAccount: new OnAccountRequest(PersonName: "Reset visitor")));
         await admin.RefundSaleAsync(sale.Id, new RefundSaleRequest("Reset test"));
         await admin.CreateVoucherAsync(new CreateVoucherRequest(VoucherPurpose.StaffAdvance, AccountingIds.MainBox, Currency.Usd, 2m, StaffId: staff.Id));

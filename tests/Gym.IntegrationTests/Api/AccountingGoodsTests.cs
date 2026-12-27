@@ -32,7 +32,7 @@ public sealed class AccountingGoodsTests(ApiFactory fx) : IClassFixture<ApiFacto
         await admin.StockInAsync(new StockInRequest(milk.Id, 10.5m, WarehouseId: Main));
 
         var transfer = await admin.CreateStockTransferAsync(new CreateStockTransferRequest(Main, Bar, [new(milk.Id, 4.25m)], Note: "Morning"));
-        Assert.Empty(transfer.Warnings);
+        Assert.Equal((AccountingWarningKind.CostUnknown, 4.25m), (Assert.Single(transfer.Warnings).Kind, transfer.Warnings[0].Value)); // A2: nobody said what it costs
         Assert.Equal((6.25m, 4.25m), (await StockAsync(admin, milk.Id, Main), await StockAsync(admin, milk.Id, Bar)));
 
         var waste = await admin.CreateStockIssueAsync(new CreateStockIssueRequest(StockDocumentKind.Waste, Bar, [new(milk.Id, 5m)], "Expired"));

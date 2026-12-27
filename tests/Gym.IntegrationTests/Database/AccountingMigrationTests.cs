@@ -107,6 +107,29 @@ public sealed class AccountingMigrationTests : IAsyncLifetime
         Assert.Equal((16m, 0m), (old.ExpectedCash, old.CashDifference));
     }
 
+    /// <summary>A2: a station already in sync gets the older movements of its drawer that no shift had, and still none of the main box.</summary>
+    [Fact]
+    public async Task What_moved_in_a_drawer_between_two_shifts_is_sent_to_the_stations_after_the_upgrade()
+    {
+        await using var db = database.CreateContext();
+        await db.GetService<IMigrator>().MigrateAsync("20261227151925_Accounting");
+        var seed = """
+            INSERT INTO staff (id, full_name, type, is_active, security_stamp, created_at) VALUES (900, 'Manager', 'Admin', true, gen_random_uuid(), now());
+            INSERT INTO cash_movements (id, cash_box_id, day, at, type, currency, amount, staff_id) VALUES
+              (1, 4, '2026-12-19', '2026-12-19 08:00Z', 'TransferOut', 'Usd', -30, 900), (2, 1, '2026-12-19', '2026-12-19 08:00Z', 'TransferIn', 'Usd', 30, 900);
+            """;
+        await db.Database.ExecuteSqlRawAsync(seed); // test data only
+        var (drawer, main) = (await VersionAsync(1), await VersionAsync(2));
+
+        await db.Database.MigrateAsync();
+
+        Assert.True(await VersionAsync(1) > Math.Max(drawer, main));
+        Assert.Equal(main, await VersionAsync(2));
+        Assert.Equal((-30m, 30m), ((await db.CashMovements.SingleAsync(m => m.Id == 1)).Amount, (await db.CashMovements.SingleAsync(m => m.Id == 2)).Amount));
+
+        Task<long> VersionAsync(long id) => db.Database.SqlQuery<long>($"SELECT row_version AS \"Value\" FROM cash_movements WHERE id = {id}").SingleAsync();
+    }
+
     [Fact]
     public async Task The_migration_goes_down_and_up_again()
     {
