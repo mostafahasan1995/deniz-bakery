@@ -67,6 +67,10 @@ public sealed record AttendanceReportDto(
     IReadOnlyList<HourCount> ByHour,
     int RepeatEntries = 0);
 
+/// <summary>
+/// The sales over local days. <see cref="Paid"/> is only what was taken; <see cref="OnAccountTotal"/> (A1) is the value sold
+/// on account, inside <see cref="Total"/> but not paid.
+/// </summary>
 public sealed record SalesReportDto(
     DateOnly From,
     DateOnly To,
@@ -77,7 +81,8 @@ public sealed record SalesReportDto(
     IReadOnlyList<StaffAmount> ByCashier,
     CurrencyTotals? Paid = null,
     Currency Currency = Currency.Usd,
-    decimal Refunds = 0)
+    decimal Refunds = 0,
+    decimal OnAccountTotal = 0)
 {
     /// <summary>A1: the sales less the refunds given back in the period.</summary>
     public decimal NetTotal => Total - Refunds;

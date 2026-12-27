@@ -69,12 +69,20 @@ public sealed class MoneyConverter
             return value;
         }
 
-        var used = rate is > 0 ? rate : RateAfter(at) ?? fallbackRate;
-        if (used is not { } sypPerUsd)
-        {
-            return 0m;
-        }
-
-        return Target == Currency.Syp ? CurrencyRules.ToSyp(value, sypPerUsd) : CurrencyRules.ToUsd(value, sypPerUsd);
+        return RateOf(rate, at) is not { } sypPerUsd ? 0m
+            : Target == Currency.Syp ? CurrencyRules.ToSyp(value, sypPerUsd)
+            : CurrencyRules.ToUsd(value, sypPerUsd);
     }
+
+    /// <summary>The cost of one unit in <see cref="Target"/> with four decimals (a gram costs less than a cent): to show, never to multiply.</summary>
+    public decimal UnitAmount(Currency currency, decimal value, decimal? rate, DateTime at)
+    {
+        var converted = currency == Target ? value
+            : RateOf(rate, at) is not { } sypPerUsd ? 0m
+            : Target == Currency.Syp ? value * sypPerUsd
+            : value / sypPerUsd;
+        return Math.Round(converted, 4, MidpointRounding.AwayFromZero);
+    }
+
+    private decimal? RateOf(decimal? rate, DateTime at) => rate is > 0 ? rate : RateAfter(at) ?? fallbackRate;
 }

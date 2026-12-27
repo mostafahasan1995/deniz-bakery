@@ -67,8 +67,24 @@ public static class AlertMessages
         "Offline sales arrived after the shift was closed: {0}", "وصلت مبيعات دون اتصال بعد إغلاق الوردية: {0}");
 
     public static LocalText LateSalesText { get; } = new(
-        "Till {0}: {1} sales, total {2}, made offline while the shift was open, came in after it was closed. They count in the cashier's next shift; check that shift's cash.",
-        "الصندوق {0}: {1} مبيعات بمجموع {2}، تمّت دون اتصال أثناء الوردية ووصلت بعد إغلاقها. تُحتسب ضمن الوردية التالية للكاشير؛ راجع نقدية تلك الوردية.");
+        "Till {0}: {1} sales, total {2}, made offline while the shift was open, came in after it was closed. They are recorded, in no shift; the count of the box already had their cash.",
+        "الصندوق {0}: {1} مبيعات بمجموع {2}، تمّت دون اتصال أثناء الوردية ووصلت بعد إغلاقها. سُجّلت خارج أي وردية، ونقديتها موجودة أصلاً في جرد الصندوق.");
+
+    /// <summary>0 = the box.</summary>
+    public static LocalText CashAfterCountTitle { get; } = new("Cash arrived after the count: {0}", "وصلت نقدية بعد الجرد: {0}");
+
+    /// <summary>0 = the station, 1 = the amount, 2 = when the box was counted.</summary>
+    public static LocalText CashAfterCountText { get; } = new(
+        "{0}: {1}, made without a connection before the count of {2}, came in after it. The counted cash already had it, so the box still holds what was counted.",
+        "{0}: مبلغ {1} سُجّل دون اتصال قبل جرد {2} ووصل بعده. النقد المجرود يشمله أصلاً، لذلك بقي رصيد الصندوق كما جُرد.");
+
+    /// <summary>0 = the staff member.</summary>
+    public static LocalText BoxReplacedTitle { get; } = new("Another cash box was used: {0}", "استُخدم صندوق آخر: {0}");
+
+    /// <summary>0 = the station, 1 = the box asked for, 2 = the box used.</summary>
+    public static LocalText BoxReplacedText { get; } = new(
+        "{0} asked for the box \"{1}\", which this login may not use. The money was recorded in \"{2}\".",
+        "{0}: طُلب الصندوق «{1}» وهذا الحساب غير مسموح له به. سُجّل المبلغ في «{2}».");
 
     public static LocalText OtherTitle { get; } = new("Alert: {0}", "تنبيه: {0}");
 
@@ -148,6 +164,20 @@ public static class AlertMessages
                 return (LateSalesTitle.Format(language, alert.StaffName ?? "?"),
                     LateSalesText.Format(language, till, count.ToString(CultureInfo.InvariantCulture), Money.Format(currency, total, language)));
             }
+            case AlertKinds.CashAfterCount:
+            {
+                var amount = decimal.TryParse(details.GetValueOrDefault("amount"), NumberStyles.Number, CultureInfo.InvariantCulture, out var late) ? late : 0m;
+                var currency = Enum.TryParse<Currency>(details.GetValueOrDefault("currency"), out var c) ? c : Currency.Usd;
+                var counted = DateTime.TryParse(
+                    details.GetValueOrDefault("counted"), CultureInfo.InvariantCulture, DateTimeStyles.AdjustToUniversal | DateTimeStyles.AssumeUniversal, out var at)
+                    ? DateText.DateAndTime(at, language)
+                    : "?";
+                return (CashAfterCountTitle.Format(language, BoxName(details, "box", language)),
+                    CashAfterCountText.Format(language, StationOf(alert, language), Money.Format(currency, amount, language), counted));
+            }
+            case AlertKinds.CashBoxReplaced:
+                return (BoxReplacedTitle.Format(language, alert.StaffName ?? "?"),
+                    BoxReplacedText.Format(language, StationOf(alert, language), BoxName(details, "box", language), BoxName(details, "used", language)));
             case AlertKinds.LateInClosedMonth:
                 return (ClosedMonthTitle.Format(language, details.GetValueOrDefault("month") ?? "?"),
                     ClosedMonthText.Format(language, SyncText.KindLabel(alert.OpKind).For(language), alert.StaffName ?? "?"));
@@ -165,6 +195,16 @@ public static class AlertMessages
             default:
                 return (OtherTitle.Format(language, alert.Kind), alert.Detail ?? "");
         }
+    }
+
+    private static string BoxName(IReadOnlyDictionary<string, string> details, string key, AppLanguage language) =>
+        details.GetValueOrDefault(language == AppLanguage.Arabic ? key + "Ar" : key) ?? details.GetValueOrDefault(key) ?? "?";
+
+    /// <summary>A station name such as "Cafeteria 2" stays left to right inside an Arabic sentence.</summary>
+    private static string StationOf(AlertDto alert, AppLanguage language)
+    {
+        var station = alert.Station ?? "?";
+        return language == AppLanguage.Arabic && !BidiText.HasRtl(station) ? BidiText.Ltr(station) : station;
     }
 
     /// <summary>"Reception 2 · Rana · 1 Dec 2026 10:15".</summary>

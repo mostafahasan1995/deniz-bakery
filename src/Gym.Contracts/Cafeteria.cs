@@ -210,11 +210,14 @@ public sealed record ShiftSummaryDto(
     decimal OnAccountTotal = 0);
 
 /// <summary>
-/// The box during a shift, per currency (A1): <see cref="Expected"/> = opening + in − out; <see cref="Counted"/> and
-/// <see cref="Difference"/> (counted − expected) once it is closed with a count.
+/// The box during a shift, per currency (A1): <see cref="Expected"/> = opening + in − out = what the box holds, whoever's
+/// shift moved it; <see cref="Counted"/> and <see cref="Difference"/> (counted − expected) once it is closed with a count.
+/// <see cref="OpeningDifference"/>: what was counted at the opening less what the box held then (null: no difference).
+/// <see cref="IsProvisional"/>: a station's own figure, from the movements it knows: say that the server confirms it.
 /// </summary>
 public sealed record ShiftCashDto(
-    CurrencyAmounts Opening, CurrencyAmounts In, CurrencyAmounts Out, CurrencyAmounts Expected, CurrencyAmounts? Counted = null, CurrencyAmounts? Difference = null);
+    CurrencyAmounts Opening, CurrencyAmounts In, CurrencyAmounts Out, CurrencyAmounts Expected, CurrencyAmounts? Counted = null, CurrencyAmounts? Difference = null,
+    CurrencyAmounts? OpeningDifference = null, bool IsProvisional = false);
 
 /// <summary>The cash of one kind during a shift, in one currency (signed: out is negative).</summary>
 public sealed record ShiftCashLineDto(CashMovementType Type, Currency Currency, decimal Amount, int Count);

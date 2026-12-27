@@ -15,6 +15,26 @@ public sealed partial class SampleGymApi
     private readonly List<CashMovementDto> cash = [];
     private readonly List<CashTransferDto> cashTransfers = [];
     private readonly List<VoucherDto> vouchers = [];
+    private readonly Dictionary<Guid, object> firstResults = [];
+
+    /// <summary>The same request id again returns the first result (nothing is recorded twice).</summary>
+    private T Once<T>(Guid? requestId, Func<T> make)
+        where T : notnull
+    {
+        if (requestId is not { } id)
+        {
+            return make();
+        }
+
+        if (firstResults.GetValueOrDefault(id) is T first)
+        {
+            return first;
+        }
+
+        var result = make();
+        firstResults[id] = result;
+        return result;
+    }
 
     // Sections and boxes
 
@@ -79,7 +99,7 @@ public sealed partial class SampleGymApi
         CheckMonthOpen(day);
         foreach (var old in cash.Where(m => m.CashBoxId == id && m.Type == CashMovementType.OpeningBalance && m.ReversesId is null && !IsReversed(m)).ToList())
         {
-            Reverse(old, "New opening balance", Me);
+            Reverse(old, "New opening balance", Me, old.Day);
         }
 
         foreach (var currency in new[] { Currency.Usd, Currency.Syp })
@@ -114,8 +134,11 @@ public sealed partial class SampleGymApi
     public Task<AccountingResult<CashTransferDto>> CreateCashTransferAsync(CreateCashTransferRequest request, CancellationToken ct = default)
     {
         ArgumentNullException.ThrowIfNull(request);
-        var transfer = Transfer(request, DateTime.UtcNow, Me);
-        return Task.FromResult(new AccountingResult<CashTransferDto>(transfer, BoxWarnings(request.FromBoxId, request.Currency)));
+        return Task.FromResult(Once(request.RequestId, () =>
+        {
+            var transfer = Transfer(request, DateTime.UtcNow, Me);
+            return new AccountingResult<CashTransferDto>(transfer, BoxWarnings(request.FromBoxId, request.Currency));
+        }));
     }
 
     public Task<CashTransferDto> CancelCashTransferAsync(int id, CancelRequest request, CancellationToken ct = default)
@@ -147,6 +170,11 @@ public sealed partial class SampleGymApi
     public Task<AccountingResult<VoucherDto>> CreateVoucherAsync(CreateVoucherRequest request, CancellationToken ct = default)
     {
         ArgumentNullException.ThrowIfNull(request);
+        return Task.FromResult(Once(request.RequestId, () => CreateVoucher(request)));
+    }
+
+    private AccountingResult<VoucherDto> CreateVoucher(CreateVoucherRequest request)
+    {
         var voucher = AddVoucher(request, DateTime.UtcNow, Me);
         var warnings = voucher.Kind == VoucherKind.Payment ? BoxWarnings(voucher.CashBoxId, voucher.Currency) : [];
         if (voucher.BillId is { } billId && Purchase(billId) is { } bill && ToSummary(bill).Remaining < 0)
@@ -154,7 +182,7 @@ public sealed partial class SampleGymApi
             warnings = [.. warnings, new(AccountingWarningKind.Overpaid, bill.Supplier.Name, bill.Supplier.Name, -ToSummary(bill).Remaining, bill.Currency, bill.Id)];
         }
 
-        return Task.FromResult(new AccountingResult<VoucherDto>(voucher, warnings));
+        return new AccountingResult<VoucherDto>(voucher, warnings);
     }
 
     public Task<VoucherDto> CancelVoucherAsync(int id, CancelRequest request, CancellationToken ct = default)
@@ -245,9 +273,9 @@ public sealed partial class SampleGymApi
 
     private bool IsReversed(CashMovementDto movement) => cash.Any(m => m.ReversesId == movement.Id);
 
-    private void Reverse(CashMovementDto movement, string reason, StaffDto by)
+    private void Reverse(CashMovementDto movement, string reason, StaffDto by, DateOnly? day = null)
     {
-        var reversal = Move(movement.CashBoxId, Today, DateTime.UtcNow, movement.Type, movement.Currency, -movement.Amount, reason, by);
+        var reversal = Move(movement.CashBoxId, day ?? Today, DateTime.UtcNow, movement.Type, movement.Currency, -movement.Amount, reason, by);
         Link(reversal, m => m with
         {
             ReversesId = movement.Id, Number = movement.Number, SaleId = movement.SaleId, SubscriptionId = movement.SubscriptionId, VoucherId = movement.VoucherId,
@@ -255,11 +283,12 @@ public sealed partial class SampleGymApi
         });
     }
 
-    private void ReverseAll(Func<CashMovementDto, bool> which, string reason)
+    /// <param name="onItsDay">A correction: the reversal counts on the movement's own day, so no old statement shows both.</param>
+    private void ReverseAll(Func<CashMovementDto, bool> which, string reason, bool onItsDay = false)
     {
         foreach (var movement in cash.Where(m => m.ReversesId is null && which(m) && !IsReversed(m)).ToList())
         {
-            Reverse(movement, reason, Me);
+            Reverse(movement, reason, Me, onItsDay ? movement.Day : null);
         }
     }
 
@@ -318,6 +347,18 @@ public sealed partial class SampleGymApi
         var amount = PositiveAmount(request.Amount, request.Currency);
         var day = request.Date ?? LocalDay(at);
         CheckMonthOpen(day);
+
+        // A link that does not belong to the purpose is left out.
+        if (request.Purpose is not (VoucherPurpose.SupplierPayment or VoucherPurpose.SupplierRefund))
+        {
+            request = request with { SupplierId = null, BillId = null };
+        }
+
+        if (request.Purpose != VoucherPurpose.DebtPayment)
+        {
+            request = request with { SaleId = null };
+        }
+
         var bill = request.BillId is { } billId ? Purchase(billId) : null;
         var sale = request.SaleId is { } saleId ? sales.FirstOrDefault(s => s.Id == saleId) ?? throw NotFound("sale_not_found", "No such sale.") : null;
         var supplier = bill?.Supplier ?? (request.SupplierId is { } supplierId ? Supplier(supplierId) : null);
@@ -338,7 +379,12 @@ public sealed partial class SampleGymApi
         var settles = request.Purpose is VoucherPurpose.SupplierPayment or VoucherPurpose.SupplierRefund or VoucherPurpose.StaffAdvance or VoucherPurpose.DebtPayment;
         var debtCurrency = bill?.Currency ?? sale?.Currency ?? request.SettleCurrency ?? request.Currency;
         var rate = RateOn(day) ?? NewestRate()?.SypPerUsd;
-        var settled = Settled(amount, request.Currency, debtCurrency, rate);
+        var settled = settles ? Settled(amount, request.Currency, debtCurrency, rate) : 0;
+        if (settles && settled == 0)
+        {
+            throw Bad("invalid_amount", "The amount is worth less than the smallest unit of the debt's currency.");
+        }
+
         long? expenseId = null;
         if (request.Purpose == VoucherPurpose.Expense)
         {
@@ -346,7 +392,7 @@ public sealed partial class SampleGymApi
             expenseId = NextId();
             expenses.Add(new ExpenseDto(
                 expenseId.Value, category.Id, category.NameEn, category.NameAr, day, amount, request.Currency, Clean(request.Reason), by.FullName, at,
-                SectionId: request.SectionId, CashBoxId: box.Id));
+                SectionId: request.SectionId, CashBoxId: box.Id, ExchangeRate: rate));
         }
 
         var voucher = new VoucherDto(
@@ -424,10 +470,10 @@ public sealed partial class SampleGymApi
     private decimal WorthOf(CurrencyAmounts amounts) =>
         In(settings.InputCurrency, amounts.Usd, Currency.Usd, DateTime.UtcNow) + In(settings.InputCurrency, amounts.Syp, Currency.Syp, DateTime.UtcNow);
 
-    /// <summary>The opening of a shift was counted per currency: the box's balance follows the count.</summary>
+    /// <summary>The opening of a shift was counted per currency: the box's balance follows the count, also with another shift open on it.</summary>
     private void AlignBox(ShiftDto shift, CurrencyAmounts counted, StaffDto by)
     {
-        if (shift.CashBoxId is not { } boxId || shifts.Any(s => s.Id != shift.Id && s.CashBoxId == boxId && s.ClosedAt is null))
+        if (shift.CashBoxId is not { } boxId)
         {
             return;
         }

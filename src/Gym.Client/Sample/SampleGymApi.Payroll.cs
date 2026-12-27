@@ -241,7 +241,7 @@ public sealed partial class SampleGymApi
         CheckMonthOpen(request.Date);
         var expense = NewExpense(id, request, old.CreatedBy, old.CreatedAt);
         expenses[expenses.IndexOf(old)] = expense;
-        ReverseAll(m => m.ExpenseId == id, "Expense changed");
+        ReverseAll(m => m.ExpenseId == id, "Expense changed", onItsDay: true);
         RecordCash(expense);
         return Task.FromResult(expense);
     }
@@ -262,7 +262,7 @@ public sealed partial class SampleGymApi
         decimal Paid(SubscriptionKind kind, DateOnly a, DateOnly b) =>
             subscriptions.Where(s => s.Kind == kind && InRange(s.CreatedAt, a, b)).Sum(s => ValueOf(s, money)) - RefundsIn(a, b, r => IsRefundOf(r, kind));
         decimal CafeteriaIn(DateOnly a, DateOnly b) => sales.Where(s => InRange(s.At, a, b)).Sum(s => ValueOf(s, money)) - RefundsIn(a, b, r => r.Kind == RefundKind.Sale);
-        decimal Spent(ExpenseDto x) => In(target, x.Amount, x.Currency, x.CreatedAt);
+        decimal Spent(ExpenseDto x) => ExpenseValue(x);
         var inRange = expenses.Where(x => x.Date >= from && x.Date <= to).ToList();
         var byCategory = inRange
             .GroupBy(x => x.CategoryId)
@@ -309,7 +309,7 @@ public sealed partial class SampleGymApi
         var salaries = expenseCategories.First(c => c.Code == ExpenseCategoryCodes.Salaries);
         var expense = new ExpenseDto(
             NextId(), salaries.Id, salaries.NameEn, salaries.NameAr, paidOn, draft.TotalNet, draft.Currency,
-            FormattableString.Invariant($"Payroll {month:D2}/{year}"), by, at, year, month);
+            FormattableString.Invariant($"Payroll {month:D2}/{year}"), by, at, year, month, ExchangeRate: RateOn(paidOn));
         expenses.Add(expense);
         var paid = draft with { Status = PayrollStatus.Paid, PaidAt = at, PaidBy = by, PaidOn = paidOn, ExpenseId = expense.Id, Note = note };
         paidPayrolls[(year, month)] = paid;
@@ -447,7 +447,8 @@ public sealed partial class SampleGymApi
             id, category.Id, category.NameEn, category.NameAr, request.Date, CurrencyRules.Round(request.Amount, request.Currency ?? settings.InputCurrency),
             request.Currency ?? settings.InputCurrency,
             string.IsNullOrWhiteSpace(request.Note) ? null : request.Note.Trim(), createdBy, createdAt,
-            PaymentMethodId: MethodOf(new PaymentRequest(PaymentMethodId: request.PaymentMethodId)), SectionId: request.SectionId, CashBoxId: request.CashBoxId);
+            PaymentMethodId: MethodOf(new PaymentRequest(PaymentMethodId: request.PaymentMethodId)), SectionId: request.SectionId, CashBoxId: request.CashBoxId,
+            ExchangeRate: RateOn(request.Date));
     }
 
     /// <summary>An expense paid from a box leaves it (A1).</summary>

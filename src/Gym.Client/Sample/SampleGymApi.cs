@@ -880,7 +880,8 @@ public sealed partial class SampleGymApi : IGymApi
                 .Select(g => new StaffAmount(g.Key.CashierId, g.Key.CashierName, g.Count(), g.Sum(Value))).ToList(),
             CurrencyTotals.Of(rows.Where(s => !s.IsOnAccount).Select(s => (s.Currency, s.PaidAmount, Value(s)))),
             money.Target,
-            RefundsIn(from, to, r => r.Kind == RefundKind.Sale)));
+            RefundsIn(from, to, r => r.Kind == RefundKind.Sale),
+            rows.Where(s => s.IsOnAccount).Sum(Value)));
     }
 
     public Task<SettingsDto> GetSettingsAsync(CancellationToken ct = default) => Task.FromResult(settings);
@@ -1215,6 +1216,10 @@ public sealed partial class SampleGymApi : IGymApi
         var expected = shift.OpeningCash + total - nonCash - onAccount + others;
         var (box, lines) = ShiftCashRules.Of(
             shift.Opening ?? CurrencyAmounts.Of(shift.CashCurrency, shift.OpeningCash), own.Select(m => (m.Type, m.Currency, m.Amount)), shift.Counted);
+        var atOpening = CurrencyAmounts.Sum(cash
+            .Where(m => m.ShiftId == shift.Id && m.Type == CashMovementType.CountDifference && m.At == shift.OpenedAt)
+            .Select(m => (m.Currency, m.Amount)));
+        box = box with { OpeningDifference = atOpening.IsZero ? null : atOpening };
         return new ShiftSummaryDto(
             shift, shiftSales.Count, total, expected, shift.ClosingCash - expected, ProductTotals(shiftSales, money),
             CurrencyTotals.Of(shiftSales.Where(s => !s.IsOnAccount).Select(s => (s.Currency, s.PaidAmount, ValueOf(s, money)))), box, lines, nonCash, onAccount);

@@ -118,6 +118,9 @@ public enum AccountingWarningKind
 
     /// <summary>More was paid than owed: the rest is a credit.</summary>
     Overpaid = 2,
+
+    /// <summary>More of an item was given back to the supplier than its bill has (the value: how many too many).</summary>
+    ReturnAboveBought = 3,
 }
 
 public static class VoucherRules

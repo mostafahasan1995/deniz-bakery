@@ -98,9 +98,14 @@ public sealed record CreatePurchaseBillRequest(
     string? SupplierBillNo = null,
     decimal Discount = 0,
     string? Note = null,
-    PurchasePaymentRequest? Payment = null);
+    PurchasePaymentRequest? Payment = null,
+    Guid? RequestId = null);
 
-/// <summary>Goods given back: stock out of <see cref="WarehouseId"/>, the debt down; with <see cref="BillId"/> that bill's (its currency and section).</summary>
+/// <summary>
+/// Goods given back: stock out of <see cref="WarehouseId"/>, the debt down; with <see cref="BillId"/> that bill's (its
+/// currency and section, and its share of the bill's discount is taken off). Not on a cancelled bill
+/// (<c>purchase_cancelled</c>); more than was bought is a warning.
+/// </summary>
 public sealed record CreatePurchaseReturnRequest(
     int SupplierId,
     Currency Currency,
@@ -109,7 +114,8 @@ public sealed record CreatePurchaseReturnRequest(
     int? BillId = null,
     DateOnly? Date = null,
     int? SectionId = null,
-    string? Note = null);
+    string? Note = null,
+    Guid? RequestId = null);
 
 public sealed record PurchaseTotalDto(int? Id, string NameEn, string NameAr, decimal Total);
 
@@ -157,7 +163,8 @@ public sealed record WarehouseQuantityDto(int WarehouseId, [property: JsonConver
 
 /// <summary>
 /// An item's stock in each warehouse. <see cref="UnitCost"/>: the last purchase cost, else the typed estimate, in the
-/// report's currency (null: unknown, no value).
+/// report's currency (null: unknown, no value). <see cref="StockValue"/>: what the stock is worth, converted once at the
+/// end (a gram's cost is less than a cent), so use <see cref="Value"/> and not quantity × cost.
 /// </summary>
 public sealed record WarehouseStockRowDto(
     int ProductId,
@@ -168,14 +175,15 @@ public sealed record WarehouseStockRowDto(
     bool IsForSale,
     [property: JsonConverter(typeof(QuantityJsonConverter))] decimal MinStock,
     IReadOnlyList<WarehouseQuantityDto> Quantities,
-    decimal? UnitCost)
+    decimal? UnitCost,
+    decimal? StockValue = null)
 {
     [JsonConverter(typeof(QuantityJsonConverter))]
     public decimal Total => Quantities.Sum(q => q.Quantity);
 
     public bool IsLow => Total < MinStock;
 
-    public decimal? Value => UnitCost is { } cost ? Math.Round(Total * cost, 2, MidpointRounding.AwayFromZero) : null;
+    public decimal? Value => StockValue ?? (UnitCost is { } cost ? Math.Round(Total * cost, 2, MidpointRounding.AwayFromZero) : null);
 
     public decimal QuantityIn(int warehouseId) => Quantities.Where(q => q.WarehouseId == warehouseId).Sum(q => q.Quantity);
 }
@@ -219,11 +227,12 @@ public sealed record CreateStockTransferRequest(
     int? GivenById = null,
     int? ReceivedById = null,
     DateOnly? Date = null,
-    string? Note = null);
+    string? Note = null,
+    Guid? RequestId = null);
 
 /// <summary>Takes goods out of a warehouse: <see cref="StockDocumentKind.Issue"/> or <see cref="StockDocumentKind.Waste"/>, with a reason.</summary>
 public sealed record CreateStockIssueRequest(
-    StockDocumentKind Kind, int WarehouseId, IReadOnlyList<StockLineRequest> Lines, string Reason, DateOnly? Date = null);
+    StockDocumentKind Kind, int WarehouseId, IReadOnlyList<StockLineRequest> Lines, string Reason, DateOnly? Date = null, Guid? RequestId = null);
 
 /// <summary>
 /// An item's cost: the manager's own estimate (<see cref="Cost"/>, optional), the last purchase cost as a hint, and the
