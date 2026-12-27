@@ -206,8 +206,12 @@ public sealed class ScannerAndQrTests
             }
         });
         thread.SetApartmentState(ApartmentState.STA);
-        thread.Start();
-        thread.Join();
+        lock (Gym.Tests.Cafeteria.Sta.Gate)
+        {
+            thread.Start();
+            thread.Join();
+        }
+
         if (error is not null)
         {
             throw new InvalidOperationException("The STA work failed.", error);

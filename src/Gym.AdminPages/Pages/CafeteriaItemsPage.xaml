@@ -37,7 +37,7 @@
             <Grid>
                 <DataGrid x:Name="ItemsGrid" MouseDoubleClick="OnGridDoubleClick">
                     <DataGrid.Columns>
-                        <DataGridTemplateColumn Header="{ui:Loc {x:Static pages:ItemsText.Item}}" Width="2.6*" MinWidth="94">
+                        <DataGridTemplateColumn Header="{ui:Loc {x:Static pages:ItemsText.Item}}" Width="2.6*" MinWidth="86">
                             <DataGridTemplateColumn.CellTemplate>
                                 <DataTemplate>
                                     <StackPanel VerticalAlignment="Center">
@@ -55,14 +55,14 @@
                                 </DataTemplate>
                             </DataGridTemplateColumn.CellTemplate>
                         </DataGridTemplateColumn>
-                        <DataGridTemplateColumn Header="{ui:Loc {x:Static pages:ItemsText.Barcode}}" Width="1.6*" MinWidth="74">
+                        <DataGridTemplateColumn Header="{ui:Loc {x:Static pages:ItemsText.Barcode}}" Width="1.6*" MinWidth="68">
                             <DataGridTemplateColumn.CellTemplate>
                                 <DataTemplate>
                                     <TextBlock Text="{Binding Barcode}" Style="{DynamicResource Text.Caption}" FontSize="13" FlowDirection="LeftToRight" HorizontalAlignment="Left" />
                                 </DataTemplate>
                             </DataGridTemplateColumn.CellTemplate>
                         </DataGridTemplateColumn>
-                        <DataGridTemplateColumn Header="{ui:Loc {x:Static pages:ItemsText.Price}}" Width="1.45*" MinWidth="96">
+                        <DataGridTemplateColumn Header="{ui:Loc {x:Static pages:ItemsText.Price}}" Width="1.45*" MinWidth="90">
                             <DataGridTemplateColumn.CellTemplate>
                                 <DataTemplate>
                                     <StackPanel VerticalAlignment="Center" Visibility="{Binding PriceVisibility}">

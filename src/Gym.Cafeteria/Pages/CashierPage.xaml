@@ -320,6 +320,10 @@
                                                             <DataTrigger Binding="{Binding State}" Value="{x:Static sales:StockState.Out}">
                                                                 <Setter Property="TextElement.Foreground" Value="{DynamicResource Brush.Bad}" />
                                                             </DataTrigger>
+                                                            <!-- A1: an item that does not track stock has nothing to say here. -->
+                                                            <DataTrigger Binding="{Binding StockText}" Value="">
+                                                                <Setter Property="Visibility" Value="Hidden" />
+                                                            </DataTrigger>
                                                         </Style.Triggers>
                                                     </Style>
                                                 </StackPanel.Style>

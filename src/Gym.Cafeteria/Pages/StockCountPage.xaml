@@ -163,13 +163,15 @@
                                        Text="{ui:Loc {x:Static local:CafeteriaStationText.StartTitle}}" />
                             <TextBlock Style="{DynamicResource Text.Body}" Margin="0,6,0,0" HorizontalAlignment="Center" TextAlignment="Center" TextWrapping="Wrap"
                                        Text="{ui:Loc {x:Static local:CafeteriaStationText.StartText}}" />
-                            <controls:FormField Margin="0,18,0,0" Label="{ui:Loc {x:Static local:CafeteriaText.Category}}">
-                                <ComboBox x:Name="StartCategory" />
-                            </controls:FormField>
                             <!-- A1: which warehouse is counted (this PC's own at first); hidden when there is only one. -->
-                            <controls:FormField x:Name="WarehouseField" Margin="0,12,0,0" Label="{ui:Loc {x:Static local:CafeteriaStationText.Warehouse}}">
-                                <ComboBox x:Name="StartWarehouse" />
-                            </controls:FormField>
+                            <UniformGrid Rows="1" Margin="0,18,0,0">
+                                <controls:FormField Margin="0,0,6,0" Label="{ui:Loc {x:Static local:CafeteriaText.Category}}">
+                                    <ComboBox x:Name="StartCategory" />
+                                </controls:FormField>
+                                <controls:FormField x:Name="WarehouseField" Margin="6,0,0,0" Label="{ui:Loc {x:Static local:CafeteriaStationText.Warehouse}}">
+                                    <ComboBox x:Name="StartWarehouse" />
+                                </controls:FormField>
+                            </UniformGrid>
                             <controls:FormField Margin="0,12,0,0" Label="{ui:Loc {x:Static local:CafeteriaStationText.NoteOptional}}">
                                 <TextBox x:Name="StartNote" MaxLength="200" />
                             </controls:FormField>
