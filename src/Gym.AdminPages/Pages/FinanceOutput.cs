@@ -151,7 +151,8 @@ internal static class FinanceOutput
         flow.Blocks.Add(slip.Deductions.Count == 0
             ? new Paragraph(new Run(PayslipText.NoDeductions.For(language))) { Foreground = Brushes.DimGray }
             : Rows(slip.Deductions.Append(slip.TotalDeductions)));
-        var net = Rows([slip.Net]);
+        IReadOnlyList<PayslipRow> closing = slip is { DebtTaken: { } debt, ToPay: { } toPay } ? [slip.Net, debt, toPay] : [slip.Net];
+        var net = Rows(closing);
         net.Background = new SolidColorBrush(Color.FromRgb(0xEE, 0xF2, 0xF3));
         net.Margin = new Thickness(0, 10, 0, 0);
         flow.Blocks.Add(net);
@@ -292,6 +293,12 @@ internal static class FinanceOutput
         }
 
         Row(slip.Net);
+        if (slip is { DebtTaken: { } debt, ToPay: { } toPay })
+        {
+            Row(debt); // A1: what is taken for a debt, then what is paid out
+            Row(toPay);
+        }
+
         if (slip.NetSyp is { } pounds)
         {
             panel.Children.Add(Text(pounds, 12, null, grey, new Thickness(0, 4, 0, 0)));
@@ -363,7 +370,7 @@ internal static class FinanceOutput
     public static (double Width, double Height) PageSize(PaperSize paper) =>
         paper == PaperSize.A4 ? (210 / 25.4 * 96, 297 / 25.4 * 96) : (148 / 25.4 * 96, 210 / 25.4 * 96);
 
-    private static FlowDocument NewDocument(FrameworkElement owner, AppLanguage language) => new()
+    internal static FlowDocument NewDocument(FrameworkElement owner, AppLanguage language) => new()
     {
         FontFamily = owner.TryFindResource("Font.Body") as FontFamily ?? new FontFamily("Segoe UI"),
         FontSize = 12,
@@ -374,7 +381,7 @@ internal static class FinanceOutput
     };
 
     /// <summary>The logo for white paper (ink "T", the variant of the Light theme), whatever theme is on screen.</summary>
-    private static ImageSource? PaperLogo()
+    internal static ImageSource? PaperLogo()
     {
         try
         {
@@ -389,13 +396,13 @@ internal static class FinanceOutput
         }
     }
 
-    private static Paragraph Title(string text, double size) =>
+    internal static Paragraph Title(string text, double size) =>
         new(new Run(text)) { FontSize = size, FontWeight = FontWeights.Bold, Margin = new Thickness(0, 0, 0, 2) };
 
     private static Paragraph Section(string text) =>
         new(new Run(text)) { FontWeight = FontWeights.Bold, Margin = new Thickness(0, 12, 0, 4), Foreground = new SolidColorBrush(Color.FromRgb(0x09, 0x6E, 0x7D)) };
 
-    private static Paragraph Printed(AppLanguage language) =>
+    internal static Paragraph Printed(AppLanguage language) =>
         new(new Run(ReportsText.Printed.Format(language, DateText.DateAndTime(DateTime.UtcNow, language))))
         {
             FontSize = 9,
@@ -435,7 +442,7 @@ internal static class FinanceOutput
         return table;
     }
 
-    private static TableCell Cell(Block block, bool bold) => new(block)
+    internal static TableCell Cell(Block block, bool bold) => new(block)
     {
         Padding = new Thickness(6, 4, 6, 4),
         BorderBrush = Brushes.LightGray,
@@ -443,7 +450,7 @@ internal static class FinanceOutput
         FontWeight = bold ? FontWeights.Bold : FontWeights.Normal,
     };
 
-    private static Table PrintTable(IReadOnlyList<string> headers, IEnumerable<IReadOnlyList<string>> rows, bool boldLast, bool header = true)
+    internal static Table PrintTable(IReadOnlyList<string> headers, IEnumerable<IReadOnlyList<string>> rows, bool boldLast, bool header = true)
     {
         var table = new Table { CellSpacing = 0 };
         for (var i = 0; i < headers.Count; i++)

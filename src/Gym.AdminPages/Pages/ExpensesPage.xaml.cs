@@ -18,15 +18,27 @@ public static class ExpensesH2Text
     public static LocalText Method { get; } = new("Paid by", "طريقة الدفع");
 
     public static LocalText DateAndMethod { get; } = new("{0} · {1}", "{0} · {1}");
+
+    // A1: the box the money leaves and the section it belongs to.
+    public static LocalText NoBox { get; } = new("From no box", "ليس من صندوق");
+
+    public static LocalText SameBox { get; } = new("The same box as now", "الصندوق الحالي نفسه");
+
+    public static LocalText FromVoucher { get; } = new("Voucher", "سند دفع");
+
+    public static LocalText VoucherHint { get; } = new(
+        "Paid by a payment voucher. To change it, cancel the voucher.", "مدفوع بسند دفع. لتغييره ألغِ السند.");
 }
 
 /// <summary>
 /// Finance > Expenses (H1): list with period and category filters, totals per category, add / edit / delete, categories.
-/// H2: how each expense was paid (the payment methods of Lists; none means cash).
+/// H2: how each expense was paid (the payment methods of Lists; none means cash). A1: from which box, for which section.
 /// </summary>
 public partial class ExpensesPage : PageView
 {
     private IReadOnlyList<PaymentMethodDto> methods = [];
+    private IReadOnlyList<CashBoxDto> boxes = [];
+    private IReadOnlyList<SectionDto> sections = [];
     private ExpensePreset preset = ExpensePreset.ThisMonth;
     private int? categoryId;
     private IReadOnlyList<ExpenseCategoryDto> categories = [];
@@ -47,6 +59,8 @@ public partial class ExpensesPage : PageView
     {
         categories = await Context.Api.GetExpenseCategoriesAsync(includeInactive: true, ct: cancellationToken).ConfigureAwait(true);
         methods = await Context.Api.GetPaymentMethodsAsync(includeInactive: true, ct: cancellationToken).ConfigureAwait(true);
+        boxes = await Context.Api.GetCashBoxesAsync(includeInactive: true, ct: cancellationToken).ConfigureAwait(true);
+        sections = await Context.Api.GetSectionsAsync(includeInactive: true, ct: cancellationToken).ConfigureAwait(true);
         FillCategories();
         if (preset != ExpensePreset.Custom)
         {
@@ -168,15 +182,17 @@ public partial class ExpensesPage : PageView
         CountText.Text = ExpenseTotals.CountText(expenses.Count, language);
         var rows = expenses.Select(x => new ExpenseRow(
                 x,
-                ListsLogic.MethodOf(methods, x.PaymentMethodId) is { } paidBy
-                    ? ExpensesH2Text.DateAndMethod.Format(language, DateText.ShortDate(x.Date, language), HrFormat.Name(paidBy.NameEn, paidBy.NameAr, language))
+                PaidFrom(x, language) is { } paidFrom
+                    ? ExpensesH2Text.DateAndMethod.Format(language, DateText.ShortDate(x.Date, language), paidFrom)
                     : DateText.ShortDate(x.Date, language),
                 ExpenseTotals.CategoryName(x, language),
                 Money.Format(x.Currency, x.Amount, language),
                 x.Note ?? "",
                 string.IsNullOrEmpty(x.Note) ? null : x.Note,
-                x.IsFromPayroll ? Visibility.Collapsed : Visibility.Visible,
-                x.IsFromPayroll ? Visibility.Visible : Visibility.Collapsed))
+                CanEdit(x) ? Visibility.Visible : Visibility.Collapsed,
+                CanEdit(x) ? Visibility.Collapsed : Visibility.Visible,
+                (x.VoucherId is null ? ExpensesText.FromPayroll : ExpensesH2Text.FromVoucher).For(language),
+                (x.VoucherId is null ? ExpensesText.PayrollHint : ExpensesH2Text.VoucherHint).For(language)))
             .ToList();
         ExpensesGrid.ItemsSource = rows;
         EmptyText.Visibility = rows.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
@@ -195,7 +211,19 @@ public partial class ExpensesPage : PageView
         MixedText.Visibility = total.IsMixed ? Visibility.Visible : Visibility.Collapsed;
     }
 
-    /// <summary>Adds (<paramref name="expense"/> null) or edits an expense: day, category, amount in the input currency, note.</summary>
+    /// <summary>A payroll's expense changes with the payroll, a voucher's by cancelling the voucher.</summary>
+    private static bool CanEdit(ExpenseDto expense) => !expense.IsFromPayroll && expense.VoucherId is null;
+
+    /// <summary>The box a cash expense left, else how it was paid.</summary>
+    private string? PaidFrom(ExpenseDto expense, AppLanguage language)
+    {
+        var method = ListsLogic.MethodOf(methods, expense.PaymentMethodId);
+        return method is null or { IsCash: true } && boxes.FirstOrDefault(b => b.Id == expense.CashBoxId) is { } box
+            ? HrFormat.Name(box.NameEn, box.NameAr, language)
+            : method is null ? null : HrFormat.Name(method.NameEn, method.NameAr, language);
+    }
+
+    /// <summary>Adds (<paramref name="expense"/> null) or edits an expense: day, category, amount in pounds or dollars, box, section, note.</summary>
     private async Task EditAsync(ExpenseDto? expense, bool fill = false, int? method = null)
     {
         var language = Context.Language;
@@ -207,7 +235,7 @@ public partial class ExpensesPage : PageView
             ?? active.FirstOrDefault()?.Id;
         var category = Forms.Pick(ExpensesText.Category, active.Select(c => new Choice(c.Id, ExpenseTotals.CategoryName(c, language))), defaultCategory);
         var date = Forms.Date(AdminText.Date, expense?.Date ?? FinanceUi.Today);
-        var amount = AmountInput.Create(value: expense is not null && expense.Currency == currency ? expense.Amount : null);
+        var amount = MoneyInput.Create(currency: expense?.Currency ?? currency, amount: expense?.Amount);
         var note = Forms.Text(FinanceText.NoteOptional, expense?.Note, maxLength: 300);
 
         // H2: how it was paid (cash when none was picked).
@@ -215,35 +243,44 @@ public partial class ExpensesPage : PageView
             ExpensesH2Text.Method,
             ListsLogic.PickerMethods(methods, expense?.PaymentMethodId).Select(m => new Choice(m.Id, HrFormat.Name(m.NameEn, m.NameAr, language))),
             method ?? expense?.PaymentMethodId ?? ListsLogic.MethodOf(methods, null)?.Id);
+
+        // A1: cash leaves the main box unless another is picked; the other methods leave their own box.
+        var section = Forms.Pick(AccountingUiText.SectionOptional, AccountingUi.SectionChoices(sections, AccountingUiText.GeneralSection, language, expense?.SectionId), expense?.SectionId);
+        var boxChoices = AccountingUi.BoxChoices(boxes, language).Prepend(new Choice(null, ExpensesH2Text.NoBox.For(language))).ToList();
+        if (expense?.CashBoxId is { } now && boxChoices.All(c => !Equals(c.Value, now)))
+        {
+            boxChoices.Add(new Choice(now, ExpensesH2Text.SameBox.For(language)));
+        }
+
+        int? BoxOfMethod() => FinanceForms.BoxOf(methods.FirstOrDefault(m => m.Id == FinanceUi.SelectedId(paidBy.Box)), boxes);
+        var box = Forms.Pick(AccountingUiText.Box, boxChoices, expense is null ? BoxOfMethod() : expense.CashBoxId);
+        AccountingUi.ShowBalance(box.Field, box.Box, boxes);
+        paidBy.Box.SelectionChanged += (_, _) => box.Box.SelectedItem = boxChoices.FirstOrDefault(c => Equals(c.Value, BoxOfMethod())) ?? boxChoices[0];
         if (fill)
         {
             amount.Box.Text = currency == Currency.Syp ? "450000" : "45";
             note.Box.Text = language == AppLanguage.Arabic ? "تصليح باب غرفة الملابس" : "Locker room door repair";
         }
 
-        var parts = new List<UIElement> { Forms.Columns(category.Field, date.Field), Forms.Columns(amount.Field, paidBy.Field), note.Field };
-        if (expense is not null && expense.Currency != currency)
-        {
-            parts.Insert(1, FinanceUi.Caption(Money.Format(expense.Currency, expense.Amount, language), "Brush.Warning"));
-        }
-
         await Context.Ui.ShowDialogAsync(new DialogRequest
         {
             Title = expense is null ? ExpensesText.Add : ExpensesText.Edit,
-            Content = Forms.Stack(parts.ToArray()),
+            Content = Forms.Stack(Forms.Columns(category.Field, date.Field), amount.Row, Forms.Columns(paidBy.Field, box.Field), Forms.Columns(section.Field, note.Field)),
             PrimaryText = CommonText.Save,
+            Width = 580,
             OnPrimary = async () =>
             {
                 var result = FinanceForms.Expense(
-                    FinanceUi.SelectedId(category.Box), FinanceUi.SelectedDay(date.Box), amount.Box.Text, note.Box.Text, currency, FinanceUi.SelectedId(paidBy.Box));
+                    FinanceUi.SelectedId(category.Box), FinanceUi.SelectedDay(date.Box), amount.Box.Text, note.Box.Text, amount.Currency, FinanceUi.SelectedId(paidBy.Box));
                 category.Field.Error = result.CategoryError?.For(language);
                 date.Field.Error = result.DateError?.For(language);
                 amount.Field.Error = result.AmountError?.For(language);
-                if (result.Request is not { } request)
+                if (result.Request is not { } typed)
                 {
                     return false;
                 }
 
+                var request = typed with { SectionId = FinanceUi.SelectedId(section.Box), CashBoxId = FinanceUi.SelectedId(box.Box), Currency = amount.Currency };
                 try
                 {
                     _ = expense is null
@@ -488,7 +525,7 @@ public partial class ExpensesPage : PageView
 
     private async void OnEditClick(object sender, RoutedEventArgs e)
     {
-        if (sender is FrameworkElement { Tag: ExpenseRow row } && !row.Expense.IsFromPayroll)
+        if (sender is FrameworkElement { Tag: ExpenseRow row } && CanEdit(row.Expense))
         {
             await EditAsync(row.Expense).ConfigureAwait(true);
         }
@@ -496,7 +533,7 @@ public partial class ExpensesPage : PageView
 
     private async void OnDeleteClick(object sender, RoutedEventArgs e)
     {
-        if (sender is FrameworkElement { Tag: ExpenseRow row } && !row.Expense.IsFromPayroll)
+        if (sender is FrameworkElement { Tag: ExpenseRow row } && CanEdit(row.Expense))
         {
             await DeleteAsync(row.Expense).ConfigureAwait(true);
         }
@@ -504,7 +541,7 @@ public partial class ExpensesPage : PageView
 
     private async void OnGridDoubleClick(object sender, MouseButtonEventArgs e)
     {
-        if (ExpensesGrid.SelectedItem is ExpenseRow row && !row.Expense.IsFromPayroll)
+        if (ExpensesGrid.SelectedItem is ExpenseRow row && CanEdit(row.Expense))
         {
             await EditAsync(row.Expense).ConfigureAwait(true);
         }
@@ -519,7 +556,9 @@ public partial class ExpensesPage : PageView
         string Note,
         string? NoteTip,
         Visibility ButtonsVisibility,
-        Visibility PayrollVisibility);
+        Visibility PayrollVisibility,
+        string LockText,
+        string LockHint);
 
     /// <summary>A category total with its share bar.</summary>
     public sealed record CategoryRow(string Name, string Count, string Amount, GridLength Share, GridLength Rest);

@@ -175,6 +175,7 @@ public partial class StaffPage : PageView
     private bool showDeleted;
     private int? deletedId;
     private IReadOnlyList<PositionDto> positions = [];
+    private IReadOnlyList<SectionDto> sections = [];
     private IReadOnlyList<WorkShiftDto> shifts = [];
     private IReadOnlyList<RatingDto> ratings = [];
     private int? selectedId;
@@ -206,6 +207,7 @@ public partial class StaffPage : PageView
     {
         employees = await Context.Api.GetEmployeesAsync(includeInactive: true, ct: cancellationToken).ConfigureAwait(true);
         positions = await Context.Api.GetPositionsAsync(includeInactive: true, ct: cancellationToken).ConfigureAwait(true);
+        sections = await Context.Api.GetSectionsAsync(includeInactive: true, ct: cancellationToken).ConfigureAwait(true);
         shifts = await Context.Api.GetWorkShiftsAsync(includeInactive: false, ct: cancellationToken).ConfigureAwait(true);
         deleted = await Context.Api.GetDeletedStaffAsync(cancellationToken).ConfigureAwait(true);
         fieldDefinitions = await Context.Api.GetCustomFieldsAsync(CustomFieldEntity.Staff, includeInactive: false, ct: cancellationToken).ConfigureAwait(true);
@@ -739,6 +741,8 @@ public partial class StaffPage : PageView
         var nationalNo = Forms.Text(StaffHrText.NationalNoLabel, employee?.NationalNo, leftToRight: true, hint: StaffHrText.NationalNoHint, maxLength: 20);
         var hiredOn = Forms.Date(StaffHrText.HiredOnLabel, employee?.HiredOn ?? (creating ? DateOnly.FromDateTime(DateTime.Now) : null));
         var endedOn = Forms.Date(StaffHrText.EndedOnLabel, employee?.EndedOn);
+        var section = Forms.Pick(
+            StaffHrText.SectionLabel, AccountingUi.SectionChoices(sections, AccountingUiText.GeneralSection, language, person?.SectionId), person?.SectionId, StaffHrText.SectionHint);
         var canLogIn = Forms.Check(StaffText.CanLogIn, hadLogin);
         var username = Forms.Text(CommonText.Username, person?.Username, leftToRight: true, maxLength: StaffMember.UsernameMaxLength);
         PositionDto? PositionOf(object? id) => id is int value ? positions.FirstOrDefault(p => p.Id == value) : null;
@@ -783,7 +787,7 @@ public partial class StaffPage : PageView
             Section(StaffHrText.EmploymentSection),
             Forms.Columns(shift.Field, dayOff.Field),
             Forms.Columns(nationalNo.Field, hiredOn.Field),
-            Forms.Columns(endedOn.Field, new Border()),
+            Forms.Columns(endedOn.Field, section.Field),
             Section(StaffHrText.LoginSection),
             canLogIn,
             loginPanel,
@@ -888,6 +892,11 @@ public partial class StaffPage : PageView
                         national,
                         hired,
                         ended)).ConfigureAwait(true);
+                    if (FinanceUi.SelectedId(section.Box) is var sectionId && sectionId != saved.SectionId)
+                    {
+                        saved = await Context.Api.SetStaffSectionAsync(saved.Id, new SetStaffSectionRequest(sectionId)).ConfigureAwait(true);
+                    }
+
                     if (fields is { Count: > 0 })
                     {
                         await Context.Api.SetStaffFieldsAsync(saved.Id, fields).ConfigureAwait(true);

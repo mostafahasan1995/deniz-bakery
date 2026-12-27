@@ -70,7 +70,7 @@
             </StackPanel>
         </Border>
 
-        <!-- Revenue − expenses = profit -->
+        <!-- Revenue − purchases − expenses = profit -->
         <UniformGrid DockPanel.Dock="Top" Rows="1" Margin="-6,0,-6,16">
             <Border Style="{DynamicResource Card}" Padding="18,12" Margin="6,0" CornerRadius="16">
                 <StackPanel>
@@ -78,6 +78,15 @@
                     <Viewbox StretchDirection="DownOnly" HorizontalAlignment="Left" Margin="0,6,0,0">
                         <TextBlock x:Name="RevenueText" Style="{DynamicResource Text.Number}" FontSize="24" TextTrimming="None"
                                    Foreground="{DynamicResource Brush.Gold}" />
+                    </Viewbox>
+                </StackPanel>
+            </Border>
+            <Border Style="{DynamicResource Card}" Padding="18,12" Margin="6,0" CornerRadius="16">
+                <StackPanel>
+                    <TextBlock Style="{DynamicResource Text.Caption}" Text="{ui:Loc {x:Static pages:ProfitText.Purchases}}" />
+                    <Viewbox StretchDirection="DownOnly" HorizontalAlignment="Left" Margin="0,6,0,0">
+                        <TextBlock x:Name="PurchasesValue" Style="{DynamicResource Text.Number}" FontSize="24" TextTrimming="None"
+                                   Foreground="{DynamicResource Brush.Warning}" />
                     </Viewbox>
                 </StackPanel>
             </Border>
@@ -121,6 +130,10 @@
                                 <TextBlock Style="{DynamicResource Text.Caption}" Text="{ui:Loc {x:Static pages:ProfitText.Revenue}}" />
                             </StackPanel>
                             <StackPanel Orientation="Horizontal" Margin="0,0,14,0">
+                                <Border Style="{StaticResource LegendSwatch}" Background="{DynamicResource Brush.Warning}" />
+                                <TextBlock Style="{DynamicResource Text.Caption}" Text="{ui:Loc {x:Static pages:ProfitText.Purchases}}" />
+                            </StackPanel>
+                            <StackPanel Orientation="Horizontal" Margin="0,0,14,0">
                                 <Border Style="{StaticResource LegendSwatch}" Background="{DynamicResource Brush.Bad}" />
                                 <TextBlock Style="{DynamicResource Text.Caption}" Text="{ui:Loc {x:Static pages:ProfitText.Expenses}}" />
                             </StackPanel>
@@ -136,7 +149,7 @@
                 </DockPanel>
             </Border>
 
-            <!-- Revenue − expenses by category = profit -->
+            <!-- Revenue − purchases − expenses by category = profit -->
             <Border Grid.Column="2" Style="{DynamicResource Card}" Padding="20,14">
                 <DockPanel>
                     <TextBlock DockPanel.Dock="Top" Style="{DynamicResource Text.H2}" FontSize="17" Margin="0,0,0,10"

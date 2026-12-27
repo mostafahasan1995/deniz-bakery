@@ -32,6 +32,9 @@ internal static class AdminPages
         .. AdminFinance.Pages,
         .. AdminH2.FinancePages,
 
+        // Accounting (A1): cash boxes, vouchers, suppliers, debts, section profit, month close, setup.
+        .. AdminAccounting.Pages,
+
         // H2 Setup: permissions, lists, custom fields.
         .. AdminH2.SetupPages,
 

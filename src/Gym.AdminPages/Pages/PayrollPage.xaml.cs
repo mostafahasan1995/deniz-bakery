@@ -171,6 +171,13 @@ public partial class PayrollPage : PageView
         GrossTotal.Text = Money.Format(currency, p.TotalGross, language);
         DeductionsTotal.Text = Money.Format(currency, p.TotalDeductions, language);
         NetTotal.Text = Money.Format(currency, p.TotalNet, language);
+        var hasDebts = p.Lines.Any(l => l.Debt is { IsZero: false } || l.DebtDeduction != 0m);
+        DebtsTotal.Text = Money.Format(currency, p.TotalDebtDeductions, language);
+        ToPayTotal.Text = Money.Format(currency, p.TotalToPay, language);
+        DebtsPanel.Visibility = hasDebts ? Visibility.Visible : Visibility.Collapsed;
+        ToPayPanel.Visibility = DebtsPanel.Visibility;
+        DebtColumn.Visibility = DebtsPanel.Visibility;
+        ToPayColumn.Visibility = DebtsPanel.Visibility;
         CurrencyText.Text = (currency == Currency.Syp ? PayrollText.AmountsInSyp : PayrollText.AmountsInUsd).For(language);
 
         var notices = PayrollSheet.Notices(p);
@@ -218,6 +225,10 @@ public partial class PayrollPage : PageView
             string.IsNullOrEmpty(deductionsDetail) ? null : deductionsDetail,
             line.TotalDeductions != 0m,
             Number(line.Net, dashWhenZero: false),
+            Number(line.DebtDeduction, dashWhenZero: false),
+            line.Debt is { } debt ? PayrollText.DebtOwed.Format(language, AccountingFormat.Pair(debt, language)) : null,
+            line.Debt is { IsZero: false } || line.DebtDeduction != 0m ? Visibility.Visible : Visibility.Collapsed,
+            Number(line.ToPay, dashWhenZero: false),
             NumberText.Format(noticeNames.Count),
             noticeNames.Count > 0 ? Visibility.Visible : Visibility.Collapsed,
             noticeNames.Count > 0 ? string.Join(" · ", noticeNames) : null);
@@ -303,7 +314,17 @@ public partial class PayrollPage : PageView
         var name = FinanceUi.Both(l => FinanceMonths.Name(p.Year, p.Month, l));
         var paidOn = Forms.Date(PayrollText.PaidOnLabel, FinanceUi.Today);
         var note = Forms.Text(FinanceText.NoteOptional, maxLength: 200);
-        var parts = new List<UIElement> { paidOn.Field, note.Field };
+
+        // A1: the box the salaries leave (the main one unless another is picked).
+        if (await AccountingUi.TryAsync(this, () => Context.Api.GetCashBoxesAsync()).ConfigureAwait(true) is not { } boxes)
+        {
+            return;
+        }
+
+        var box = Forms.Pick(
+            PayrollText.PayFrom, AccountingUi.BoxChoices(boxes, language).Append(new Choice(null, PayrollText.PayFromNoBox.For(language))), FinanceForms.BoxOf(null, boxes));
+        AccountingUi.ShowBalance(box.Field, box.Box, boxes);
+        var parts = new List<UIElement> { Forms.Columns(box.Field, paidOn.Field), note.Field };
         var open = PayrollSheet.Notices(p).Count;
         if (open > 0)
         {
@@ -313,7 +334,7 @@ public partial class PayrollPage : PageView
         await Context.Ui.ShowDialogAsync(new DialogRequest
         {
             Title = FinanceUi.Both(l => PayrollText.PayTitle.Format(l, FinanceMonths.Name(p.Year, p.Month, l))),
-            Message = FinanceUi.Both(l => PayrollText.PayMessage.Format(l, Money.Format(p.Currency, p.TotalNet, l), NumberText.Format(p.Lines.Count))),
+            Message = FinanceUi.Both(l => PayrollText.PayMessage.Format(l, Money.Format(p.Currency, p.TotalToPay, l), NumberText.Format(p.Lines.Count))),
             Content = Forms.Stack(parts.ToArray()),
             PrimaryText = PayrollText.MarkPaid,
             Tone = DialogTone.Gold,
@@ -328,7 +349,7 @@ public partial class PayrollPage : PageView
 
                 try
                 {
-                    _ = await Context.Api.PayPayrollAsync(p.Year, p.Month, new PayPayrollRequest(day, FormChecks.Optional(note.Box.Text))).ConfigureAwait(true);
+                    _ = await Context.Api.PayPayrollAsync(p.Year, p.Month, new PayPayrollRequest(day, FormChecks.Optional(note.Box.Text), FinanceUi.SelectedId(box.Box))).ConfigureAwait(true);
                 }
                 catch (GymApiException ex) when (ex.Code == "payroll_paid" || (ex.Code is null && ex.StatusCode == HttpStatusCode.Conflict))
                 {
@@ -347,6 +368,59 @@ public partial class PayrollPage : PageView
                 return true;
             },
         }).ConfigureAwait(true);
+    }
+
+    /// <summary>A1: how much of the person's debt this month's draft takes; empty goes back to what the salary covers.</summary>
+    private async Task DebtAsync(PayrollLineDto line)
+    {
+        if (payroll is not { Status: PayrollStatus.Draft } p)
+        {
+            return;
+        }
+
+        var language = Context.Language;
+        var amount = Forms.Text(
+            PayrollText.DebtAmount, MoneyInput.Plain(p.Currency, line.DebtDeduction), leftToRight: true, hint: PayrollText.DebtHint, maxLength: 18);
+        await Context.Ui.ShowDialogAsync(new DialogRequest
+        {
+            Title = FinanceUi.Both(l => PayrollText.DebtTitle.Format(l, line.StaffName)),
+            Message = FinanceUi.Both(l => PayrollText.DebtMessage.Format(
+                l, AccountingFormat.Pair(line.Debt ?? CurrencyAmounts.Zero, l), Money.Format(p.Currency, line.Net, l))),
+            Content = amount.Field,
+            PrimaryText = CommonText.Save,
+            OnPrimary = async () =>
+            {
+                var (value, error) = string.IsNullOrWhiteSpace(amount.Box.Text) ? (null, null) : FormChecks.Amount(amount.Box.Text, p.Currency);
+                amount.Field.Error = error?.For(language);
+                if (error is not null
+                    || await AccountingUi.TryAsync(this, () => Context.Api.SetPayrollDebtAsync(p.Year, p.Month, line.StaffId, new SetPayrollDebtRequest(value)))
+                        .ConfigureAwait(true) is null)
+                {
+                    return false;
+                }
+
+                Context.Ui.Toast(AdminText.Saved);
+                await ReloadAsync(withMonths: true).ConfigureAwait(true);
+                return true;
+            },
+        }).ConfigureAwait(true);
+    }
+
+    /// <summary>Smoke screenshots (A1): what is taken of the first debt of the draft.</summary>
+    internal void DebtForSmoke()
+    {
+        if (payroll?.Lines.FirstOrDefault(l => l.Debt is { IsZero: false }) is { } line)
+        {
+            _ = DebtAsync(line);
+        }
+    }
+
+    private async void OnDebtClick(object sender, RoutedEventArgs e)
+    {
+        if (sender is FrameworkElement { Tag: SheetRow row })
+        {
+            await DebtAsync(row.Line).ConfigureAwait(true);
+        }
     }
 
     /// <summary>A staff member's payslip: the paper preview, the paper size and language, Print.</summary>
@@ -469,6 +543,10 @@ public partial class PayrollPage : PageView
         string? DeductionsDetail,
         bool HasDeductions,
         string Net,
+        string Debt,
+        string? DebtDetail,
+        Visibility DebtVisibility,
+        string ToPay,
         string Notices,
         Visibility NoticesVisibility,
         string? NoticesDetail);

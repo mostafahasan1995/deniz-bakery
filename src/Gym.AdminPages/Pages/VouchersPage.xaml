@@ -1,0 +1,126 @@
+<!--
+    Vouchers (A1): money in (سند قبض) and money out (سند دفع) of a period and a box. New, open (the paper: print, cancel
+    with a reason). The totals leave out the cancelled ones.
+-->
+<shell:PageView x:Class="Gym.Admin.Pages.VouchersPage"
+                xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+                xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+                xmlns:ui="clr-namespace:Gym.UI;assembly=Gym.UI"
+                xmlns:shell="clr-namespace:Gym.UI.Shell;assembly=Gym.UI"
+                xmlns:shared="clr-namespace:Gym.UI.Controls;assembly=Gym.UI"
+                xmlns:controls="clr-namespace:Gym.Admin.Controls"
+                xmlns:pages="clr-namespace:Gym.Admin.Pages">
+    <DockPanel>
+        <Border DockPanel.Dock="Top" Style="{DynamicResource Card}" Padding="18,12,18,6" Margin="0,0,0,14">
+            <StackPanel>
+                <shared:SplitRow Gap="16" RowGap="6">
+                    <WrapPanel>
+                        <Border Padding="4" CornerRadius="12" BorderThickness="1" Margin="0,0,12,6"
+                                Background="{DynamicResource Brush.Panel}" BorderBrush="{DynamicResource Brush.Line}">
+                            <StackPanel Orientation="Horizontal">
+                                <RadioButton x:Name="AllButton" Style="{DynamicResource Lang.Toggle}" GroupName="VoucherKind" IsChecked="True"
+                                             Content="{ui:Loc {x:Static pages:VouchersText.All}}" Checked="OnFilterChecked" />
+                                <RadioButton x:Name="InButton" Style="{DynamicResource Lang.Toggle}" GroupName="VoucherKind" Margin="4,0,0,0"
+                                             Content="{ui:Loc {x:Static pages:VouchersText.MoneyIn}}" Checked="OnFilterChecked" />
+                                <RadioButton x:Name="OutButton" Style="{DynamicResource Lang.Toggle}" GroupName="VoucherKind" Margin="4,0,0,0"
+                                             Content="{ui:Loc {x:Static pages:VouchersText.MoneyOut}}" Checked="OnFilterChecked" />
+                            </StackPanel>
+                        </Border>
+                        <ComboBox x:Name="BoxFilter" Width="190" Margin="0,0,0,6" VerticalAlignment="Center" SelectionChanged="OnBoxChanged" />
+                    </WrapPanel>
+                    <StackPanel Orientation="Horizontal" Margin="0,0,0,6" VerticalAlignment="Center">
+                        <Button x:Name="ReceiptButton" Style="{DynamicResource Button.Secondary}" ui:ThemeAssist.Icon="{x:Static ui:UiIcons.Plus}"
+                                Content="{ui:Loc {x:Static pages:VouchersText.Receipt}}" Click="OnReceiptClick" />
+                        <Button x:Name="PaymentButton" Style="{DynamicResource Button.Primary}" Margin="10,0,0,0" ui:ThemeAssist.Icon="{x:Static ui:UiIcons.Plus}"
+                                Content="{ui:Loc {x:Static pages:VouchersText.Payment}}" Click="OnPaymentClick" />
+                    </StackPanel>
+                </shared:SplitRow>
+                <controls:PeriodBar x:Name="Period" PeriodChanged="OnPeriodChanged" />
+            </StackPanel>
+        </Border>
+
+        <Border Style="{DynamicResource Card}" Padding="12,14,12,8">
+            <DockPanel>
+                <WrapPanel DockPanel.Dock="Top" Margin="12,0,12,8">
+                    <TextBlock x:Name="InText" Style="{DynamicResource Text.Strong}" FontSize="15" Foreground="{DynamicResource Brush.Good}" Margin="0,0,24,0"
+                               TextWrapping="Wrap" TextTrimming="None" />
+                    <TextBlock x:Name="OutText" Style="{DynamicResource Text.Strong}" FontSize="15" Foreground="{DynamicResource Brush.Bad}"
+                               TextWrapping="Wrap" TextTrimming="None" />
+                </WrapPanel>
+                <Grid>
+                    <DataGrid x:Name="VouchersGrid" MouseDoubleClick="OnGridDoubleClick">
+                        <DataGrid.CellStyle>
+                            <Style TargetType="DataGridCell" BasedOn="{StaticResource {x:Type DataGridCell}}">
+                                <Setter Property="Padding" Value="10,0" />
+                            </Style>
+                        </DataGrid.CellStyle>
+                        <DataGrid.Columns>
+                            <DataGridTemplateColumn Header="{ui:Loc {x:Static pages:VouchersText.ForWhat}}" Width="1.2*" MinWidth="130">
+                                <DataGridTemplateColumn.CellTemplate>
+                                    <DataTemplate>
+                                        <StackPanel VerticalAlignment="Center">
+                                            <TextBlock Text="{Binding Purpose}" Style="{DynamicResource Text.Strong}" FontSize="14" TextTrimming="CharacterEllipsis" />
+                                            <TextBlock Text="{Binding Number}" Style="{DynamicResource Text.Caption}" FontSize="12" TextTrimming="CharacterEllipsis" />
+                                        </StackPanel>
+                                    </DataTemplate>
+                                </DataGridTemplateColumn.CellTemplate>
+                            </DataGridTemplateColumn>
+                            <DataGridTemplateColumn Header="{ui:Loc {x:Static pages:VouchersText.ColumnParty}}" Width="1.6*" MinWidth="130">
+                                <DataGridTemplateColumn.CellTemplate>
+                                    <DataTemplate>
+                                        <StackPanel VerticalAlignment="Center">
+                                            <TextBlock Text="{Binding Party}" ToolTip="{Binding Party}" Style="{DynamicResource Text.Body}" FontSize="14" TextTrimming="CharacterEllipsis" />
+                                            <TextBlock Text="{Binding Reason}" ToolTip="{Binding Reason}" Style="{DynamicResource Text.Caption}" FontSize="12"
+                                                       TextTrimming="CharacterEllipsis" />
+                                        </StackPanel>
+                                    </DataTemplate>
+                                </DataGridTemplateColumn.CellTemplate>
+                            </DataGridTemplateColumn>
+                            <DataGridTemplateColumn Header="{ui:Loc {x:Static pages:AccountingUiText.Box}}" Width="*" MinWidth="104">
+                                <DataGridTemplateColumn.CellTemplate>
+                                    <DataTemplate>
+                                        <StackPanel VerticalAlignment="Center">
+                                            <TextBlock Text="{Binding Box}" ToolTip="{Binding Box}" Style="{DynamicResource Text.Body}" FontSize="14" TextTrimming="CharacterEllipsis" />
+                                            <TextBlock Text="{Binding Date}" Style="{DynamicResource Text.Caption}" FontSize="12" TextTrimming="CharacterEllipsis" />
+                                        </StackPanel>
+                                    </DataTemplate>
+                                </DataGridTemplateColumn.CellTemplate>
+                            </DataGridTemplateColumn>
+                            <DataGridTemplateColumn Header="{ui:Loc {x:Static pages:FinanceText.ColumnAmount}}" Width="1.1*" MinWidth="124">
+                                <DataGridTemplateColumn.CellTemplate>
+                                    <DataTemplate>
+                                        <StackPanel VerticalAlignment="Center">
+                                            <TextBlock x:Name="Value" Text="{Binding Amount}" Style="{DynamicResource Text.Strong}" FontSize="14"
+                                                       Foreground="{DynamicResource Brush.Good}" />
+                                            <shared:StatusPill Tone="Neutral" Text="{ui:Loc {x:Static pages:AccountingUiText.CancelledPill}}"
+                                                               Visibility="{Binding CancelledVisibility}" HorizontalAlignment="Left" />
+                                        </StackPanel>
+                                        <DataTemplate.Triggers>
+                                            <DataTrigger Binding="{Binding IsOut}" Value="True">
+                                                <Setter TargetName="Value" Property="Foreground" Value="{DynamicResource Brush.Bad}" />
+                                            </DataTrigger>
+                                            <DataTrigger Binding="{Binding IsCancelled}" Value="True">
+                                                <Setter TargetName="Value" Property="Foreground" Value="{DynamicResource Brush.TextSecondary}" />
+                                                <Setter TargetName="Value" Property="TextDecorations" Value="Strikethrough" />
+                                            </DataTrigger>
+                                        </DataTemplate.Triggers>
+                                    </DataTemplate>
+                                </DataGridTemplateColumn.CellTemplate>
+                            </DataGridTemplateColumn>
+                            <DataGridTemplateColumn Width="96">
+                                <DataGridTemplateColumn.CellTemplate>
+                                    <DataTemplate>
+                                        <Button Style="{DynamicResource Button.Ghost}" Content="{ui:Loc {x:Static pages:AccountingUiText.Open}}" Tag="{Binding}"
+                                                HorizontalAlignment="Right" Click="OnOpenClick" />
+                                    </DataTemplate>
+                                </DataGridTemplateColumn.CellTemplate>
+                            </DataGridTemplateColumn>
+                        </DataGrid.Columns>
+                    </DataGrid>
+                    <TextBlock x:Name="EmptyText" Style="{DynamicResource Text.Caption}" HorizontalAlignment="Center" VerticalAlignment="Center"
+                               Visibility="Collapsed" Text="{ui:Loc {x:Static pages:VouchersText.Empty}}" />
+                </Grid>
+            </DockPanel>
+        </Border>
+    </DockPanel>
+</shell:PageView>

@@ -29,6 +29,7 @@ internal static class AdminFinance
         new("pay-adjustments-add", "pay-adjustments", view => Open(((PayAdjustmentsPage)view).AddForSmoke)),
         new("pay-adjustments-paid", "pay-adjustments", view => ((PayAdjustmentsPage)view).ShowPaidMonthForSmokeAsync()),
         new("payroll-notices", "payroll", view => Open(((PayrollPage)view).NoticesForSmoke)),
+        new("payroll-debt", "payroll", view => Open(((PayrollPage)view).DebtForSmoke)),
         new("payroll-payslip", "payroll", view => Open(((PayrollPage)view).PayslipForSmoke)),
         new("payroll-pay", "payroll", view => Open(((PayrollPage)view).PayForSmoke)),
         new("payroll-paid", "payroll", view => ((PayrollPage)view).ShowPaidForSmokeAsync()),

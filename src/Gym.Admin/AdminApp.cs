@@ -40,6 +40,7 @@ internal static class AdminApp
         [
             new("members-edit", "members", view => Open(() => ((MembersPage)view).EditForSmoke())),
             new("cafeteria-items-stock", "cafeteria-items", view => Open(() => ((CafeteriaItemsPage)view).StockForSmoke())),
+            new("cafeteria-items-edit", "cafeteria-items", view => Open(() => ((CafeteriaItemsPage)view).EditForSmoke())),
             new("staff-edit", "staff", view => Open(() => ((StaffPage)view).EditSelectedForSmoke())),
             new("staff-rating", "staff", view => Open(() => ((StaffPage)view).RateSelectedForSmoke())),
             new("reports-attendance", "reports", view => ((ReportsPage)view).ShowForSmokeAsync(sales: false)),
@@ -48,6 +49,7 @@ internal static class AdminApp
 
             // Local-first sync: the alerts from the stations (owner's conflict rules) and a member's change log.
             new("dashboard-alerts", "dashboard", view => ((DashboardPage)view).ShowAlertsForSmokeAsync()),
+            new("members-refund", "members", view => Open(() => ((MembersPage)view).RefundForSmoke())),
             new("members-change-log", "members", view => Open(() => ((MembersPage)view).ChangeLogForSmoke())),
             new("backups-failed", "backups", _ => Task.CompletedTask),
             new("settings-rules", "settings", view => Open(() => ((SettingsPage)view).ShowSectionForSmoke(SettingsSection.Rules))),
@@ -58,6 +60,9 @@ internal static class AdminApp
 
             // Finance (H1): the finance pages' dialogs and states.
             .. AdminFinance.SmokeStates,
+
+            // Accounting (A1): cash boxes, vouchers, suppliers, bills, debts, warehouses, section profit, month close, setup.
+            .. AdminAccounting.SmokeStates,
 
             // H2: permissions, lists, custom fields, pay rules, weekly report, deleted staff and members, the sidebar.
             .. AdminH2.SmokeStates,
@@ -91,6 +96,7 @@ internal static class AdminApp
             new("reports-sales-syp", "reports", view => ((ReportsPage)view).ShowForSmokeAsync(sales: true)),
             .. AdminHr.SypStates,
             .. AdminFinance.SypStates,
+            .. AdminAccounting.SypStates,
             .. AdminH2.SypStates,
             new("settings-switch-usd", "settings", view => ((SettingsPage)view).OpenSwitchForSmokeAsync(Currency.Usd, "11600")),
             new("settings-usd-again", "settings", view => ((SettingsPage)view).SwitchForSmokeAsync(Currency.Usd)),

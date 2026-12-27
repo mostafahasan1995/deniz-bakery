@@ -1,0 +1,8 @@
+<!-- Debts (A1): the staff and other people who owe us, each one's statement, Receive a payment, Staff advance. -->
+<shell:PageView x:Class="Gym.Admin.Pages.DebtsPage" MinHeight="480"
+                xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+                xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+                xmlns:shell="clr-namespace:Gym.UI.Shell;assembly=Gym.UI"
+                xmlns:controls="clr-namespace:Gym.Admin.Controls">
+    <controls:AccountsView x:Name="Accounts" />
+</shell:PageView>

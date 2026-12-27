@@ -113,6 +113,65 @@ public sealed class ReceptionManagementTests(ApiFactory fx, ITestOutputHelper ou
                 await reception.GetStaffAsync();
                 await reception.GetPositionsAsync();
             }),
+            (PermissionNames.AccountingBoxes, async () =>
+            {
+                var boxes = await reception.GetCashBoxesAsync();
+                await reception.GetCashBoxStatementAsync(boxes[0].Id, from, fx.Today);
+                await reception.GetCashTransfersAsync(from, fx.Today);
+                await reception.GetHandoversAsync(from, fx.Today);
+            }),
+            (PermissionNames.AccountingVouchers, async () =>
+            {
+                await reception.GetVouchersAsync(from, fx.Today);
+                await reception.GetCashBoxesAsync(includeInactive: true);
+                await reception.GetSuppliersAsync();
+                await reception.GetEmployeesAsync();
+                await reception.GetDebtorsAsync();
+                await reception.GetExpenseCategoriesAsync();
+                await reception.GetSectionsAsync();
+            }),
+            (PermissionNames.AccountingSuppliers, async () =>
+            {
+                await reception.GetSuppliersAsync(includeInactive: true);
+            }),
+            (PermissionNames.AccountingPurchases, async () =>
+            {
+                await reception.GetSuppliersAsync(includeInactive: true);
+                await reception.GetWarehousesAsync(includeInactive: true);
+                await reception.GetPurchasesAsync(from, fx.Today);
+                await reception.GetSectionsAsync();
+                await reception.GetCashBoxesAsync();
+                await reception.GetPurchasesReportAsync(from, fx.Today);
+            }),
+            (PermissionNames.AccountingWarehouses, async () =>
+            {
+                await reception.GetWarehouseStockAsync();
+                await reception.GetWarehousesAsync();
+                await reception.GetEmployeesAsync(includeInactive: false);
+                await reception.GetStockDocumentsAsync(from, fx.Today);
+            }),
+            (PermissionNames.AccountingDebts, async () =>
+            {
+                await reception.GetDebtorsAsync(includeSettled: true);
+                await reception.GetPeopleAsync(includeInactive: true);
+            }),
+            (PermissionNames.AccountingRefunds, async () =>
+            {
+                await reception.GetSalesAsync(from, fx.Today);
+                await reception.GetRefundsAsync(from, fx.Today);
+                await reception.GetCashBoxesAsync(includeInactive: true);
+            }),
+            (PermissionNames.AccountingSections, async () => await reception.GetSectionProfitAsync(from, fx.Today)),
+            (PermissionNames.AccountingMonthClose, async () => await reception.GetMonthClosesAsync()),
+            (PermissionNames.AccountingSetup, async () =>
+            {
+                await reception.GetEmployeesAsync(includeInactive: false);
+                await reception.GetCashBoxesAsync(includeInactive: true);
+                await reception.GetSectionsAsync(includeInactive: true);
+                await reception.GetWarehousesAsync(includeInactive: true);
+                var card = (await reception.GetPaymentMethodsAsync()).First(m => !m.IsCash);
+                await reception.UpdatePaymentMethodAsync(card.Id, new SavePaymentMethodRequest(card.NameEn, card.NameAr, card.SortOrder, card.IsActive, card.CashBoxId));
+            }),
         };
 
         foreach (var (permission, load) in pages)

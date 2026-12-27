@@ -1,0 +1,8 @@
+<!-- Suppliers (A1): what we owe each one, the chosen one's statement (bills, payments, returns), Pay, and their data. -->
+<shell:PageView x:Class="Gym.Admin.Pages.SuppliersPage" MinHeight="480"
+                xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+                xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+                xmlns:shell="clr-namespace:Gym.UI.Shell;assembly=Gym.UI"
+                xmlns:controls="clr-namespace:Gym.Admin.Controls">
+    <controls:AccountsView x:Name="Accounts" />
+</shell:PageView>

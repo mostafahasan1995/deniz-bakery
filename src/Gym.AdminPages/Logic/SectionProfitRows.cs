@@ -1,0 +1,51 @@
+using Gym.Admin.Pages;
+using Gym.Contracts;
+using Gym.UI;
+
+namespace Gym.Admin.Logic;
+
+/// <summary>A section's line on the Section profit page (the last one is the whole gym).</summary>
+public sealed record SectionProfitRow(
+    string Name, string Revenue, string RevenueParts, string Purchases, string Salaries, string Expenses, string Profit, bool IsLoss);
+
+/// <summary>The Section profit page: rows whose revenue − purchases − salaries − expenses is the profit shown.</summary>
+public static class SectionProfitRows
+{
+    public static IReadOnlyList<SectionProfitRow> Of(SectionProfitReportDto report, AppLanguage language)
+    {
+        ArgumentNullException.ThrowIfNull(report);
+        string Amount(decimal value) => Money.Format(report.Currency, value, language);
+        SectionProfitRow Row(string name, SectionProfitDto s) => new(
+            name,
+            Amount(s.Revenue),
+            SectionProfitText.RevenueParts.Format(language, Amount(s.Subscriptions), Amount(s.PrivateTraining), Amount(s.Sales)),
+            Amount(s.Purchases),
+            Amount(s.Salaries),
+            Amount(s.Expenses),
+            Amount(s.Profit),
+            s.Profit < 0);
+
+        var all = report.Sections;
+        var gym = new SectionProfitDto(
+            null, "", "", all.Sum(s => s.Subscriptions), all.Sum(s => s.PrivateTraining), all.Sum(s => s.Sales), report.Purchases, report.Salaries, report.Expenses, all.Sum(s => s.Refunds));
+        return [.. all.Select(s => Row(HrFormat.Name(s.NameEn, s.NameAr, language), s)), Row(AccountingText.WholeGym.For(language), gym)];
+    }
+
+    /// <summary>What stands next to the profit, not inside it.</summary>
+    public static IReadOnlyList<SlipRow> Notes(SectionProfitReportDto report, AppLanguage language)
+    {
+        ArgumentNullException.ThrowIfNull(report);
+        string Amount(decimal value) => Money.Format(report.Currency, value, language);
+        var notes = new List<SlipRow>
+        {
+            new(AccountingText.UnassignedPurchases.For(language), Amount(report.UnassignedPurchases)),
+            new(AccountingText.StockValueNote.For(language), Amount(report.StockValue)),
+        };
+        if (report.Sections.Sum(s => s.Refunds) is not 0m and var refunds)
+        {
+            notes.Insert(0, new(SectionProfitText.Refunds.For(language), Amount(refunds)));
+        }
+
+        return notes;
+    }
+}

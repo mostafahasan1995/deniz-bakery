@@ -9,7 +9,7 @@ namespace Gym.Admin;
 /// </summary>
 internal static class AdminAccess
 {
-    public static IReadOnlyDictionary<string, IReadOnlyList<string>> PagePermissions { get; } = new Dictionary<string, IReadOnlyList<string>>(StringComparer.Ordinal)
+    public static IReadOnlyDictionary<string, IReadOnlyList<string>> PagePermissions { get; } = new Dictionary<string, IReadOnlyList<string>>(AdminAccounting.Permissions, StringComparer.Ordinal)
     {
         ["dashboard"] = [PermissionNames.Dashboard],
         ["members"] = [PermissionNames.MembersView],

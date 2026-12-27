@@ -1,0 +1,32 @@
+<!-- The period of the accounting pages (A1): Today, This month, Last month, or two dates. Wraps on a narrow screen. -->
+<UserControl x:Class="Gym.Admin.Controls.PeriodBar"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:ui="clr-namespace:Gym.UI;assembly=Gym.UI"
+             xmlns:pages="clr-namespace:Gym.Admin.Pages">
+    <StackPanel>
+        <WrapPanel>
+            <Border Padding="4" CornerRadius="12" BorderThickness="1" Margin="0,0,12,6" VerticalAlignment="Center"
+                    Background="{DynamicResource Brush.Panel}" BorderBrush="{DynamicResource Brush.Line}">
+                <StackPanel Orientation="Horizontal">
+                    <RadioButton x:Name="TodayButton" Style="{DynamicResource Lang.Toggle}" Content="{ui:Loc {x:Static pages:ReportsText.Today}}"
+                                 Checked="OnPresetChecked" />
+                    <RadioButton x:Name="ThisMonthButton" Style="{DynamicResource Lang.Toggle}" Margin="4,0,0,0"
+                                 Content="{ui:Loc {x:Static pages:ReportsText.ThisMonth}}" Checked="OnPresetChecked" />
+                    <RadioButton x:Name="LastMonthButton" Style="{DynamicResource Lang.Toggle}" Margin="4,0,0,0"
+                                 Content="{ui:Loc {x:Static pages:ReportsText.LastMonth}}" Checked="OnPresetChecked" />
+                </StackPanel>
+            </Border>
+            <StackPanel Orientation="Horizontal" Margin="0,0,0,6" VerticalAlignment="Center">
+                <DatePicker x:Name="FromPicker" Width="146" SelectedDateChanged="OnDateChanged"
+                            ToolTip="{ui:Loc {x:Static pages:ReportsText.From}}" ui:ThemeAssist.Placeholder="{ui:Loc {x:Static ui:CommonText.PickDate}}" />
+                <TextBlock Style="{DynamicResource Text.Label}" VerticalAlignment="Center" Margin="8,0" Text="{ui:Loc {x:Static pages:ReportsText.To}}" />
+                <DatePicker x:Name="ToPicker" Width="146" SelectedDateChanged="OnDateChanged"
+                            ToolTip="{ui:Loc {x:Static pages:ReportsText.To}}" ui:ThemeAssist.Placeholder="{ui:Loc {x:Static ui:CommonText.PickDate}}" />
+            </StackPanel>
+        </WrapPanel>
+        <TextBlock x:Name="ErrorText" FontSize="13" TextWrapping="Wrap" Visibility="Collapsed" Margin="0,0,0,6"
+                   FontFamily="{DynamicResource Font.Body}" Foreground="{DynamicResource Brush.Bad}"
+                   Text="{ui:Loc {x:Static pages:ReportsText.RangeInvalid}}" />
+    </StackPanel>
+</UserControl>

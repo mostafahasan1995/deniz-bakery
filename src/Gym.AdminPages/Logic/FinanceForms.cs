@@ -59,6 +59,14 @@ public static class FinanceForms
         return new ExpenseResult(new SaveExpenseRequest(id, day, positive, FormChecks.Optional(note), paymentMethodId), null, null, null);
     }
 
+    /// <summary>The box an expense leaves by its payment method (A1): the main box for cash, the method's own box (else the bank) for the others.</summary>
+    public static int? BoxOf(PaymentMethodDto? method, IReadOnlyList<CashBoxDto> boxes)
+    {
+        ArgumentNullException.ThrowIfNull(boxes);
+        var wanted = method is null or { IsCash: true } ? AccountingIds.MainBox : method.CashBoxId ?? AccountingIds.BankBox;
+        return boxes.Any(b => b.Id == wanted && b.IsActive) ? wanted : null;
+    }
+
     public sealed record CategoryResult(SaveExpenseCategoryRequest? Request, LocalText? EnglishError, LocalText? ArabicError)
     {
         public bool IsValid => Request is not null;
