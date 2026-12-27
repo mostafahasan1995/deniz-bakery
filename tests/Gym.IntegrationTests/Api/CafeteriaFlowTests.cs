@@ -85,7 +85,7 @@ public sealed class CafeteriaFlowTests(ApiFactory fx) : IClassFixture<ApiFactory
         Assert.DoesNotContain(await cashier.GetStockAsync(lowOnly: true), l => l.ProductId == bar.Id);
 
         var movements = await cashier.GetStockMovementsAsync(bar.Id);
-        Assert.Equal(new[] { 6, -6, 10 }, movements.Select(m => m.Quantity));
+        Assert.Equal(new[] { 6m, -6m, 10m }, movements.Select(m => m.Quantity));
     }
 
     [Fact]
