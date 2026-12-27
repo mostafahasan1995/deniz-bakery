@@ -174,7 +174,8 @@ public sealed class AccountingScreensTests
         var rows = SectionProfitRows.Of(report, AppLanguage.English);
 
         Assert.Equal(report.Sections.Count + 1, rows.Count);
-        Assert.All(report.Sections, s => Assert.Equal(s.Revenue - s.Purchases - s.Salaries - s.Expenses, s.Profit));
+        Assert.All(report.Sections, s => Assert.Equal(s.Revenue - s.Purchases - s.GoodsMoved - s.Salaries - s.Expenses, s.Profit));
+        Assert.Equal(0m, report.Sections.Sum(s => s.GoodsMoved));
         Assert.Equal(report.Sections.Sum(s => s.Profit), report.Profit);
         Assert.Equal(AccountingText.WholeGym.En, rows[^1].Name);
         Assert.Equal(Money.Format(report.Currency, report.Profit, AppLanguage.English), rows[^1].Profit);

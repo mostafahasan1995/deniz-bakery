@@ -132,7 +132,7 @@ public class CashBox
 
 /// <summary>
 /// One amount in (+) or out (−) of a box, in the currency really taken. Never changed or deleted: a mistake gets a
-/// reversing row (<see cref="ReversesId"/>). The stations keep the ones of the shifts.
+/// reversing row (<see cref="ReversesId"/>). The stations keep the ones of the shifts and of the sections' own boxes.
 /// </summary>
 public class CashMovement
 {
@@ -180,6 +180,9 @@ public class CashMovement
 
     public int? RefundId { get; set; }
 
+    /// <summary>The collection that counted or emptied the box (A2); also on a difference that keeps its count (<see cref="AdjustsId"/>).</summary>
+    public int? CollectionId { get; set; }
+
     public long? ReversesId { get; set; }
 
     /// <summary>
@@ -211,6 +214,7 @@ public class CashMovement
         ExpenseId = ExpenseId,
         PayrollRunId = PayrollRunId,
         RefundId = RefundId,
+        CollectionId = CollectionId,
         ReversesId = Id,
     };
 }
@@ -245,6 +249,71 @@ public class CashTransfer : ICancellable, IRequested
     public int? CancelledById { get; set; }
 
     public string? CancelReason { get; set; }
+}
+
+/// <summary>
+/// The boxes counted and emptied into one box by management (A2, "تفريغ الصناديق"): one record with its own number; its
+/// amounts are cash movements (the differences, what was taken). Every line is a count of its box. Server only.
+/// </summary>
+public class CashCollection : ICancellable, IRequested
+{
+    public Guid? RequestId { get; set; }
+
+    public int Id { get; set; }
+
+    public long Number { get; set; }
+
+    public DateOnly Date { get; set; }
+
+    /// <summary>When the boxes were counted.</summary>
+    public DateTime At { get; set; }
+
+    public int ToBoxId { get; set; }
+
+    /// <summary>Who took the money.</summary>
+    public int TakenById { get; set; }
+
+    public string? Note { get; set; }
+
+    public int CreatedById { get; set; }
+
+    public DateTime? CancelledAt { get; set; }
+
+    public int? CancelledById { get; set; }
+
+    public string? CancelReason { get; set; }
+
+    public List<CashCollectionLine> Lines { get; set; } = [];
+}
+
+/// <summary>One box of a collection, per currency: what the system had, what was counted, what was taken.</summary>
+public class CashCollectionLine
+{
+    public int Id { get; set; }
+
+    public int CollectionId { get; set; }
+
+    public CashCollection? Collection { get; set; }
+
+    public int CashBoxId { get; set; }
+
+    public decimal BalanceUsd { get; set; }
+
+    public decimal BalanceSyp { get; set; }
+
+    public decimal CountedUsd { get; set; }
+
+    public decimal CountedSyp { get; set; }
+
+    public decimal TakenUsd { get; set; }
+
+    public decimal TakenSyp { get; set; }
+
+    /// <summary>Whose shift was open on the box, else who closed the last one.</summary>
+    public int? StaffId { get; set; }
+
+    /// <summary>The shift that was open.</summary>
+    public int? ShiftId { get; set; }
 }
 
 /// <summary>A receipt or payment voucher, each kind with its own numbers. Server only.</summary>

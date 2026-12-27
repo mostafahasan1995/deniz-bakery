@@ -1,6 +1,6 @@
 namespace Gym.Infrastructure.Persistence;
 
-// Accounting (A1, docs/PLAN.md "Accounting (A1)"). Synced: sections, cash boxes, the shifts' cash movements, warehouses and
+// Accounting (A1, docs/PLAN.md "Accounting (A1)"). Synced: sections, cash boxes, the drawers' cash movements, warehouses and
 // people. Server only: the rest.
 public sealed partial class GymDbContext
 {
@@ -11,6 +11,10 @@ public sealed partial class GymDbContext
     public DbSet<CashMovement> CashMovements => Set<CashMovement>();
 
     public DbSet<CashTransfer> CashTransfers => Set<CashTransfer>();
+
+    public DbSet<CashCollection> CashCollections => Set<CashCollection>();
+
+    public DbSet<CashCollectionLine> CashCollectionLines => Set<CashCollectionLine>();
 
     public DbSet<Voucher> Vouchers => Set<Voucher>();
 

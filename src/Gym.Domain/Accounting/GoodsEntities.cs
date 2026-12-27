@@ -73,6 +73,24 @@ public class StockDocumentLine
     public Product? Product { get; set; }
 
     public decimal Quantity { get; set; }
+
+    // A2, a transfer only: the cost that moved with the goods, fixed when it was made, so a later price or rate never moves an old month.
+
+    /// <summary>What one unit cost (null: unknown, or a transfer from before A2).</summary>
+    public decimal? UnitCost { get; set; }
+
+    /// <summary>What the whole line cost, in <see cref="CostCurrency"/> at <see cref="CostRate"/>.</summary>
+    public decimal? CostAmount { get; set; }
+
+    public Currency? CostCurrency { get; set; }
+
+    public decimal? CostRate { get; set; }
+
+    /// <summary>The section that had borne the cost (null: General).</summary>
+    public int? FromSectionId { get; set; }
+
+    /// <summary>The section that bears it now (null: General).</summary>
+    public int? ToSectionId { get; set; }
 }
 
 /// <summary>The manager's own estimate of what one unit of an item costs. Server only: the tills never get it.</summary>

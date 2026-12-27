@@ -56,7 +56,9 @@ public sealed class CashBoxService(GymDbContext db, GymClock clock)
                 : null;
         }
 
-        return new WorkplaceDto(ToDto(section), (await ToDtosAsync([box], ct, viewerId, defaultSectionId))[0], warehouse);
+        return new WorkplaceDto(
+            ToDto(section), (await ToDtosAsync([box], ct, viewerId, defaultSectionId))[0], warehouse,
+            IsFirstCount: !await book.WasCountedAsync(boxId, Currency.Usd, ct: ct) && !await book.WasCountedAsync(boxId, Currency.Syp, ct: ct));
     }
 
     /// <summary>The active staff by name, for whoever works on a box (the handover, a sale on account).</summary>
@@ -82,9 +84,18 @@ public sealed class CashBoxService(GymDbContext db, GymClock clock)
     public async Task<CashBoxDto> UpdateBoxAsync(int id, SaveCashBoxRequest request, CancellationToken ct = default)
     {
         ArgumentNullException.ThrowIfNull(request);
+        await using var transaction = await Transactions.BeginAsync(db, ct);
         var box = await db.CashBoxes.FindAsync([id], ct) ?? throw BoxNotFound(id);
+        var before = (box.SectionId, box.Kind);
         await ApplyAsync(box, request, ct);
         await db.SaveChangesOrConflictAsync(ct);
+        if (before != (box.SectionId, box.Kind))
+        {
+            // The stations get what moves in a section's drawer also between shifts: the older rows get a new change version.
+            await db.Database.ExecuteSqlAsync($"UPDATE cash_movements SET amount = amount WHERE cash_box_id = {id} AND shift_id IS NULL", ct);
+        }
+
+        await transaction.CommitAsync(ct);
         return await GetBoxAsync(id, ct);
     }
 
@@ -129,23 +140,10 @@ public sealed class CashBoxService(GymDbContext db, GymClock clock)
             .Where(m => m.CashBoxId == id && m.Day >= from && m.Day <= to)
             .OrderBy(m => m.Day).ThenBy(m => m.At).ThenBy(m => m.Id)
             .ToListAsync(ct);
-        var names = await StaffNamesAsync(ct);
-        var payments = rows.Where(m => m.Note is null && m.SubscriptionId is not null).Select(m => m.SubscriptionId!.Value).Distinct().ToList();
-        var members = payments.Count == 0
-            ? new Dictionary<int, string>()
-            : await db.Subscriptions.AsNoTracking()
-                .Where(s => payments.Contains(s.Id))
-                .Select(s => new { s.Id, s.Member!.FirstName, s.Member.FatherName, s.Member.LastName })
-                .ToDictionaryAsync(s => s.Id, s => string.Join(' ', new[] { s.FirstName, s.FatherName, s.LastName }.Where(n => !string.IsNullOrEmpty(n))), ct);
-        var movements = rows
-            .Select(m => new CashMovementDto(
-                m.Id, m.CashBoxId, m.Day, m.At, m.Type, m.Currency, m.Amount, m.ExchangeRate, names.GetValueOrDefault(m.StaffId, ""),
-                m.Note ?? (m.SubscriptionId is { } payment ? members.GetValueOrDefault(payment) : null), m.Number, m.ShiftId, m.SaleId, m.SubscriptionId, m.VoucherId,
-                m.TransferId, m.ExpenseId, m.PayrollRunId, m.RefundId, m.ReversesId, m.AdjustsId))
-            .ToList();
+        var movements = await new CashLogService(db, clock).ToDtosAsync(rows, ct);
         var into = CurrencyAmounts.Sum(rows.Where(m => m.Amount > 0).Select(m => (m.Currency, m.Amount)));
         var outOf = CurrencyAmounts.Sum(rows.Where(m => m.Amount < 0).Select(m => (m.Currency, -m.Amount)));
-        return new CashBoxStatementDto(box, from, to, opening, into, outOf, opening.Plus(into).Minus(outOf), movements);
+        return new CashBoxStatementDto(box, from, to, opening, into, outOf, opening.Plus(into).Minus(outOf), movements, CashLogRules.Kinds(movements));
     }
 
     // Transfers
@@ -279,17 +277,26 @@ public sealed class CashBoxService(GymDbContext db, GymClock clock)
         {
             var shift = open.GetValueOrDefault(box.Id);
             var hidden = Hidden(box);
-            var last = hidden ? null : await book.LastCountAsync(box.Id, ct);
+            var last = hidden ? null : await LastCountAsync(box.Id, names, ct);
             var balance = hidden ? CurrencyAmounts.Zero
                 : db.Scope == ModelScope.Server ? balances.GetValueOrDefault(box.Id, CurrencyAmounts.Zero)
                 : await book.BalanceAtAsync(box.Id, clock.UtcNow, ct: ct);
             result.Add(new CashBoxDto(
                 box.Id, box.Code, box.NameEn, box.NameAr, box.Kind, box.SectionId, box.HolderId, box.HolderId is { } holder ? names.GetValueOrDefault(holder) : null, box.IsActive,
-                balance, shift?.Id, shift is null ? null : names.GetValueOrDefault(shift.CashierId),
-                last is null ? null : new CashBoxCountDto(last.ClosedAt!.Value, names.GetValueOrDefault(last.CashierId, ""), CashBook.Counted(last)!), hidden));
+                balance, shift?.Id, shift is null ? null : names.GetValueOrDefault(shift.CashierId), last, hidden));
         }
 
         return result;
+    }
+
+    /// <summary>The newer one of the last counted close and the last time the box was emptied (then: what stayed in it).</summary>
+    private async Task<CashBoxCountDto?> LastCountAsync(int boxId, IReadOnlyDictionary<int, string> names, CancellationToken ct)
+    {
+        var closed = await book.LastCountAsync(boxId, ct);
+        return await book.LastCollectionAsync(boxId, ct) is { } emptied && !(closed?.ClosedAt > emptied.At)
+            ? new CashBoxCountDto(emptied.At, names.GetValueOrDefault(emptied.StaffId, ""), emptied.Left)
+            : closed is null ? null
+            : new CashBoxCountDto(closed.ClosedAt!.Value, names.GetValueOrDefault(closed.CashierId, ""), CashBook.Counted(closed)!);
     }
 
     private async Task<CashTransferDto> GetTransferAsync(int id, CancellationToken ct) =>

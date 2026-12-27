@@ -312,12 +312,14 @@ public sealed class ShiftService(GymDbContext db, GymClock clock, SettingsServic
         var row = await db.Shifts.AsNoTracking().SingleAsync(s => s.Id == id, ct);
         var (openedAt, closedAt, end) = (row.OpenedAt, row.ClosedAt, row.ClosedAt ?? now);
 
-        // What moved in the box during the shift, in any shift; not its own counts, and not what came in after a count that had it.
+        // What moved in the box during the shift, in any shift; not its own counts, and not what came in after a count that had
+        // it. The difference found when the boxes were emptied during the shift (A2) is no count of the shift: it is a line, and
+        // a sale that came in after that count shows together with the equal difference that keeps the count.
         var movements = row.CashBoxId is not { } boxId ? [] : await db.CashMovements.AsNoTracking()
-            .Where(m => m.CashBoxId == boxId && m.Type != CashMovementType.OpeningBalance && m.AdjustsId == null
-                        && !db.CashMovements.Any(a => a.AdjustsId == m.Id)
+            .Where(m => m.CashBoxId == boxId && m.Type != CashMovementType.OpeningBalance && (m.AdjustsId == null || m.CollectionId != null)
+                        && !db.CashMovements.Any(a => a.AdjustsId == m.Id && (a.CollectionId == null || a.At > end))
                         && (m.ShiftId == id
-                            ? m.Type != CashMovementType.CountDifference && m.At <= end
+                            ? (m.Type != CashMovementType.CountDifference || m.CollectionId != null) && m.At <= end
                             : m.At > openedAt && (closedAt == null ? m.At <= end : m.At < closedAt)))
             .Select(m => new ShiftMovement(m.Type, m.Currency, m.Amount, m.ExchangeRate, m.At, m.SaleId, m.ReversesId != null))
             .ToListAsync(ct);
@@ -394,10 +396,23 @@ public sealed class ShiftService(GymDbContext db, GymClock clock, SettingsServic
         }
 
         var rows = await db.CashMovements.AsNoTracking()
-            .Where(m => m.ShiftId == shift.Id && m.Type == CashMovementType.CountDifference && m.AdjustsId == null && m.At == shift.OpenedAt)
+            .Where(m => m.ShiftId == shift.Id && m.Type == CashMovementType.CountDifference && m.AdjustsId == null && m.CollectionId == null && m.At == shift.OpenedAt)
             .Select(m => new { m.Currency, m.Amount })
             .ToListAsync(ct);
         var difference = CurrencyAmounts.Sum(rows.Select(m => (m.Currency, m.Amount)));
+        if (rows.Count == 0 && db.Scope != ModelScope.Server && shift is { Id: <= 0, CashBoxId: { } box } && CashBook.Opening(shift) is var opening)
+        {
+            // Opened offline (A2): the server has not recorded the count yet, so it is what this PC knows (provisional).
+            var held = await book.BalanceAtAsync(box, shift.OpenedAt, shift.Id, ct);
+            foreach (var currency in CashBook.Currencies)
+            {
+                if (await book.WasCountedAsync(box, currency, shift.Id, ct))
+                {
+                    difference = difference.Plus(CurrencyAmounts.Of(currency, opening.In(currency) - held.In(currency)));
+                }
+            }
+        }
+
         return difference.IsZero ? null : difference;
     }
 

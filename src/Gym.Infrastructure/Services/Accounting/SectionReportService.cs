@@ -6,8 +6,8 @@ namespace Gym.Infrastructure.Services;
 public sealed class SectionReportService(GymDbContext db, GymClock clock, SettingsService settings, CurrencyService currencies)
 {
     /// <summary>
-    /// Each section's revenue less its purchases, the salaries of its staff and its expenses; what belongs to no section is
-    /// General. The rows add up to the gym's profit report of the same days.
+    /// Each section's revenue less its purchases, the goods it got from other sections (A2: less what it gave), the salaries of
+    /// its staff and its expenses; what belongs to no section is General. The rows add up to the gym's profit report of the same days.
     /// </summary>
     public async Task<SectionProfitReportDto> ProfitAsync(DateOnly from, DateOnly to, CancellationToken ct = default)
     {
@@ -26,6 +26,7 @@ public sealed class SectionReportService(GymDbContext db, GymClock clock, Settin
             .ToLookup(s => s.SectionId ?? AccountingIds.CafeteriaSection, s => money.Payment(s.PriceCurrency, s.Total, s.Currency, s.PaidAmount, s.ExchangeRate, s.At));
         var refunds = await RefundService.ValuesAsync(db, from, to, money, ct);
         var purchases = await PurchaseService.CostsAsync(db, from, to, money, ct);
+        var goods = await WarehouseService.GoodsMovedAsync(db, from, to, money, ct);
         var expenses = await db.Expenses.AsNoTracking().Where(x => x.Date >= from && x.Date <= to).ToListAsync(ct);
         var spent = expenses.Where(x => x.PayrollRunId is null).Select(x => (x.SectionId, Value: money.Amount(x.Currency, x.Amount, x.ExchangeRate, x.CreatedAt))).ToList();
         var salaries = await SalariesAsync(expenses.Where(x => x.PayrollRunId is not null).ToList(), money, ct);
@@ -42,7 +43,8 @@ public sealed class SectionReportService(GymDbContext db, GymClock clock, Settin
                 purchases.Where(p => p.SectionId == id).Sum(p => p.Value),
                 salaries.Where(s => s.SectionId == id).Sum(s => s.Value),
                 spent.Where(x => x.SectionId == id).Sum(x => x.Value),
-                refunds.Where(r => r.SectionId == id).Sum(r => r.Value));
+                refunds.Where(r => r.SectionId == id).Sum(r => r.Value),
+                goods.Where(g => g.SectionId == id).Sum(g => g.Value));
         }
 
         var rows = (await db.Sections.AsNoTracking().OrderBy(s => s.SortOrder).ThenBy(s => s.Id).ToListAsync(ct)).Select(s => Row(s.Id, s.NameEn, s.NameAr)).ToList();
