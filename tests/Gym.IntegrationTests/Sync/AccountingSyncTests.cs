@@ -150,6 +150,7 @@ public sealed class AccountingSyncTests(ApiFactory fx, ITestOutputHelper output)
                 VoucherPurpose.OtherPayment, box, Currency.Usd, 4m, PartyName: "Somebody", Reason: "Private"))).Item;
             await SyncAsync();
             station.Offline = true;
+            Assert.False(await station.Api.Sync.SyncNowAsync()); // the PC notices
             Assert.Equal(15m, await HeldAsync());
             Assert.True((await station.Api.GetWorkplaceAsync()).IsProvisional);
             await using (var local = station.Api.Store.CreateContext())
@@ -179,6 +180,56 @@ public sealed class AccountingSyncTests(ApiFactory fx, ITestOutputHelper output)
 
             await SyncAsync();
             Assert.Equal(14m, await HeldAsync());
+            output.WriteLine($"{await Compare.AssertSameAsync(fx, station)} cafeteria rows identical.");
+        }
+        finally
+        {
+            await station.DisposeAsync();
+            station.DeleteFiles();
+        }
+    }
+
+    /// <summary>
+    /// A2: the till is offline with a sale of 50 the server does not know when management empties its box of 100. Not counted:
+    /// the 50 are still there. Counted 150 and all taken: nothing is, and the collection shows + 50.
+    /// </summary>
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task A_box_emptied_while_its_till_is_offline_holds_what_was_not_counted(bool counted)
+    {
+        fx.Time.Set(TestTimeProvider.DefaultStart.AddDays(counted ? 9 : 8));
+        var admin = await fx.AdminAsync();
+        var (_, cashier) = await fx.StaffAsync(StaffRole.Cashier);
+        var item = await admin.NewProductAsync(price: 50m, stock: 10);
+        var section = await admin.CreateSectionAsync(new SaveSectionRequest("Kiosk " + counted, "كشك " + counted, AccountingIds.CafeteriaWarehouse));
+        var box = (await admin.CreateCashBoxAsync(new SaveCashBoxRequest("Kiosk box " + counted, "صندوق الكشك " + counted, SectionId: section.Id))).Id;
+        var station = await StationHarness.OpenAsync(fx, ModelScope.Cafeteria, "Cafeteria 8");
+        void Later() => fx.Time.Advance(TimeSpan.FromMinutes(5));
+        try
+        {
+            station.Api.SectionId = section.Id;
+            await station.LoginAsync(cashier.Username!, ApiFactory.StaffPassword);
+            await station.Api.OpenShiftAsync(new OpenShiftRequest("Cafeteria 8", Opening: new CurrencyAmounts(100m)));
+            Assert.True(await station.Api.Sync.SyncNowAsync());
+            Later();
+            station.Offline = true;
+            await station.Api.CreateSaleAsync(new CreateSaleRequest("Cafeteria 8", [new(item.Id, 1)]));
+            Later();
+            var line = counted ? new CashCollectionLineRequest(box, new CurrencyAmounts(150m), new CurrencyAmounts(150m)) : new CashCollectionLineRequest(box, Taken: new CurrencyAmounts(100m));
+            var collection = (await admin.CreateCashCollectionAsync(new CreateCashCollectionRequest([line]))).Item;
+            Assert.Equal(counted ? 50m : 0m, collection.Difference.Usd);
+            Later();
+
+            station.Offline = false;
+            Assert.True(await station.Api.Sync.SyncNowAsync());
+            Assert.Empty(station.Api.Sync.Attention);
+            var left = counted ? 0m : 50m;
+            Assert.Equal(left, (await admin.GetCashBoxesAsync()).Single(b => b.Id == box).Balance.Usd);
+            Assert.Equal(left, (await station.Api.GetWorkplaceAsync()).CashBox.Balance.Usd);
+            var shift = (await station.Api.GetCurrentShiftAsync())!;
+            Assert.Equal(left, (await station.Api.GetShiftSummaryAsync(shift.Id)).Cash!.Expected.Usd);
+            Assert.Equal(left, (await admin.GetShiftSummaryAsync(shift.Id)).Cash!.Expected.Usd);
             output.WriteLine($"{await Compare.AssertSameAsync(fx, station)} cafeteria rows identical.");
         }
         finally

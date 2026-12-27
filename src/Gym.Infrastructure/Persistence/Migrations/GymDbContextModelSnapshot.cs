@@ -418,6 +418,10 @@ namespace Gym.Infrastructure.Persistence.Migrations
                         .HasColumnType("numeric(14,2)")
                         .HasColumnName("taken_usd");
 
+                    b.Property<bool>("WasCounted")
+                        .HasColumnType("boolean")
+                        .HasColumnName("was_counted");
+
                     b.HasKey("Id")
                         .HasName("pk_cash_collection_lines");
 

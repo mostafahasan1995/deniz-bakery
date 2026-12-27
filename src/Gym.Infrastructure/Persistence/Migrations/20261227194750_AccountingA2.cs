@@ -118,6 +118,7 @@ namespace Gym.Infrastructure.Persistence.Migrations
                     cash_box_id = table.Column<int>(type: "integer", nullable: false),
                     balance_usd = table.Column<decimal>(type: "numeric(14,2)", precision: 14, scale: 2, nullable: false),
                     balance_syp = table.Column<decimal>(type: "numeric(14,2)", precision: 14, scale: 2, nullable: false),
+                    was_counted = table.Column<bool>(type: "boolean", nullable: false),
                     counted_usd = table.Column<decimal>(type: "numeric(14,2)", precision: 14, scale: 2, nullable: false),
                     counted_syp = table.Column<decimal>(type: "numeric(14,2)", precision: 14, scale: 2, nullable: false),
                     taken_usd = table.Column<decimal>(type: "numeric(14,2)", precision: 14, scale: 2, nullable: false),

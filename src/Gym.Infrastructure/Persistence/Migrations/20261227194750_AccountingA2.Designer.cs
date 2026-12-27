@@ -12,7 +12,7 @@ using Npgsql.EntityFrameworkCore.PostgreSQL.Metadata;
 namespace Gym.Infrastructure.Persistence.Migrations
 {
     [DbContext(typeof(GymDbContext))]
-    [Migration("20261227193945_AccountingA2")]
+    [Migration("20261227194750_AccountingA2")]
     partial class AccountingA2
     {
         /// <inheritdoc />
@@ -420,6 +420,10 @@ namespace Gym.Infrastructure.Persistence.Migrations
                         .HasPrecision(14, 2)
                         .HasColumnType("numeric(14,2)")
                         .HasColumnName("taken_usd");
+
+                    b.Property<bool>("WasCounted")
+                        .HasColumnType("boolean")
+                        .HasColumnName("was_counted");
 
                     b.HasKey("Id")
                         .HasName("pk_cash_collection_lines");

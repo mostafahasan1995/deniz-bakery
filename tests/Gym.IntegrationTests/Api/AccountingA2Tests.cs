@@ -257,6 +257,42 @@ public sealed class AccountingA2Tests(ApiFactory fx) : IClassFixture<ApiFactory>
         Assert.Equal(CurrencyAmounts.Zero, closed.Cash!.Difference);
     }
 
+    /// <summary>Nobody typed a count: the offline sale's cash is still in the drawer, so the box must show it when it arrives.</summary>
+    [Fact]
+    public async Task Taking_the_shown_balance_without_counting_is_no_count_so_an_offline_sale_still_adds_to_the_box()
+    {
+        fx.Time.SetToday(new DateOnly(2027, 3, 4));
+        var admin = await fx.AdminAsync();
+        var (cashier, staff) = await fx.StaffAsync(StaffRole.Cashier);
+        var item = await admin.NewProductAsync(price: 50m, stock: 50);
+        var (box, target, fresh) = (await NewBoxAsync(admin), await NewBoxAsync(admin), await NewBoxAsync(admin));
+        await CountOnceAsync(box, 100m);
+        var counted = (await BoxAsync(admin, box)).LastCount;
+        var shift = await cashier.OpenShiftAsync(new OpenShiftRequest("Till", Opening: Usd(100m), CashBoxId: box));
+        Later();
+        var soldAt = fx.Time.GetUtcNow().UtcDateTime;
+        Later();
+        var collection = (await admin.CreateCashCollectionAsync(new CreateCashCollectionRequest([new(box, Taken: Usd(100m)), new(fresh)], target))).Item;
+        Assert.All(collection.Lines, l => Assert.Equal((false, CurrencyAmounts.Zero), (l.WasCounted, l.Difference)));
+        Assert.Equal(counted, (await BoxAsync(admin, box)).LastCount);
+        Later();
+
+        await PushSaleAsync(cashier, staff.Id, soldAt, item.Id, box);
+        Assert.Equal((50m, 100m), (await BalanceAsync(admin, box), await BalanceAsync(admin, target)));
+        Assert.DoesNotContain((await admin.GetCashBoxStatementAsync(box, fx.Today, fx.Today)).Movements, m => m.AdjustsId is not null);
+        var closed = await cashier.CloseShiftAsync(shift.Id, new CloseShiftRequest(Counted: Usd(50m)));
+        Assert.Equal((Usd(100m), Usd(50m), CurrencyAmounts.Zero), (closed.Cash!.Opening, closed.Cash.Expected, closed.Cash.Difference));
+
+        // A box nobody counted is still a box that was never counted.
+        var first = await (await fx.CashierAsync()).OpenShiftAsync(new OpenShiftRequest("Till", Opening: Usd(5m), CashBoxId: fresh));
+        Assert.Null((await admin.GetShiftSummaryAsync(first.Id)).Cash!.OpeningDifference);
+
+        // A typed count that equals the balance is a count.
+        var typed = (await admin.CreateCashCollectionAsync(new CreateCashCollectionRequest([new(box, Usd(50m), CurrencyAmounts.Zero)], target))).Item;
+        Assert.Equal((true, CurrencyAmounts.Zero), (typed.Lines[0].WasCounted, typed.Difference));
+        Assert.Equal(typed.At, (await BoxAsync(admin, box)).LastCount?.At);
+    }
+
     [Fact]
     public async Task The_first_count_ever_may_be_when_the_boxes_are_emptied_and_a_cancelled_one_is_no_count()
     {
@@ -428,7 +464,7 @@ public sealed class AccountingA2Tests(ApiFactory fx) : IClassFixture<ApiFactory>
         fx.Time.SetToday(new DateOnly(2027, 3, 16));
         var admin = await fx.AdminAsync();
         var cashier = await fx.CashierAsync();
-        var section = await admin.CreateSectionAsync(new SaveSectionRequest(Unique("Kiosk"), "كشك", Cafeteria));
+        var section = await admin.CreateSectionAsync(new SaveSectionRequest(Unique("Kiosk"), "كشك", Cafeteria, SortOrder: 99));
         var box = (await admin.CreateCashBoxAsync(new SaveCashBoxRequest(Unique("Kiosk box"), "صندوق", SectionId: section.Id))).Id;
         Assert.Equal((box, true, false), await PlaceAsync());
         await CountOnceAsync(box, 12m);
