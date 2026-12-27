@@ -85,7 +85,7 @@ public sealed class PostgresFixture : IAsyncLifetime
         return product.Id;
     }
 
-    public async Task<int> StockOfAsync(int productId)
+    public async Task<decimal> StockOfAsync(int productId)
     {
         await using var db = CreateContext();
         return await db.StockMovements.Where(m => m.ProductId == productId).SumAsync(m => m.Quantity);

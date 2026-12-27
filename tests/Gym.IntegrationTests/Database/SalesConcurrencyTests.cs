@@ -68,7 +68,7 @@ public sealed class SalesConcurrencyTests(PostgresFixture fx) : IClassFixture<Po
 
         await using var check = fx.CreateContext();
         var movements = await check.StockMovements.Where(m => m.SaleId == receipt.Id).OrderBy(m => m.ProductId).ToListAsync();
-        Assert.Equal(new[] { -3, -1 }, movements.Select(m => m.Quantity));
+        Assert.Equal(new[] { -3m, -1m }, movements.Select(m => m.Quantity));
         Assert.All(movements, m => Assert.Equal(StockMovementType.Sale, m.Type));
     }
 

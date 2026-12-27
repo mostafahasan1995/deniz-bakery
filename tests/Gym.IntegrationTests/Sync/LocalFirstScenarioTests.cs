@@ -184,7 +184,7 @@ public sealed class LocalFirstScenarioTests(ApiFactory fx, ITestOutputHelper out
                 Assert.Contains(alerts, a => a.Kind == AlertKinds.MemberEditConflict && a.MemberId == editedTwice.Id);
                 Assert.Contains(alerts, a => a.Kind == AlertKinds.NegativeStock && a.ProductId == lastItems.Id);
                 Assert.Contains(alerts, a => a.Kind == AlertKinds.OperationRejected && a.Code == "duplicate_national_no");
-                Assert.True(await new StockService(db, new GymClock(fx.Time)).CurrentStockAsync([lastItems.Id], default) is var stock && stock[lastItems.Id] == -2);
+                Assert.True(await new StockService(db, new GymClock(fx.Time)).CurrentStockAsync([lastItems.Id], null, default) is var stock && stock[lastItems.Id] == -2);
 
                 // The last edit wins (Reception 2's, made later); Reception 1's stays in the change log.
                 Assert.Equal("0944000002", (await db.Members.SingleAsync(m => m.Id == editedTwice.Id)).Phone);
