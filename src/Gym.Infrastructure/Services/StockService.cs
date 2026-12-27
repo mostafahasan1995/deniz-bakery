@@ -9,7 +9,7 @@ public sealed class StockService(GymDbContext db, GymClock clock)
     public async Task<StockLevelDto> StockInAsync(StockInRequest request, int staffId, CancellationToken ct = default)
     {
         ArgumentNullException.ThrowIfNull(request);
-        Guard.Range(request.Quantity, "Quantity", 1, MaxStockIn);
+        var quantity = Guard.Range((int)request.Quantity, "Quantity", 1, MaxStockIn);
         var note = Guard.Optional(request.Note, "Note", StockMovement.NoteMaxLength);
         if (!await db.Products.AnyAsync(p => p.Id == request.ProductId, ct))
         {
@@ -19,7 +19,7 @@ public sealed class StockService(GymDbContext db, GymClock clock)
         db.StockMovements.Add(new StockMovement
         {
             ProductId = request.ProductId,
-            Quantity = request.Quantity,
+            Quantity = quantity,
             Type = StockMovementType.StockIn,
             Note = note,
             StaffId = staffId,
@@ -56,7 +56,7 @@ public sealed class StockService(GymDbContext db, GymClock clock)
             db.StockMovements.Add(new StockMovement
             {
                 ProductId = request.ProductId,
-                Quantity = delta,
+                Quantity = (int)delta,
                 Type = StockMovementType.Adjustment,
                 Note = note,
                 StaffId = staffId,

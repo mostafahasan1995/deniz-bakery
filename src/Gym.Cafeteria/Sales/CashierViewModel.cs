@@ -75,7 +75,7 @@ public sealed class ProductTile : ObservableObject
     public decimal Price => Product.Price;
 
     /// <summary>Stock left once the cart is sold.</summary>
-    public int Left => Math.Max(0, Product.Stock - InCart);
+    public decimal Left => Math.Max(0, Product.SellableStock - InCart);
 
     public StockState State => Left <= 0 ? StockState.Out : Left < Product.MinStock ? StockState.Low : StockState.Ok;
 
@@ -288,7 +288,7 @@ public sealed class CashierViewModel : ObservableObject
         var loadedCategories = await api.GetCategoriesAsync(ct: ct).ConfigureAwait(true);
         var loadedProducts = await api.GetProductsAsync(ct: ct).ConfigureAwait(true);
         categories = loadedCategories.ToList();
-        products = loadedProducts.Where(p => p.IsActive).ToList();
+        products = loadedProducts.Where(p => p.IsActive && p.IsForSale).ToList();
         foreach (var product in products)
         {
             Cart.UpdateProduct(product);
@@ -359,7 +359,7 @@ public sealed class CashierViewModel : ObservableObject
             {
                 // No details in the answer: compare the cart with the stock just loaded.
                 available = Cart.Lines
-                    .Select(l => (l.ProductId, Stock: products.FirstOrDefault(p => p.Id == l.ProductId)?.Stock ?? 0, l.Quantity))
+                    .Select(l => (l.ProductId, Stock: (int)Math.Floor(products.FirstOrDefault(p => p.Id == l.ProductId)?.SellableStock ?? 0), l.Quantity))
                     .Where(x => x.Quantity > x.Stock)
                     .ToDictionary(x => x.ProductId, x => Math.Max(0, x.Stock));
             }
@@ -424,7 +424,7 @@ public sealed class CashierViewModel : ObservableObject
     {
         ArgumentNullException.ThrowIfNull(product);
         var index = products.FindIndex(p => p.Id == product.Id);
-        if (product.IsActive)
+        if (product.IsActive && product.IsForSale)
         {
             if (index >= 0)
             {
@@ -474,9 +474,9 @@ public sealed class CashierViewModel : ObservableObject
             {
                 if (item.ValueKind == JsonValueKind.Object
                     && TryGet(item, "productId", out var id) && id.TryGetInt32(out var productId)
-                    && TryGet(item, "available", out var stock) && stock.TryGetInt32(out var available))
+                    && TryGet(item, "available", out var stock) && stock.TryGetDecimal(out var available))
                 {
-                    result[productId] = Math.Max(0, available);
+                    result[productId] = (int)Math.Max(0, Math.Floor(available));
                 }
             }
         }
@@ -506,7 +506,7 @@ public sealed class CashierViewModel : ObservableObject
     private async Task ReloadProductsAsync(CancellationToken ct)
     {
         var loaded = await api.GetProductsAsync(ct: ct).ConfigureAwait(true);
-        products = loaded.Where(p => p.IsActive).ToList();
+        products = loaded.Where(p => p.IsActive && p.IsForSale).ToList();
         foreach (var product in products)
         {
             Cart.UpdateProduct(product);
@@ -520,7 +520,7 @@ public sealed class CashierViewModel : ObservableObject
         OnPropertyChanged(nameof(LowStock));
     }
 
-    private void UpdateStock(int productId, Func<int, int> stock, int? minStock = null)
+    private void UpdateStock(int productId, Func<decimal, decimal> stock, decimal? minStock = null)
     {
         var index = products.FindIndex(p => p.Id == productId);
         if (index < 0)

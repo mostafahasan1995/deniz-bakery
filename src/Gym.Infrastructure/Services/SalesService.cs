@@ -55,7 +55,7 @@ public sealed class SalesService(GymDbContext db, GymClock clock, StockService s
         if (!options.AllowNegativeStock)
         {
             var available = await stock.CurrentStockAsync(ids, ct);
-            StockRules.EnsureAvailable(wanted.Select(w => (products[w.ProductId], available.GetValueOrDefault(w.ProductId), w.Quantity)));
+            StockRules.EnsureAvailable(wanted.Select(w => (products[w.ProductId], (decimal)available.GetValueOrDefault(w.ProductId), (decimal)w.Quantity)));
         }
 
         // One cashier's sales run one after the other, so a first sale on two tills opens only one shift.

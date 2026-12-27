@@ -13,7 +13,8 @@ public sealed record StaffDto(
     DateTime? LastLoginAt,
     int? PositionId = null,
     DeletedInfoDto? Deleted = null,
-    string? PhotoUrl = null)
+    string? PhotoUrl = null,
+    int? SectionId = null)
 {
     /// <summary>Deleted (soft, H2): hidden from the lists, login refused, kiosk scans not recorded.</summary>
     public bool IsDeleted => Deleted is not null;

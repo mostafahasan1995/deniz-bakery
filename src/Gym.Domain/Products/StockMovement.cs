@@ -8,6 +8,27 @@ public enum StockMovementType
 
     /// <summary>A stock count was applied (H2): counted − the quantity at the count's start, with the count's note.</summary>
     CountAdjustment = 3,
+
+    /// <summary>A purchase bill (A1; negative: the bill was cancelled).</summary>
+    Purchase = 4,
+
+    /// <summary>Goods given back to the supplier (A1).</summary>
+    PurchaseReturn = 5,
+
+    /// <summary>To another warehouse (A1).</summary>
+    TransferOut = 6,
+
+    /// <summary>From another warehouse (A1).</summary>
+    TransferIn = 7,
+
+    /// <summary>Taken out for use (A1).</summary>
+    Issue = 8,
+
+    /// <summary>Thrown away (A1).</summary>
+    Waste = 9,
+
+    /// <summary>A refunded sale's goods came back (A1).</summary>
+    SaleReturn = 10,
 }
 
 /// <summary>Every stock change is one row. Current stock = sum of <see cref="Quantity"/>.</summary>
@@ -49,7 +70,7 @@ public sealed class InsufficientStockException(IReadOnlyList<StockShortage> shor
     public IReadOnlyList<StockShortage> Shortages { get; } = shortages;
 }
 
-public sealed record StockShortage(int ProductId, string ProductName, int Available, int Requested);
+public sealed record StockShortage(int ProductId, string ProductName, decimal Available, decimal Requested);
 
 /// <summary>
 /// Stock rules. Decision (step 2.2, the owner can change it): stock never goes below zero. A sale line that
@@ -58,14 +79,14 @@ public sealed record StockShortage(int ProductId, string ProductName, int Availa
 /// </summary>
 public static class StockRules
 {
-    public static bool IsLow(int currentStock, int minStock) => currentStock < minStock;
+    public static bool IsLow(decimal currentStock, decimal minStock) => currentStock < minStock;
 
     /// <summary>Throws <see cref="InsufficientStockException"/> listing every line that asks for more than is in stock.</summary>
-    public static void EnsureAvailable(IEnumerable<(Product Product, int Available, int Requested)> lines)
+    public static void EnsureAvailable(IEnumerable<(Product Product, decimal Available, decimal Requested)> lines)
     {
         var shortages = lines
             .Where(l => l.Requested > l.Available)
-            .Select(l => new StockShortage(l.Product.Id, l.Product.NameEn, Math.Max(l.Available, 0), l.Requested))
+            .Select(l => new StockShortage(l.Product.Id, l.Product.NameEn, QuantityRules.Trim(Math.Max(l.Available, 0)), l.Requested))
             .ToList();
         if (shortages.Count > 0)
         {
@@ -77,7 +98,7 @@ public static class StockRules
     /// Validates an adjustment and returns the quantity delta to store. <paramref name="allowNegative"/>: a change made
     /// offline on a cafeteria PC may leave the stock below zero (the owner's rule for offline work; the admin is alerted).
     /// </summary>
-    public static int AdjustmentDelta(int currentStock, int? delta, int? countedQuantity, bool allowNegative = false)
+    public static decimal AdjustmentDelta(decimal currentStock, decimal? delta, decimal? countedQuantity, bool allowNegative = false)
     {
         if (delta.HasValue == countedQuantity.HasValue)
         {
@@ -85,11 +106,11 @@ public static class StockRules
         }
 
         var change = countedQuantity.HasValue ? countedQuantity.Value - currentStock : delta.GetValueOrDefault();
-        if (countedQuantity is < 0 || (!allowNegative && (long)currentStock + change < 0))
+        if (countedQuantity is < 0 || (!allowNegative && currentStock + change < 0))
         {
             throw new DomainException(
                 "negative_stock",
-                $"The stock cannot go below zero (in stock {currentStock}, change {change}).");
+                $"The stock cannot go below zero (in stock {QuantityRules.Trim(currentStock)}, change {QuantityRules.Trim(change)}).");
         }
 
         return change;

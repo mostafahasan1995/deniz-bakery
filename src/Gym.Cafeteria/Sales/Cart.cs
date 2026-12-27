@@ -102,7 +102,7 @@ public sealed class CartLine : ObservableObject
     public decimal LineTotal => Product.Price * Quantity;
 
     /// <summary>False when the cart already holds the whole stock of this item.</summary>
-    public bool CanIncrease => Quantity < Product.Stock;
+    public bool CanIncrease => Quantity < Product.SellableStock;
 
     /// <summary>Set after the server refused the sale: how many are missing (null = enough stock).</summary>
     public int? ShortBy
@@ -186,7 +186,7 @@ public sealed class Cart : ObservableObject
         var line = Find(product.Id);
         if (line is null)
         {
-            if (product.Stock <= 0)
+            if (product.SellableStock <= 0)
             {
                 return AddResult.OutOfStock;
             }
@@ -196,9 +196,9 @@ public sealed class Cart : ObservableObject
         }
 
         line.Product = product;
-        if (line.Quantity >= product.Stock)
+        if (line.Quantity >= product.SellableStock)
         {
-            return product.Stock <= 0 ? AddResult.OutOfStock : AddResult.NoMoreStock;
+            return product.SellableStock <= 0 ? AddResult.OutOfStock : AddResult.NoMoreStock;
         }
 
         line.Quantity++;

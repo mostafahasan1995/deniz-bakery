@@ -192,7 +192,7 @@ public partial class CafeteriaItemsPage : PageView
         var currency = ExchangeRates.Current.InputCurrency;
         var price = Forms.Text(AdminText.PriceLabel(currency), product is null ? null : Money.FormatAmount(product.PriceCurrency, product.Price), leftToRight: true, maxLength: 15);
         var barcode = Forms.Text(ItemsText.Barcode, product?.Barcode, leftToRight: true, hint: ItemsText.BarcodeHint, maxLength: Product.BarcodeMaxLength);
-        var minimum = Forms.Text(ItemsText.MinimumLabel, (product?.MinStock ?? 5).ToString(CultureInfo.InvariantCulture), leftToRight: true, hint: ItemsText.MinimumHint, maxLength: 6);
+        var minimum = Forms.Text(ItemsText.MinimumLabel, (product?.MinStock ?? 5).ToString("0.###", CultureInfo.InvariantCulture), leftToRight: true, hint: ItemsText.MinimumHint, maxLength: 6);
         var active = Forms.Check(ItemsText.ActiveLabel, product?.IsActive ?? true);
         var content = Forms.Stack(
             Forms.Columns(nameEn.Field, nameAr.Field),

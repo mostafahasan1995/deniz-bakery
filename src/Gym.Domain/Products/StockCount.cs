@@ -71,10 +71,10 @@ public class StockCountLine
 public static class StockCountRules
 {
     /// <summary>Counted − system (null while not counted).</summary>
-    public static int? Difference(int systemQuantity, int? countedQuantity) => countedQuantity - systemQuantity;
+    public static decimal? Difference(decimal systemQuantity, decimal? countedQuantity) => countedQuantity - systemQuantity;
 
     /// <summary>The difference × the unit price (0 while not counted).</summary>
-    public static decimal DifferenceValue(int systemQuantity, int? countedQuantity, decimal unitPrice) =>
+    public static decimal DifferenceValue(decimal systemQuantity, decimal? countedQuantity, decimal unitPrice) =>
         (Difference(systemQuantity, countedQuantity) ?? 0) * unitPrice;
 
     /// <summary>The 7 days (first and last, both included) of the week that contains <paramref name="day"/>.</summary>

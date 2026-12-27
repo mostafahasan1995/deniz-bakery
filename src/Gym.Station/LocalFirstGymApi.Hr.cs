@@ -232,7 +232,8 @@ public sealed partial class LocalFirstGymApi
     public Task<ExpenseDto> UpdateExpenseAsync(long id, SaveExpenseRequest request, CancellationToken ct = default) =>
         engine.OnlineAsync(c => remote.UpdateExpenseAsync(id, request, c), ct);
 
-    public Task DeleteExpenseAsync(long id, CancellationToken ct = default) => OnlineOnly(c => remote.DeleteExpenseAsync(id, c), ct);
+    public Task DeleteExpenseAsync(long id, string? reason = null, CancellationToken ct = default) =>
+        OnlineOnly(c => remote.DeleteExpenseAsync(id, reason, c), ct);
 
     public Task<ProfitReportDto> GetProfitReportAsync(DateOnly from, DateOnly to, CancellationToken ct = default) =>
         engine.OnlineAsync(c => remote.GetProfitReportAsync(from, to, c), ct);

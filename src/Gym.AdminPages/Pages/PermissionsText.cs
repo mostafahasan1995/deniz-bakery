@@ -105,6 +105,8 @@ public static class PermissionsText
 
     public static LocalText GroupFinance { get; } = new("Finance", "المالية");
 
+    public static LocalText GroupAccounting { get; } = new("Accounting", "المحاسبة");
+
     public static LocalText GroupDocuments { get; } = new("Documents", "الوثائق");
 }
 
@@ -218,6 +220,36 @@ public static class PermissionHelp
     public static LocalText DocumentsContracts { get; } = new(
         "Staff contracts: create, sign, renew, end and print.", "عقود الموظفين: إنشاء وتوقيع وتجديد وإنهاء وطباعة.");
 
+    public static LocalText AccountingBoxes { get; } = new("Every cash box: balances, statements, opening balances, handovers.", "كل الصناديق: الأرصدة والكشوف والأرصدة الافتتاحية والتسليم والاستلام.");
+
+    public static LocalText AccountingTransfers { get; } = new("Moving money from one box to another.", "نقل المال من صندوق إلى آخر.");
+
+    public static LocalText AccountingVouchers { get; } = new("Receipt and payment vouchers.", "سندات القبض والدفع وطباعتها.");
+
+    public static LocalText AccountingCancel { get; } = new("Cancelling a voucher, transfer, bill or stock document, with a reason.", "إلغاء سند أو تحويل أو فاتورة أو مستند مخزون مع ذكر السبب.");
+
+    public static LocalText AccountingSuppliers { get; } = new("Suppliers, their accounts and what we owe.", "الموردون وكشوف حساباتهم وما علينا لهم.");
+
+    public static LocalText AccountingPurchases { get; } = new("Purchase bills, returns and the purchases report.", "فواتير الشراء والمرتجعات وتقرير المشتريات.");
+
+    public static LocalText AccountingDebts { get; } = new("What staff and other people owe us, and their statements.", "ديون الموظفين والأشخاص وكشوف حساباتهم.");
+
+    public static LocalText AccountingWarehouses { get; } = new("Stock per warehouse, stock transfers, goods taken out (issue, waste).", "المخزون في كل مستودع والنقل بين المستودعات والإخراج والتالف.");
+
+    public static LocalText AccountingCosts { get; } = new("Item cost estimates and margins.", "تكلفة الأصناف التقديرية وهامش الربح التقديري.");
+
+    public static LocalText AccountingRefunds { get; } = new("Refunds of sales and subscriptions.", "إرجاع مبيعات واشتراكات.");
+
+    public static LocalText AccountingSections { get; } = new("The profit of each section.", "ربح كل قسم.");
+
+    public static LocalText AccountingMonthClose { get; } = new("Closing a month and opening it again.", "إغلاق الشهر وإعادة فتحه.");
+
+    public static LocalText AccountingSetup { get; } = new("The lists of sections, cash boxes and warehouses, and the staff sections.", "إعداد الأقسام والصناديق والمستودعات وقسم كل موظف.");
+
+    public static LocalText ReceptionShift { get; } = new("Open the reception cash box, count it and hand it over.", "فتح صندوق الاستقبال وجرده وتسليمه لموظف آخر.");
+
+    public static LocalText CafeteriaOnAccount { get; } = new("Sell on account: a staff member or another person pays later.", "البيع على الحساب: موظف أو شخص آخر يدفع لاحقًا.");
+
     /// <summary>The explanation of each catalog name.</summary>
     public static IReadOnlyDictionary<string, LocalText> ByName { get; } = new Dictionary<string, LocalText>(StringComparer.Ordinal)
     {
@@ -261,6 +293,21 @@ public static class PermissionHelp
         [PermissionNames.FinancePayroll] = FinancePayroll,
         [PermissionNames.FinanceExpenses] = FinanceExpenses,
         [PermissionNames.FinanceProfit] = FinanceProfit,
+        [PermissionNames.AccountingBoxes] = AccountingBoxes,
+        [PermissionNames.AccountingTransfers] = AccountingTransfers,
+        [PermissionNames.AccountingVouchers] = AccountingVouchers,
+        [PermissionNames.AccountingCancel] = AccountingCancel,
+        [PermissionNames.AccountingSuppliers] = AccountingSuppliers,
+        [PermissionNames.AccountingPurchases] = AccountingPurchases,
+        [PermissionNames.AccountingDebts] = AccountingDebts,
+        [PermissionNames.AccountingWarehouses] = AccountingWarehouses,
+        [PermissionNames.AccountingCosts] = AccountingCosts,
+        [PermissionNames.AccountingRefunds] = AccountingRefunds,
+        [PermissionNames.AccountingSections] = AccountingSections,
+        [PermissionNames.AccountingMonthClose] = AccountingMonthClose,
+        [PermissionNames.AccountingSetup] = AccountingSetup,
+        [PermissionNames.ReceptionShift] = ReceptionShift,
+        [PermissionNames.CafeteriaOnAccount] = CafeteriaOnAccount,
         [PermissionNames.Documents] = Documents,
         [PermissionNames.DocumentsContracts] = DocumentsContracts,
     };

@@ -93,7 +93,7 @@ public sealed partial class SampleGymApi
     public Task<PaymentMethodDto> CreatePaymentMethodAsync(SavePaymentMethodRequest request, CancellationToken ct = default)
     {
         ArgumentNullException.ThrowIfNull(request);
-        var method = new PaymentMethodDto(NextId(), null, Name(request.NameEn), Name(request.NameAr), request.SortOrder, request.IsActive);
+        var method = new PaymentMethodDto(NextId(), null, Name(request.NameEn), Name(request.NameAr), request.SortOrder, request.IsActive, request.CashBoxId);
         paymentMethods.Add(method);
         return Task.FromResult(method);
     }
@@ -107,7 +107,7 @@ public sealed partial class SampleGymApi
             throw Bad("built_in_type", "Cash stays in the list (a payment without a method is cash).");
         }
 
-        var method = old with { NameEn = Name(request.NameEn), NameAr = Name(request.NameAr), SortOrder = request.SortOrder, IsActive = request.IsActive };
+        var method = old with { NameEn = Name(request.NameEn), NameAr = Name(request.NameAr), SortOrder = request.SortOrder, IsActive = request.IsActive, CashBoxId = request.CashBoxId ?? old.CashBoxId };
         paymentMethods[paymentMethods.IndexOf(old)] = method;
         return Task.FromResult(method);
     }

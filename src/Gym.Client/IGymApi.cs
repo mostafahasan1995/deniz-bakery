@@ -449,7 +449,7 @@ public partial interface IGymApi
     /// <summary>Edits an expense (not one from a payroll: <c>expense_from_payroll</c>).</summary>
     Task<ExpenseDto> UpdateExpenseAsync(long id, SaveExpenseRequest request, CancellationToken ct = default);
 
-    Task DeleteExpenseAsync(long id, CancellationToken ct = default);
+    Task DeleteExpenseAsync(long id, string? reason = null, CancellationToken ct = default);
 
     /// <summary>Revenue − expenses over local days, with each month (A).</summary>
     Task<ProfitReportDto> GetProfitReportAsync(DateOnly from, DateOnly to, CancellationToken ct = default);

@@ -106,7 +106,7 @@ public sealed class SampleGymApiTests
         {
             Assert.Equal(movements.Where(m => m.ProductId == product.Id).Sum(m => m.Quantity), product.Stock);
             Assert.True(product.Stock >= 0);
-            Assert.Equal(product.Stock < product.MinStock, product.IsLowStock);
+            Assert.Equal(product.TracksStock && product.Stock < product.MinStock, product.IsLowStock);
         }
 
         Assert.Contains(products, p => p.IsLowStock);
@@ -131,7 +131,17 @@ public sealed class SampleGymApiTests
             Assert.All(receipt.Lines, l => Assert.Equal(l.UnitPrice * l.Quantity, l.LineTotal));
             Assert.Equal(receipt.Lines.Sum(l => l.LineTotal), receipt.Total);
             Assert.Contains(shifts, s => s.Id == receipt.ShiftId);
-            Assert.True(receipt.CashReceived >= receipt.PaidAmount);
+            if (receipt.IsOnAccount)
+            {
+                // A1: nothing was paid; the amount due is a debt.
+                Assert.Null(receipt.CashReceived);
+                Assert.Null(receipt.CashBoxId);
+            }
+            else
+            {
+                Assert.True(receipt.CashReceived >= receipt.PaidAmount);
+            }
+
             Assert.Equal(receipt.CashReceived - receipt.PaidAmount, receipt.Change);
             if (receipt.Currency == Currency.Syp)
             {
@@ -147,7 +157,9 @@ public sealed class SampleGymApiTests
 
         var summary = await api.GetShiftSummaryAsync(open.Id);
         Assert.Equal(inOpenShift, summary.SaleCount);
-        Assert.Equal(open.OpeningCash + summary.SalesTotal, summary.ExpectedCash);
+        // A1: a card payment is not in the drawer.
+        Assert.True(summary.NonCashTotal > 0);
+        Assert.Equal(open.OpeningCash + summary.SalesTotal - summary.NonCashTotal, summary.ExpectedCash);
         Assert.Equal(summary.SalesTotal, summary.Paid!.UsdValue + summary.Paid.SypValue);
         Assert.Contains(sales, s => s.Currency == Currency.Syp);
         Assert.Contains(sales, s => s.Currency == Currency.Usd);

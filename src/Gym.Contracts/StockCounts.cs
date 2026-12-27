@@ -1,12 +1,17 @@
+using System.Text.Json.Serialization;
+
 namespace Gym.Contracts;
 
 // H2 (docs/PLAN.md "Dynamic staff, lists and network (H2)"): cafeteria stock counts and the weekly report.
 
-/// <summary>Starts a stock count: every item (or one category's) with its system quantity and price now.</summary>
-public sealed record StartStockCountRequest(int? CategoryId = null, string? Note = null);
+/// <summary>
+/// Starts a stock count: every item (or one category's) with its system quantity and price now, in one warehouse (A1;
+/// null: the station's, else the cafeteria's).
+/// </summary>
+public sealed record StartStockCountRequest(int? CategoryId = null, string? Note = null, int? WarehouseId = null);
 
 /// <summary>The counted quantity of one item (0 or more; null takes the count back to "not counted").</summary>
-public sealed record SetCountedQuantityRequest(int? CountedQuantity);
+public sealed record SetCountedQuantityRequest([property: JsonConverter(typeof(QuantityJsonConverter))] decimal? CountedQuantity);
 
 /// <summary>Applies the differences as stock movements of the kind "count adjustment" with this note.</summary>
 public sealed record ApplyStockCountRequest(string? Note = null);
@@ -23,14 +28,16 @@ public sealed record StockCountLineDto(
     string CategoryNameEn,
     string CategoryNameAr,
     string? Barcode,
-    int SystemQuantity,
-    int? CountedQuantity,
+    [property: JsonConverter(typeof(QuantityJsonConverter))] decimal SystemQuantity,
+    [property: JsonConverter(typeof(QuantityJsonConverter))] decimal? CountedQuantity,
     decimal UnitPrice,
-    int CurrentStock,
+    [property: JsonConverter(typeof(QuantityJsonConverter))] decimal CurrentStock,
     DateTime? CountedAt = null,
-    string? CountedBy = null)
+    string? CountedBy = null,
+    ProductUnit Unit = ProductUnit.Piece)
 {
-    public int? Difference => CountedQuantity - SystemQuantity;
+    [JsonConverter(typeof(QuantityJsonConverter))]
+    public decimal? Difference => CountedQuantity - SystemQuantity;
 
     public decimal DifferenceValue => (Difference ?? 0) * UnitPrice;
 
@@ -48,14 +55,16 @@ public sealed record StockCountDto(
     string? ClosedBy,
     string? Note,
     Currency Currency,
-    IReadOnlyList<StockCountLineDto> Lines)
+    IReadOnlyList<StockCountLineDto> Lines,
+    int? WarehouseId = null)
 {
     public int CountedLines => Lines.Count(l => l.IsCounted);
 
     /// <summary>The counted items whose quantity differs from the system's.</summary>
     public int DifferentLines => Lines.Count(l => l.Difference is not null and not 0);
 
-    public int DifferenceQuantity => Lines.Sum(l => l.Difference ?? 0);
+    [JsonConverter(typeof(QuantityJsonConverter))]
+    public decimal DifferenceQuantity => Lines.Sum(l => l.Difference ?? 0);
 
     public decimal DifferenceValue => Lines.Sum(l => l.DifferenceValue);
 }
@@ -74,8 +83,9 @@ public sealed record StockCountSummaryDto(
     int Lines,
     int CountedLines,
     int DifferentLines,
-    int DifferenceQuantity,
-    decimal DifferenceValue);
+    [property: JsonConverter(typeof(QuantityJsonConverter))] decimal DifferenceQuantity,
+    decimal DifferenceValue,
+    int? WarehouseId = null);
 
 /// <summary>One item's difference in a count applied during the report week (value in the report's currency).</summary>
 public sealed record StockCountDifferenceDto(
@@ -84,12 +94,12 @@ public sealed record StockCountDifferenceDto(
     int ProductId,
     string NameEn,
     string NameAr,
-    int Difference,
+    [property: JsonConverter(typeof(QuantityJsonConverter))] decimal Difference,
     decimal Value);
 
 /// <summary>
 /// One week's figures (in the report's currency): revenue (subscriptions, private training, cafeteria), the expenses by
-/// category and the profit, like the profit report.
+/// category, the purchases (A1) and the profit, like the profit report (<see cref="Refunds"/> are already taken off the revenue).
 /// </summary>
 public sealed record WeekFiguresDto(
     DateOnly From,
@@ -97,13 +107,15 @@ public sealed record WeekFiguresDto(
     decimal Subscriptions,
     decimal PrivateTraining,
     decimal Cafeteria,
-    IReadOnlyList<ExpenseCategoryTotalDto> ExpensesByCategory)
+    IReadOnlyList<ExpenseCategoryTotalDto> ExpensesByCategory,
+    decimal Purchases = 0,
+    decimal Refunds = 0)
 {
     public decimal Revenue => Subscriptions + PrivateTraining + Cafeteria;
 
     public decimal Expenses => ExpensesByCategory.Sum(c => c.Total);
 
-    public decimal Profit => Revenue - Expenses;
+    public decimal Profit => Revenue - Purchases - Expenses;
 }
 
 /// <summary>

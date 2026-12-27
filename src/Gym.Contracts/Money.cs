@@ -4,9 +4,55 @@ namespace Gym.Contracts;
 /// How the customer pays. <see cref="ExchangeRateId"/> is the rate the station showed (so the amount in pounds is the
 /// one the customer saw); without it the server uses the newest rate. Paying in pounds needs a rate
 /// (<c>no_exchange_rate</c>). <see cref="PaymentMethodId"/> (H2): how the customer paid (null: cash;
-/// <c>payment_method_not_found</c> for an unknown one).
+/// <c>payment_method_not_found</c> for an unknown one). <see cref="CashBoxId"/> (A1): the box of the PC, where cash goes
+/// (null: the box of the section: Reception for subscriptions, the sale's section for sales); a payment that is not cash
+/// goes to the bank box of its method whatever is given here.
 /// </summary>
-public sealed record PaymentRequest(Currency Currency = Currency.Usd, int? ExchangeRateId = null, int? PaymentMethodId = null);
+public sealed record PaymentRequest(Currency Currency = Currency.Usd, int? ExchangeRateId = null, int? PaymentMethodId = null, int? CashBoxId = null);
+
+/// <summary>An amount in each currency (A1): a box holds dollars and pounds separately, never one converted into the other.</summary>
+public sealed record CurrencyAmounts(decimal Usd = 0, decimal Syp = 0)
+{
+    public static CurrencyAmounts Zero { get; } = new();
+
+    public bool IsZero => Usd == 0 && Syp == 0;
+
+    /// <summary>One amount in one currency, zero in the other.</summary>
+    public static CurrencyAmounts Of(Currency currency, decimal amount) => currency == Currency.Syp ? new(0, amount) : new(amount, 0);
+
+    public static CurrencyAmounts Sum(IEnumerable<(Currency Currency, decimal Amount)> amounts)
+    {
+        ArgumentNullException.ThrowIfNull(amounts);
+        decimal usd = 0, syp = 0;
+        foreach (var (currency, amount) in amounts)
+        {
+            if (currency == Currency.Syp)
+            {
+                syp += amount;
+            }
+            else
+            {
+                usd += amount;
+            }
+        }
+
+        return new CurrencyAmounts(usd, syp);
+    }
+
+    public decimal In(Currency currency) => currency == Currency.Syp ? Syp : Usd;
+
+    public CurrencyAmounts Plus(CurrencyAmounts other)
+    {
+        ArgumentNullException.ThrowIfNull(other);
+        return new CurrencyAmounts(Usd + other.Usd, Syp + other.Syp);
+    }
+
+    public CurrencyAmounts Minus(CurrencyAmounts other)
+    {
+        ArgumentNullException.ThrowIfNull(other);
+        return new CurrencyAmounts(Usd - other.Usd, Syp - other.Syp);
+    }
+}
 
 /// <summary>
 /// One exchange rate the manager entered: Syrian pounds for 1 US dollar. <see cref="Kept"/>: the manager kept the

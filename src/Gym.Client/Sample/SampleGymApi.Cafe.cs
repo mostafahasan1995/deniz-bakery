@@ -41,13 +41,13 @@ public sealed partial class SampleGymApi
                 var dto = ToDto(c);
                 return new StockCountSummaryDto(
                     dto.Id, dto.Status, dto.CategoryId, dto.StartedAt, dto.StartedBy, dto.ClosedAt, dto.ClosedBy, dto.Note, dto.Currency, dto.Lines.Count,
-                    dto.CountedLines, dto.DifferentLines, dto.DifferenceQuantity, dto.DifferenceValue);
+                    dto.CountedLines, dto.DifferentLines, dto.DifferenceQuantity, dto.DifferenceValue, dto.WarehouseId);
             }));
 
     public Task<StockCountDto> StartStockCountAsync(StartStockCountRequest request, CancellationToken ct = default)
     {
         ArgumentNullException.ThrowIfNull(request);
-        return Task.FromResult(ToDto(StartCount(request.CategoryId, request.Note, DateTime.UtcNow, Me, live: true)));
+        return Task.FromResult(ToDto(StartCount(request.CategoryId, request.Note, DateTime.UtcNow, Me, live: true, request.WarehouseId)));
     }
 
     public Task<StockCountDto> GetStockCountAsync(int id, CancellationToken ct = default) => Task.FromResult(ToDto(Count(id)));
@@ -65,7 +65,7 @@ public sealed partial class SampleGymApi
         if (line is null)
         {
             var product = Product(productId);
-            line = new SampleCountLine(productId, StockOf(productId), product.Price);
+            line = new SampleCountLine(productId, StockIn(productId, count.WarehouseId), product.Price);
             count.Lines.Add(line);
         }
 
@@ -163,9 +163,10 @@ public sealed partial class SampleGymApi
     }
 
     /// <summary>A count started at <paramref name="at"/> (a seeded one in the past counts the stock of that moment).</summary>
-    private SampleCount StartCount(int? categoryId, string? note, DateTime at, StaffDto by, bool live = false)
+    private SampleCount StartCount(int? categoryId, string? note, DateTime at, StaffDto by, bool live = false, int? warehouseId = null)
     {
-        int Stock(int productId) => live ? StockOf(productId) : StockAt(productId, at);
+        var warehouse = warehouseId ?? CafeteriaWarehouseId;
+        decimal Stock(int productId) => live ? StockIn(productId, warehouse) : StockAt(productId, at);
 
         if (categoryId is { } id)
         {
@@ -180,9 +181,10 @@ public sealed partial class SampleGymApi
             StartedBy = by.FullName,
             Note = string.IsNullOrWhiteSpace(note) ? null : note.Trim(),
             Currency = settings.InputCurrency,
+            WarehouseId = warehouse,
         };
         count.Lines.AddRange(products
-            .Where(p => (categoryId is null || p.CategoryId == categoryId) && (p.IsActive || Stock(p.Id) != 0))
+            .Where(p => p.TracksStock && (categoryId is null || p.CategoryId == categoryId) && (p.IsActive || Stock(p.Id) != 0))
             .Select(p => new SampleCountLine(p.Id, Stock(p.Id), p.Price)));
         stockCounts.Add(count);
         return count;
@@ -194,7 +196,7 @@ public sealed partial class SampleGymApi
         foreach (var line in count.Lines.Where(l => l.Counted is { } c && c != l.System))
         {
             AddMovement(Product(line.ProductId), line.Counted!.Value - line.System, StockMovementType.CountAdjustment, null,
-                $"Stock count #{count.Id}" + (text is null ? "" : ": " + text), at, by);
+                $"Stock count #{count.Id}" + (text is null ? "" : ": " + text), at, by, count.WarehouseId);
         }
 
         count.Status = StockCountStatus.Applied;
@@ -203,7 +205,7 @@ public sealed partial class SampleGymApi
         count.Note = text;
     }
 
-    private int StockAt(int productId, DateTime at) => movements.Where(m => m.ProductId == productId && m.At <= at).Sum(m => m.Quantity);
+    private decimal StockAt(int productId, DateTime at) => movements.Where(m => m.ProductId == productId && m.At <= at).Sum(m => m.Quantity);
 
     private SampleCount Count(int id) => stockCounts.FirstOrDefault(c => c.Id == id) ?? throw NotFound("stock_count_not_found", "No such stock count.");
 
@@ -225,12 +227,13 @@ public sealed partial class SampleGymApi
                 var category = Category(x.Product.CategoryId);
                 return new StockCountLineDto(
                     x.Product.Id, x.Product.NameEn, x.Product.NameAr, category.Id, category.NameEn, category.NameAr, x.Product.Barcode, x.Line.System,
-                    x.Line.Counted, x.Line.Price, StockOf(x.Product.Id), x.Line.CountedAt, x.Line.CountedBy);
+                    x.Line.Counted, x.Line.Price, StockIn(x.Product.Id, c.WarehouseId), x.Line.CountedAt, x.Line.CountedBy, x.Product.Unit);
             })
-            .ToList());
+            .ToList(),
+        c.WarehouseId);
 
     private static WeekFiguresDto Figures(ProfitReportDto profit) =>
-        new(profit.From, profit.To, profit.Subscriptions, profit.PrivateTraining, profit.Cafeteria, profit.ExpensesByCategory);
+        new(profit.From, profit.To, profit.Subscriptions, profit.PrivateTraining, profit.Cafeteria, profit.ExpensesByCategory, profit.Purchases, profit.Refunds);
 
     private sealed class SampleCount
     {
@@ -252,18 +255,20 @@ public sealed partial class SampleGymApi
 
         public Currency Currency { get; init; }
 
+        public int WarehouseId { get; init; }
+
         public List<SampleCountLine> Lines { get; } = [];
     }
 
-    private sealed class SampleCountLine(int productId, int system, decimal price)
+    private sealed class SampleCountLine(int productId, decimal system, decimal price)
     {
         public int ProductId { get; } = productId;
 
-        public int System { get; } = system;
+        public decimal System { get; } = system;
 
         public decimal Price { get; } = price;
 
-        public int? Counted { get; set; }
+        public decimal? Counted { get; set; }
 
         public DateTime? CountedAt { get; set; }
 

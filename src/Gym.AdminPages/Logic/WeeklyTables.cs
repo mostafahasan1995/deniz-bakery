@@ -90,8 +90,8 @@ public static class WeeklyTables
     }
 
     /// <summary>"+2" or "-1" (pieces), kept left to right.</summary>
-    public static string DifferenceText(int difference) =>
-        (difference > 0 ? "+" : "") + difference.ToString(CultureInfo.InvariantCulture);
+    public static string DifferenceText(decimal difference) =>
+        (difference > 0 ? "+" : "") + difference.ToString("0.###", CultureInfo.InvariantCulture);
 
     /// <summary>"Weekly report · 5 Dec 2026 to 11 Dec 2026".</summary>
     public static string Title(WeeklyReportDto report, AppLanguage language)
@@ -130,7 +130,7 @@ public static class WeeklyTables
             .Select(d => Cells(
                 ReportTables.TextCell(language == AppLanguage.Arabic ? d.NameAr : d.NameEn),
                 ReportTables.DateCell(DateOnly.FromDateTime(d.AppliedAt.ToLocalTime()), language),
-                new ReportCell(DifferenceText(d.Difference), d.Difference.ToString(CultureInfo.InvariantCulture)),
+                new ReportCell(DifferenceText(d.Difference), d.Difference.ToString("0.###", CultureInfo.InvariantCulture)),
                 Amount(d.Value)))
             .ToList();
 

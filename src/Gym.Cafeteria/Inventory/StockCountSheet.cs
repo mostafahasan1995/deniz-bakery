@@ -27,7 +27,7 @@ public sealed class KeypadEntry
     public bool IsEmpty => Text.Length == 0;
 
     /// <summary>The number typed, or null when nothing is typed.</summary>
-    public int? Value => int.TryParse(Text, NumberStyles.None, CultureInfo.InvariantCulture, out var value) ? value : null;
+    public decimal? Value => decimal.TryParse(Text, NumberStyles.AllowDecimalPoint, CultureInfo.InvariantCulture, out var value) ? value : null;
 
     public void Digit(int digit)
     {
@@ -55,7 +55,7 @@ public sealed class KeypadEntry
     public void Clear() => Text = "";
 
     /// <summary>Shows a quantity already counted (or nothing).</summary>
-    public void Set(int? value) => Text = value is { } v and >= 0 ? v.ToString(CultureInfo.InvariantCulture) : "";
+    public void Set(decimal? value) => Text = value is { } v and >= 0 ? v.ToString("0.###", CultureInfo.InvariantCulture) : "";
 }
 
 /// <summary>
@@ -115,7 +115,7 @@ public static class StockCountSheet
     }
 
     /// <summary>The difference (counted − system) and its value at the count's price for a quantity being typed.</summary>
-    public static (int? Difference, decimal Value) Preview(StockCountLineDto line, int? counted)
+    public static (decimal? Difference, decimal Value) Preview(StockCountLineDto line, decimal? counted)
     {
         ArgumentNullException.ThrowIfNull(line);
         var difference = counted - line.SystemQuantity;
@@ -123,16 +123,16 @@ public static class StockCountSheet
     }
 
     /// <summary>"+3", "−2", "0", or "—" when not counted (numbers always left to right).</summary>
-    public static string DifferenceText(int? difference) => difference switch
+    public static string DifferenceText(decimal? difference) => difference switch
     {
         null => "—",
-        > 0 => "+" + difference.Value.ToString(CultureInfo.InvariantCulture),
-        < 0 => "−" + Math.Abs(difference.Value).ToString(CultureInfo.InvariantCulture),
+        > 0 => "+" + difference.Value.ToString("0.###", CultureInfo.InvariantCulture),
+        < 0 => "−" + Math.Abs(difference.Value).ToString("0.###", CultureInfo.InvariantCulture),
         _ => "0",
     };
 
     /// <summary>Green for more than the system, red for less, grey for none or not counted.</summary>
-    public static PillTone DifferenceTone(int? difference) => difference switch
+    public static PillTone DifferenceTone(decimal? difference) => difference switch
     {
         > 0 => PillTone.Good,
         < 0 => PillTone.Bad,

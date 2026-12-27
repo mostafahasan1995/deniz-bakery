@@ -108,4 +108,7 @@ public static class Money
 public static class NumberText
 {
     public static string Format(long value) => value.ToString("N0", CultureInfo.InvariantCulture);
+
+    /// <summary>A stock quantity: up to 3 decimals, only when it has them ("1,250", "0.75").</summary>
+    public static string Format(decimal quantity) => quantity.ToString("#,##0.###", CultureInfo.InvariantCulture);
 }

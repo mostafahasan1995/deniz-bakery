@@ -128,7 +128,7 @@ public sealed class ProductService(GymDbContext db, GymClock clock, SettingsServ
         var currency = await settings.GetInputCurrencyAsync(ct);
         product.Price = CurrencyRules.CheckAmount(request.Price, currency, "Price");
         product.PriceCurrency = currency;
-        product.MinStock = Guard.Range(request.MinStock, "Minimum stock", 0, 1_000_000);
+        product.MinStock = Guard.Range((int)request.MinStock, "Minimum stock", 0, 1_000_000);
         product.IsActive = request.IsActive;
 
         var barcode = Product.NormalizeBarcode(request.Barcode);

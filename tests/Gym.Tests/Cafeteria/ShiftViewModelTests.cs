@@ -23,7 +23,7 @@ public sealed class ShiftViewModelTests
         Assert.NotNull(model.Current);
         Assert.Same(model.Current, model.Shown);
         Assert.Equal(14, model.Current.SaleCount);
-        Assert.Equal(model.Current.Shift.OpeningCash + model.Current.SalesTotal, model.Current.ExpectedCash);
+        Assert.Equal(model.Current.Shift.OpeningCash + model.Current.SalesTotal - model.Current.NonCashTotal, model.Current.ExpectedCash); // A1: card sales are not cash
         Assert.NotEmpty(model.Current.Products);
         Assert.True(model.History[0].IsOpen);
         Assert.Contains(model.History, h => !h.IsOpen);

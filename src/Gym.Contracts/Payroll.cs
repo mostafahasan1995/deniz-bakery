@@ -77,7 +77,9 @@ public sealed record SavePayAdjustmentRequest(int StaffId, int Year, int Month, 
 /// One employee's line of a month's payroll, in the payroll's currency. Base salary = the position's monthly salary for
 /// that month, prorated by the days employed; allowance = his monthly allowance; overtime = the paid minutes × hourly
 /// rate × multiplier; bonuses and deductions = the month's one-off amounts; penalty deductions; unjustified absences and
-/// unpaid leave days = hourly rate × that day's planned hours. Notices are shown, never block.
+/// unpaid leave days = hourly rate × that day's planned hours. Notices are shown, never block. A1: <see cref="Debt"/> is
+/// what he owes now and <see cref="DebtDeduction"/> what this payroll takes of it (proposed: all of it, up to the net; the
+/// manager can type another amount).
 /// </summary>
 public sealed record PayrollLineDto(
     int StaffId,
@@ -106,7 +108,10 @@ public sealed record PayrollLineDto(
     IReadOnlyList<PayrollNotice> Notices,
     IReadOnlyList<PayrollItemDto>? Items = null,
     decimal RuleAllowances = 0,
-    decimal RuleDeductions = 0)
+    decimal RuleDeductions = 0,
+    decimal DebtDeduction = 0,
+    CurrencyAmounts? Debt = null,
+    int? SectionId = null)
 {
     public decimal HourlyRate => MonthlyHours > 0 ? MonthlySalary / MonthlyHours : 0m;
 
@@ -116,7 +121,11 @@ public sealed record PayrollLineDto(
     /// <summary>Deductions + penalties + absences + unpaid leave + the recurring deductions (H2 pay rules).</summary>
     public decimal TotalDeductions => Deductions + PenaltyDeductions + AbsenceDeduction + UnpaidLeaveDeduction + RuleDeductions;
 
+    /// <summary>What he earned this month: the salary cost of the gym (the debt taken off below does not change it).</summary>
     public decimal Net => Gross - TotalDeductions;
+
+    /// <summary>A1: the cash he gets: the net less what is taken for his debt (advances, purchases on account).</summary>
+    public decimal ToPay => Net - DebtDeduction;
 }
 
 /// <summary>
@@ -142,6 +151,10 @@ public sealed record PayrollDto(
     public decimal TotalDeductions => Lines.Sum(l => l.TotalDeductions);
 
     public decimal TotalNet => Lines.Sum(l => l.Net);
+
+    public decimal TotalDebtDeductions => Lines.Sum(l => l.DebtDeduction);
+
+    public decimal TotalToPay => Lines.Sum(l => l.ToPay);
 }
 
 /// <summary>A month in the payroll list (paid ones and the drafts), newest first.</summary>
@@ -155,8 +168,14 @@ public sealed record PayrollSummaryDto(
     DateTime? PaidAt = null,
     string? PaidBy = null);
 
-/// <summary>Marks a month's payroll as paid (<see cref="PaidOn"/>: the expense's day, default today). 409 <c>payroll_paid</c> when it already is.</summary>
-public sealed record PayPayrollRequest(DateOnly? PaidOn = null, string? Note = null);
+/// <summary>
+/// Marks a month's payroll as paid (<see cref="PaidOn"/>: the expense's day, default today). 409 <c>payroll_paid</c> when it
+/// already is. A1: <see cref="CashBoxId"/> is the box the money leaves (null: no box, nothing moves).
+/// </summary>
+public sealed record PayPayrollRequest(DateOnly? PaidOn = null, string? Note = null, int? CashBoxId = null);
+
+/// <summary>What a month's payroll takes of a staff member's debt, in the input currency (null: back to the proposal; 0: nothing).</summary>
+public sealed record SetPayrollDebtRequest(decimal? Amount);
 
 /// <summary>One employee's payslip: his payroll line and what it was made of, for printing.</summary>
 public sealed record PayslipDto(

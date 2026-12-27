@@ -132,7 +132,8 @@ public sealed class SampleHrTests
         Assert.True(report.ExpensesByCategory.Count >= 5);
         Assert.Contains(report.ExpensesByCategory, c => c.NameEn == "Salaries");
         Assert.True(report.Revenue > 0);
-        Assert.Equal(report.Revenue - report.Expenses, report.Profit);
+        Assert.Equal(report.Revenue - report.Purchases - report.Expenses, report.Profit); // A1: a Purchases line
+        Assert.Equal(report.Purchases, report.ByMonth.Sum(m => m.Purchases));
         Assert.Equal(report.Revenue, report.ByMonth.Sum(m => m.Revenue));
         Assert.Equal(report.Expenses, report.ByMonth.Sum(m => m.Expenses));
         Assert.Equal(7, (await api.GetExpenseCategoriesAsync()).Count);

@@ -11,7 +11,7 @@ namespace Gym.Cafeteria.Forms;
 public partial class AdjustForm : UserControl
 {
     private readonly AppLanguage language;
-    private readonly int current;
+    private readonly decimal current;
 
     public AdjustForm(ProductDto product, AppLanguage language)
     {
@@ -97,7 +97,7 @@ public partial class AdjustForm : UserControl
         var value = IsCount ? StockForms.ParseCount(QuantityInput.Text) : StockForms.ParseChange(QuantityInput.Text);
         var newStock = value is null ? current : IsCount ? value.Value : current + value.Value;
         PreviewLabel.Text = CafeteriaText.NewStock.For(language);
-        NewStockText.Text = newStock < 0 ? "‎−" + NumberText.Format(-(long)newStock) : NumberText.Format(newStock);
+        NewStockText.Text = newStock < 0 ? "‎−" + NumberText.Format(-newStock) : NumberText.Format(newStock);
         var negative = newStock < 0;
         PreviewBox.SetResourceReference(Border.BackgroundProperty, negative ? "Brush.BadSoft" : "Brush.AccentSoft");
         PreviewBox.SetResourceReference(Border.BorderBrushProperty, negative ? "Brush.BadLine" : "Brush.AccentLine");

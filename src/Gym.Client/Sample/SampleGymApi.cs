@@ -194,7 +194,7 @@ public sealed partial class SampleGymApi : IGymApi
         if (request.PlanId is { } planId)
         {
             var plan = Plan(planId);
-            AddMembership(row.Id, plan, DateTime.UtcNow, Due(plan.Price, plan.PriceCurrency, request.Payment), method);
+            RecordCash(AddMembership(row.Id, plan, DateTime.UtcNow, Due(plan.Price, plan.PriceCurrency, request.Payment), method), Me, request.Payment?.CashBoxId);
         }
 
         Live.PublishMemberChanged(new MemberChangedEvent(row.Id, MemberChangeKind.Created));
@@ -231,6 +231,7 @@ public sealed partial class SampleGymApi : IGymApi
         var row = Member(id);
         var plan = Plan(planId);
         var subscription = AddMembership(row.Id, plan, DateTime.UtcNow, Due(plan.Price, plan.PriceCurrency, payment), MethodOf(payment));
+        RecordCash(subscription, Me, payment?.CashBoxId);
         Live.PublishMemberChanged(new MemberChangedEvent(id, MemberChangeKind.Renewed));
         return Task.FromResult(subscription);
     }
@@ -414,6 +415,7 @@ public sealed partial class SampleGymApi : IGymApi
         var price = months * settings.PrivateTrainingMonthlyFee;
         var subscription = AddSubscription(
             trainerId, SubscriptionKind.PrivateTraining, null, months, start, price, DateTime.UtcNow, Due(price, settings.InputCurrency, payment), MethodOf(payment));
+        RecordCash(subscription, Me, payment?.CashBoxId);
         Live.PublishMemberChanged(new MemberChangedEvent(trainerId, MemberChangeKind.PrivateServiceChanged));
         return Task.FromResult(subscription);
     }
@@ -568,6 +570,9 @@ public sealed partial class SampleGymApi : IGymApi
             PriceCurrency = settings.InputCurrency,
             MinStock = request.MinStock,
             IsActive = request.IsActive,
+            Unit = request.Unit ?? ProductUnit.Piece,
+            IsForSale = request.IsForSale ?? true,
+            TracksStock = request.TracksStock ?? true,
         };
         products.Add(row);
         Live.PublishProductChanged(new ProductChangedEvent(row.Id));
@@ -588,6 +593,9 @@ public sealed partial class SampleGymApi : IGymApi
         row.PriceCurrency = settings.InputCurrency;
         row.MinStock = request.MinStock;
         row.IsActive = request.IsActive;
+        row.Unit = request.Unit ?? row.Unit;
+        row.IsForSale = request.IsForSale ?? row.IsForSale;
+        row.TracksStock = request.TracksStock ?? row.TracksStock;
         Live.PublishProductChanged(new ProductChangedEvent(id));
         return Task.FromResult(ToDto(row));
     }
@@ -600,13 +608,9 @@ public sealed partial class SampleGymApi : IGymApi
     public Task<StockLevelDto> StockInAsync(StockInRequest request, CancellationToken ct = default)
     {
         ArgumentNullException.ThrowIfNull(request);
-        if (request.Quantity < 1)
-        {
-            throw Bad("invalid_quantity", "The quantity must be 1 or more.");
-        }
-
+        var quantity = Quantity(request.Quantity);
         var row = Product(request.ProductId);
-        AddMovement(row, request.Quantity, StockMovementType.StockIn, null, request.Note, DateTime.UtcNow);
+        AddMovement(row, quantity, StockMovementType.StockIn, null, request.Note, DateTime.UtcNow, warehouseId: request.WarehouseId);
         var level = ToLevel(row);
         Live.PublishStockChanged(new StockChangedEvent([level]));
         return Task.FromResult(level);
@@ -616,7 +620,7 @@ public sealed partial class SampleGymApi : IGymApi
     {
         ArgumentNullException.ThrowIfNull(request);
         var row = Product(request.ProductId);
-        var stock = StockOf(row.Id);
+        var stock = request.WarehouseId is { } warehouse ? StockIn(row.Id, warehouse) : StockOf(row.Id);
         var delta = request.CountedQuantity is { } counted ? counted - stock : request.Delta ?? 0;
         if (delta == 0 && request.CountedQuantity is null)
         {
@@ -630,7 +634,7 @@ public sealed partial class SampleGymApi : IGymApi
 
         if (delta != 0)
         {
-            AddMovement(row, delta, StockMovementType.Adjustment, null, request.Note, DateTime.UtcNow);
+            AddMovement(row, delta, StockMovementType.Adjustment, null, request.Note, DateTime.UtcNow, warehouseId: request.WarehouseId);
         }
 
         var level = ToLevel(row);
@@ -653,7 +657,7 @@ public sealed partial class SampleGymApi : IGymApi
         }
 
         var lines = request.Lines.GroupBy(l => l.ProductId).Select(g => (Product: Product(g.Key), Quantity: g.Sum(l => l.Quantity))).ToList();
-        var shortages = lines.Where(l => l.Quantity > StockOf(l.Product.Id)).Select(l => l.Product.NameEn).ToList();
+        var shortages = lines.Where(l => l.Product.TracksStock && l.Quantity > StockOf(l.Product.Id)).Select(l => l.Product.NameEn).ToList();
         if (shortages.Count > 0)
         {
             throw Bad("insufficient_stock", "Not enough stock: " + string.Join(", ", shortages));
@@ -669,7 +673,26 @@ public sealed partial class SampleGymApi : IGymApi
         var shift = shifts.FirstOrDefault(s => s.CashierId == cashier.Id && s.ClosedAt is null)
                     ?? OpenShift(cashier, request.Station, 0, DateTime.UtcNow);
         var method = MethodOf(request.Payment);
-        var receipt = AddSale(cashier, shift, request.Station, DateTime.UtcNow, lines.Select(l => (l.Product, l.Quantity)).ToList(), request.CashReceived, due, method);
+        var section = request.SectionId is { } sectionId ? Section(sectionId) : SectionOf(AccountingCodes.Cafeteria);
+        var debtor = request.OnAccount is { } account ? DebtorFor(account) : default;
+        var receipt = AddSale(
+            cashier, shift, request.Station, DateTime.UtcNow, lines.Select(l => (l.Product, l.Quantity)).ToList(), request.OnAccount is null ? request.CashReceived : null, due, method,
+            request.WarehouseId ?? section.WarehouseId);
+        sales[^1] = receipt = receipt with
+        {
+            SectionId = section.Id,
+            WarehouseId = request.WarehouseId ?? section.WarehouseId,
+            CashBoxId = request.OnAccount is null ? BoxForPayment(method, request.Payment?.CashBoxId ?? shift.CashBoxId ?? BoxOf(section.Id).Id) : null,
+            DebtorStaffId = debtor.StaffId,
+            DebtorPersonId = debtor.PersonId,
+            DebtorName = debtor.Name,
+        };
+        RecordCash(receipt, cashier);
+        if (receipt.IsOnAccount)
+        {
+            RecordDebt(receipt);
+        }
+
         Live.PublishStockChanged(new StockChangedEvent(lines.Select(l => ToLevel(l.Product)).ToList()));
         Live.PublishSaleCompleted(new SaleCompletedEvent(receipt.Id, receipt.Number, receipt.Station, receipt.Total, receipt.At));
         return Task.FromResult(receipt);
@@ -684,7 +707,7 @@ public sealed partial class SampleGymApi : IGymApi
             .OrderByDescending(s => s.At)
             .Select(s => new SaleSummaryDto(
                 s.Id, s.Number, s.At, s.Station, s.CashierId, s.CashierName, s.Total, s.Lines.Sum(l => l.Quantity), s.Currency, s.PaidAmount, s.PriceCurrency,
-                s.LocalNumber, s.PaymentMethodId)));
+                s.LocalNumber, s.PaymentMethodId, s.DebtorName)));
 
     public Task<ShiftDto> OpenShiftAsync(OpenShiftRequest request, CancellationToken ct = default)
     {
@@ -695,7 +718,16 @@ public sealed partial class SampleGymApi : IGymApi
             throw new GymApiException(HttpStatusCode.Conflict, "shift_already_open", "A shift is already open.");
         }
 
-        return Task.FromResult(OpenShift(cashier, request.Station, request.OpeningCash, DateTime.UtcNow));
+        var box = request.CashBoxId is { } boxId ? Box(boxId) : BoxOf(SectionOf(cashier.Role == StaffRole.Reception ? AccountingCodes.Reception : AccountingCodes.Cafeteria).Id);
+        var shift = OpenShift(cashier, request.Station, request.Opening is { } counted ? WorthOf(counted) : request.OpeningCash, DateTime.UtcNow);
+        shifts[^1] = shift = shift with { CashBoxId = box.Id, Opening = request.Opening ?? CurrencyAmounts.Of(shift.CashCurrency, shift.OpeningCash) };
+        box.HolderId = cashier.Id;
+        if (request.Opening is { } opening)
+        {
+            AlignBox(shift, opening, cashier);
+        }
+
+        return Task.FromResult(shift);
     }
 
     public Task<ShiftDto?> GetCurrentShiftAsync(CancellationToken ct = default) =>
@@ -716,7 +748,28 @@ public sealed partial class SampleGymApi : IGymApi
         }
 
         var now = DateTime.UtcNow;
-        shifts[index] = shifts[index] with { ClosedAt = now, ClosingCash = request.ClosingCash, Note = request.Note, CloseSyncedAt = now };
+        var before = Summary(shifts[index]);
+        var counted = request.Counted
+                      ?? (request.ClosingCash is { } typed ? ShiftCashRules.CountedFrom(typed, before.ExpectedCash, shifts[index].CashCurrency, before.Cash!.Expected) : null);
+        if (counted is not null && shifts[index].CashBoxId is { } boxId)
+        {
+            var difference = counted.Minus(before.Cash!.Expected);
+            foreach (var currency in new[] { Currency.Usd, Currency.Syp })
+            {
+                if (difference.In(currency) != 0)
+                {
+                    Move(boxId, LocalDay(now), now, CashMovementType.CountDifference, currency, difference.In(currency), null, Me, id);
+                }
+            }
+
+            Box(boxId).HolderId = request.HandToStaffId ?? Box(boxId).HolderId;
+        }
+
+        shifts[index] = shifts[index] with
+        {
+            ClosedAt = now, ClosingCash = request.ClosingCash ?? (request.Counted is { } count ? WorthOf(count) : null), Counted = counted, Note = request.Note, CloseSyncedAt = now,
+            HandedToId = request.HandToStaffId, HandedTo = request.HandToStaffId is { } next ? StaffName(next) : null, StockCountId = request.StockCountId,
+        };
         return Task.FromResult(Summary(shifts[index]));
     }
 
@@ -737,9 +790,11 @@ public sealed partial class SampleGymApi : IGymApi
         var statuses = members.Where(m => m.Deleted is null).Select(m => StatusOf(m.Id, SubscriptionKind.Membership)).ToList();
         var money = Converter(settings.InputCurrency);
         var paidToday = subscriptions.Where(s => LocalDay(s.CreatedAt) == Today).ToList();
-        var revenueSubscriptions = paidToday.Where(s => s.Kind == SubscriptionKind.Membership).Sum(s => ValueOf(s, money));
-        var revenuePrivate = paidToday.Where(s => s.Kind == SubscriptionKind.PrivateTraining).Sum(s => ValueOf(s, money));
-        var revenueCafeteria = sales.Where(s => LocalDay(s.At) == Today).Sum(s => ValueOf(s, money));
+        var revenueSubscriptions = paidToday.Where(s => s.Kind == SubscriptionKind.Membership).Sum(s => ValueOf(s, money))
+                                   - RefundsIn(Today, Today, r => IsRefundOf(r, SubscriptionKind.Membership));
+        var revenuePrivate = paidToday.Where(s => s.Kind == SubscriptionKind.PrivateTraining).Sum(s => ValueOf(s, money))
+                             - RefundsIn(Today, Today, r => IsRefundOf(r, SubscriptionKind.PrivateTraining));
+        var revenueCafeteria = sales.Where(s => LocalDay(s.At) == Today).Sum(s => ValueOf(s, money)) - RefundsIn(Today, Today, r => r.Kind == RefundKind.Sale);
         var expiring = members.Where(m => m.Deleted is null)
             .Select(m => (Member: m, Status: StatusOf(m.Id, SubscriptionKind.Membership)))
             .Where(x => x.Status?.Status == SubscriptionStatus.ExpiringSoon)
@@ -782,7 +837,8 @@ public sealed partial class SampleGymApi : IGymApi
             rows.GroupBy(s => (s.CreatedById, s.CreatedBy)).OrderByDescending(g => g.Sum(Value))
                 .Select(g => new StaffAmount(g.Key.CreatedById, g.Key.CreatedBy, g.Count(), g.Sum(Value))).ToList(),
             CurrencyTotals.Of(rows.Select(s => (s.Currency, s.PaidAmount, Value(s)))),
-            money.Target));
+            money.Target,
+            RefundsIn(from, to, r => r.Kind == RefundKind.Subscription)));
     }
 
     public Task<AttendanceReportDto> GetAttendanceReportAsync(DateOnly from, DateOnly to, CancellationToken ct = default)
@@ -822,8 +878,9 @@ public sealed partial class SampleGymApi : IGymApi
             ProductTotals(rows, money),
             rows.GroupBy(s => (s.CashierId, s.CashierName)).OrderByDescending(g => g.Sum(Value))
                 .Select(g => new StaffAmount(g.Key.CashierId, g.Key.CashierName, g.Count(), g.Sum(Value))).ToList(),
-            CurrencyTotals.Of(rows.Select(s => (s.Currency, s.PaidAmount, Value(s)))),
-            money.Target));
+            CurrencyTotals.Of(rows.Where(s => !s.IsOnAccount).Select(s => (s.Currency, s.PaidAmount, Value(s)))),
+            money.Target,
+            RefundsIn(from, to, r => r.Kind == RefundKind.Sale)));
     }
 
     public Task<SettingsDto> GetSettingsAsync(CancellationToken ct = default) => Task.FromResult(settings);
@@ -1018,20 +1075,21 @@ public sealed partial class SampleGymApi : IGymApi
         Deleted: m.Deleted,
         Fields: MemberFields(m.Id));
 
-    private int StockOf(int productId) => movements.Where(m => m.ProductId == productId).Sum(m => m.Quantity);
+    private decimal StockOf(int productId) => QuantityRules.Trim(movements.Where(m => m.ProductId == productId).Sum(m => m.Quantity));
 
     private ProductDto ToDto(ProductRow p)
     {
         var category = Category(p.CategoryId);
         var stock = StockOf(p.Id);
         return new ProductDto(
-            p.Id, p.NameEn, p.NameAr, p.CategoryId, category.NameEn, category.NameAr, p.Barcode, p.Price, p.MinStock, p.IsActive, stock, stock < p.MinStock, p.PriceCurrency);
+            p.Id, p.NameEn, p.NameAr, p.CategoryId, category.NameEn, category.NameAr, p.Barcode, p.Price, p.MinStock, p.IsActive, stock, p.TracksStock && stock < p.MinStock, p.PriceCurrency,
+            p.Unit, p.IsForSale, p.TracksStock);
     }
 
     private StockLevelDto ToLevel(ProductRow p)
     {
         var stock = StockOf(p.Id);
-        return new StockLevelDto(p.Id, p.NameEn, p.NameAr, stock, p.MinStock, stock < p.MinStock);
+        return new StockLevelDto(p.Id, p.NameEn, p.NameAr, stock, p.MinStock, p.TracksStock && stock < p.MinStock);
     }
 
     /// <summary>The check-in with its repeat mark: the member's earlier admitted entries the same local day.</summary>
@@ -1103,10 +1161,12 @@ public sealed partial class SampleGymApi : IGymApi
             currency, paidAmount, rate, priceCurrency, methodId, inMonths ? 0 : length);
     }
 
-    private void AddMovement(ProductRow product, int quantity, StockMovementType type, long? saleId, string? note, DateTime at, StaffDto? by = null)
+    private void AddMovement(
+        ProductRow product, decimal quantity, StockMovementType type, long? saleId, string? note, DateTime at, StaffDto? by = null, int? warehouseId = null)
     {
         by ??= current ?? staff.First(s => s.Role == StaffRole.Cashier);
-        movements.Add(new StockMovementDto(NextId(), product.Id, product.NameEn, product.NameAr, quantity, type, saleId, note, by.FullName, at));
+        movements.Add(new StockMovementDto(NextId(), product.Id, product.NameEn, product.NameAr, quantity, type, saleId, note, by.FullName, at,
+            warehouseId ?? CafeteriaWarehouseId));
     }
 
     private ShiftDto OpenShift(StaffDto cashier, string station, decimal openingCash, DateTime at)
@@ -1120,7 +1180,7 @@ public sealed partial class SampleGymApi : IGymApi
 
     private ReceiptDto AddSale(
         StaffDto cashier, ShiftDto shift, string station, DateTime at, List<(ProductRow Product, int Quantity)> lines, decimal? cashReceived, PaymentAmount? payment = null,
-        int? methodId = null)
+        int? methodId = null, int? warehouseId = null)
     {
         var id = sales.Count == 0 ? 1 : sales.Max(s => s.Id) + 1;
         var number = sales.Count == 0 ? 1001 : sales.Max(s => s.Number) + 1;
@@ -1132,9 +1192,9 @@ public sealed partial class SampleGymApi : IGymApi
             id, number, at, station, cashier.Id, cashier.FullName, shift.Id, receiptLines, total, cashReceived, cashReceived - due.Amount,
             due.Currency, due.Amount, due.SypPerUsd, priceCurrency, PaymentMethodId: methodId);
         sales.Add(receipt);
-        foreach (var (product, quantity) in lines)
+        foreach (var (product, quantity) in lines.Where(l => l.Product.TracksStock))
         {
-            AddMovement(product, -quantity, StockMovementType.Sale, id, null, at, cashier);
+            AddMovement(product, -quantity, StockMovementType.Sale, id, null, at, cashier, warehouseId);
         }
 
         return receipt;
@@ -1146,10 +1206,18 @@ public sealed partial class SampleGymApi : IGymApi
         var money = Converter(shift.CashCurrency);
         var shiftSales = sales.Where(s => s.ShiftId == shift.Id).ToList();
         var total = shiftSales.Sum(s => ValueOf(s, money));
-        var expected = shift.OpeningCash + total;
+        var onAccount = shiftSales.Where(s => s.IsOnAccount).Sum(s => ValueOf(s, money));
+        var nonCash = shiftSales.Where(s => !s.IsOnAccount && s.CashBoxId != shift.CashBoxId).Sum(s => ValueOf(s, money));
+
+        // The expected cash: only what went through the shift's box (A1), per currency and as one value.
+        var own = cash.Where(m => m.ShiftId == shift.Id && m.CashBoxId == shift.CashBoxId && ShiftCashRules.IsShiftCash(m.Type)).ToList();
+        var others = own.Where(m => m.Type != CashMovementType.Sale).Sum(m => money.Amount(m.Currency, m.Amount, m.ExchangeRate, m.At));
+        var expected = shift.OpeningCash + total - nonCash - onAccount + others;
+        var (box, lines) = ShiftCashRules.Of(
+            shift.Opening ?? CurrencyAmounts.Of(shift.CashCurrency, shift.OpeningCash), own.Select(m => (m.Type, m.Currency, m.Amount)), shift.Counted);
         return new ShiftSummaryDto(
             shift, shiftSales.Count, total, expected, shift.ClosingCash - expected, ProductTotals(shiftSales, money),
-            CurrencyTotals.Of(shiftSales.Select(s => (s.Currency, s.PaidAmount, ValueOf(s, money)))));
+            CurrencyTotals.Of(shiftSales.Where(s => !s.IsOnAccount).Select(s => (s.Currency, s.PaidAmount, ValueOf(s, money)))), box, lines, nonCash, onAccount);
     }
 
     /// <summary>Totals in <paramref name="target"/> over the currency changes, like the server's reports.</summary>
@@ -1227,8 +1295,14 @@ public sealed partial class SampleGymApi : IGymApi
 
         public Currency PriceCurrency { get; set; } = Currency.Usd;
 
-        public int MinStock { get; set; }
+        public decimal MinStock { get; set; }
 
         public bool IsActive { get; set; } = true;
+
+        public ProductUnit Unit { get; set; }
+
+        public bool IsForSale { get; set; } = true;
+
+        public bool TracksStock { get; set; } = true;
     }
 }

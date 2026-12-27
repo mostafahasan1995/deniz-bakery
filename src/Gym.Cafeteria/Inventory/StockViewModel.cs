@@ -57,7 +57,7 @@ public sealed class StockRow : ObservableObject
 
     public decimal Price => Product.Price;
 
-    public int Stock => Product.Stock;
+    public decimal Stock => Product.Stock;
 
     public string StockText => NumberText.Format(Product.Stock);
 
@@ -423,10 +423,10 @@ public static class StockForms
     public static int? ParseChange(string? text) => ParseInt(text) is { } value and not 0 and >= -MaxQuantity and <= MaxQuantity ? value : null;
 
     /// <summary>"+24", "−2", "0" (a real minus sign; left-to-right marks keep the sign in front in Arabic).</summary>
-    public static string Signed(int value) => value switch
+    public static string Signed(decimal value) => value switch
     {
         > 0 => "‎+" + NumberText.Format(value),
-        < 0 => "‎−" + NumberText.Format(-(long)value),
+        < 0 => "‎−" + NumberText.Format(-value),
         _ => "0",
     };
 

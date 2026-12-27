@@ -45,7 +45,12 @@ public sealed record SubscriptionReportDto(
     IReadOnlyList<DayAmount> ByDay,
     IReadOnlyList<StaffAmount> ByStaff,
     CurrencyTotals? Paid = null,
-    Currency Currency = Currency.Usd);
+    Currency Currency = Currency.Usd,
+    decimal Refunds = 0)
+{
+    /// <summary>A1: the payments less the refunds given back in the period.</summary>
+    public decimal NetTotal => Total - Refunds;
+}
 
 /// <param name="Admitted">Admitted entries (every entry, repeats too).</param>
 /// <param name="ByDay">The people per day (different members) and the repeat entries.</param>
@@ -71,7 +76,12 @@ public sealed record SalesReportDto(
     IReadOnlyList<ProductSalesDto> ByProduct,
     IReadOnlyList<StaffAmount> ByCashier,
     CurrencyTotals? Paid = null,
-    Currency Currency = Currency.Usd);
+    Currency Currency = Currency.Usd,
+    decimal Refunds = 0)
+{
+    /// <summary>A1: the sales less the refunds given back in the period.</summary>
+    public decimal NetTotal => Total - Refunds;
+}
 
 /// <summary>
 /// The admin settings. <see cref="PrivateTrainingMonthlyFee"/> is in the <see cref="InputCurrency"/>; amounts in Syrian

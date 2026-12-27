@@ -49,6 +49,9 @@ public static class PermissionNames
     /// <summary>The staff attendance kiosk at reception (every employee punches there, the receptionist too).</summary>
     public const string StaffAttendance = "staff-attendance";
 
+    /// <summary>Open the reception box, count it and hand it over (A1).</summary>
+    public const string ReceptionShift = "reception.shift";
+
     // Cafeteria
 
     /// <summary>Sell, open a shift, see one's own receipts and shifts.</summary>
@@ -68,6 +71,9 @@ public static class PermissionNames
 
     /// <summary>Every cashier's sales and shifts (and closing another cashier's shift).</summary>
     public const string CafeteriaAllSales = "cafeteria.all-sales";
+
+    /// <summary>Sell on account: a staff member or another person pays later (A1).</summary>
+    public const string CafeteriaOnAccount = "cafeteria.on-account";
 
     // Admin app
 
@@ -141,6 +147,47 @@ public static class PermissionNames
     /// <summary>The profit report.</summary>
     public const string FinanceProfit = "finance.profit";
 
+    // Accounting (A1)
+
+    /// <summary>Every cash box: balances, statements, opening balances, handovers.</summary>
+    public const string AccountingBoxes = "accounting.boxes";
+
+    /// <summary>Moving money from one box to another.</summary>
+    public const string AccountingTransfers = "accounting.transfers";
+
+    /// <summary>Receipt and payment vouchers.</summary>
+    public const string AccountingVouchers = "accounting.vouchers";
+
+    /// <summary>Cancelling a voucher, transfer, bill or stock document, with a reason.</summary>
+    public const string AccountingCancel = "accounting.cancel";
+
+    /// <summary>Suppliers, their accounts and what we owe.</summary>
+    public const string AccountingSuppliers = "accounting.suppliers";
+
+    /// <summary>Purchase bills, returns and the purchases report.</summary>
+    public const string AccountingPurchases = "accounting.purchases";
+
+    /// <summary>What staff and other people owe us, and their statements.</summary>
+    public const string AccountingDebts = "accounting.debts";
+
+    /// <summary>Stock per warehouse, stock transfers, goods taken out (issue, waste).</summary>
+    public const string AccountingWarehouses = "accounting.warehouses";
+
+    /// <summary>Item cost estimates and margins.</summary>
+    public const string AccountingCosts = "accounting.costs";
+
+    /// <summary>Refunds of sales and subscriptions.</summary>
+    public const string AccountingRefunds = "accounting.refunds";
+
+    /// <summary>The profit of each section.</summary>
+    public const string AccountingSections = "accounting.sections";
+
+    /// <summary>Closing a month and opening it again.</summary>
+    public const string AccountingMonthClose = "accounting.month-close";
+
+    /// <summary>The lists of sections, cash boxes and warehouses, and the staff sections.</summary>
+    public const string AccountingSetup = "accounting.setup";
+
     // Documents (H3)
 
     /// <summary>The document templates (privacy policy, company policy, member terms, contract template): view, edit, print; the document settings; everyone's acceptances.</summary>
@@ -154,11 +201,11 @@ public static class PermissionNames
         [CheckIn, MembersView, MembersCreate, MembersRenew, MembersEdit, MembersQr, PrivateTrainers, StaffAttendance];
 
     /// <summary>What the Receptionist position gets (the migration and a new database): the Reception app and the H1 names.</summary>
-    public static IReadOnlyList<string> ReceptionistDefaults { get; } = [AppReception, .. Reception];
+    public static IReadOnlyList<string> ReceptionistDefaults { get; } = [AppReception, .. Reception, ReceptionShift];
 
     /// <summary>What the Cashier position gets (what the Cashier role could do before H2).</summary>
     public static IReadOnlyList<string> CashierDefaults { get; } =
-        [AppCafeteria, CafeteriaSell, CafeteriaShiftClose, CafeteriaStock, CafeteriaItems];
+        [AppCafeteria, CafeteriaSell, CafeteriaShiftClose, CafeteriaStock, CafeteriaItems, CafeteriaOnAccount];
 
     /// <summary>H1 compatibility (the H1 Permissions page until the stage 2 screen): the reception names the compatibility endpoint sets.</summary>
     public static bool IsGrantable(StaffRole role, string name) => role == StaffRole.Reception && Reception.Contains(name);
@@ -210,6 +257,7 @@ public static class PermissionCatalog
     public const string GroupAdmin = "admin";
     public const string GroupHr = "hr";
     public const string GroupFinance = "finance";
+    public const string GroupAccounting = "accounting";
     public const string GroupDocuments = "documents";
 
     public static IReadOnlyList<PermissionInfo> All { get; } =
@@ -227,6 +275,7 @@ public static class PermissionCatalog
         new(PermissionNames.MembersDelete, PermissionApp.Reception, GroupReception, "Delete and restore members", "حذف المشتركين واستعادتهم"),
         new(PermissionNames.PrivateTrainers, PermissionApp.Reception, GroupReception, "Private trainers and their clients", "المدربون الخاصون وعملاؤهم"),
         new(PermissionNames.StaffAttendance, PermissionApp.Reception, GroupReception, "Staff attendance kiosk at reception", "جهاز حضور الموظفين في الاستقبال"),
+        new(PermissionNames.ReceptionShift, PermissionApp.Reception, GroupReception, "Open, count and hand over the reception cash box", "فتح صندوق الاستقبال وجرده وتسليمه"),
 
         new(PermissionNames.CafeteriaSell, PermissionApp.Cafeteria, GroupCafeteria, "Sell and open a shift", "البيع وفتح وردية"),
         new(PermissionNames.CafeteriaShiftClose, PermissionApp.Cafeteria, GroupCafeteria, "Close the shift", "إغلاق الوردية"),
@@ -234,6 +283,7 @@ public static class PermissionCatalog
         new(PermissionNames.CafeteriaStockCount, PermissionApp.Cafeteria, GroupCafeteria, "Stock counts", "جرد المخزون"),
         new(PermissionNames.CafeteriaItems, PermissionApp.Cafeteria, GroupCafeteria, "Cafeteria items, categories and prices", "أصناف الكافتيريا وفئاتها وأسعارها"),
         new(PermissionNames.CafeteriaAllSales, PermissionApp.Cafeteria, GroupCafeteria, "Every cashier's sales and shifts", "مبيعات وورديات جميع الكاشيرية"),
+        new(PermissionNames.CafeteriaOnAccount, PermissionApp.Cafeteria, GroupCafeteria, "Sell on account (pay later)", "البيع على الحساب (الدفع لاحقًا)"),
 
         new(PermissionNames.Dashboard, PermissionApp.Admin, GroupAdmin, "Dashboard and station alerts", "لوحة التحكم وتنبيهات الأجهزة"),
         new(PermissionNames.Plans, PermissionApp.Admin, GroupAdmin, "Plans and prices", "الخطط والأسعار"),
@@ -259,6 +309,20 @@ public static class PermissionCatalog
         new(PermissionNames.FinancePayroll, PermissionApp.Admin, GroupFinance, "Payroll and payslips", "كشف الرواتب وقسائم الراتب"),
         new(PermissionNames.FinanceExpenses, PermissionApp.Admin, GroupFinance, "Expenses", "المصاريف"),
         new(PermissionNames.FinanceProfit, PermissionApp.Admin, GroupFinance, "Profit", "الأرباح"),
+
+        new(PermissionNames.AccountingBoxes, PermissionApp.Admin, GroupAccounting, "Cash boxes, balances and statements", "الصناديق وأرصدتها وكشوفها"),
+        new(PermissionNames.AccountingTransfers, PermissionApp.Admin, GroupAccounting, "Transfers between cash boxes", "التحويل بين الصناديق"),
+        new(PermissionNames.AccountingVouchers, PermissionApp.Admin, GroupAccounting, "Receipt and payment vouchers", "سندات القبض والدفع"),
+        new(PermissionNames.AccountingCancel, PermissionApp.Admin, GroupAccounting, "Cancel vouchers, transfers, bills and stock documents", "إلغاء السندات والتحويلات والفواتير ومستندات المخزون"),
+        new(PermissionNames.AccountingSuppliers, PermissionApp.Admin, GroupAccounting, "Suppliers and what we owe", "الموردون وما علينا لهم"),
+        new(PermissionNames.AccountingPurchases, PermissionApp.Admin, GroupAccounting, "Purchase bills and returns", "فواتير الشراء والمرتجعات"),
+        new(PermissionNames.AccountingDebts, PermissionApp.Admin, GroupAccounting, "What others owe us", "ما لنا على الآخرين"),
+        new(PermissionNames.AccountingWarehouses, PermissionApp.Admin, GroupAccounting, "Warehouses: stock, transfers, issue and waste", "المستودعات: المخزون والنقل والإخراج والتالف"),
+        new(PermissionNames.AccountingCosts, PermissionApp.Admin, GroupAccounting, "Item costs and margins", "تكلفة الأصناف وهامشها"),
+        new(PermissionNames.AccountingRefunds, PermissionApp.Admin, GroupAccounting, "Refunds", "المبالغ المستردة"),
+        new(PermissionNames.AccountingSections, PermissionApp.Admin, GroupAccounting, "Section profit", "ربح الأقسام"),
+        new(PermissionNames.AccountingMonthClose, PermissionApp.Admin, GroupAccounting, "Close and reopen a month", "إغلاق الشهر وإعادة فتحه"),
+        new(PermissionNames.AccountingSetup, PermissionApp.Admin, GroupAccounting, "Sections, cash boxes and warehouses (setup)", "إعداد الأقسام والصناديق والمستودعات"),
 
         new(PermissionNames.Documents, PermissionApp.Admin, GroupDocuments, "Documents: templates, printing, acceptances", "الوثائق: النماذج والطباعة والموافقات"),
         new(PermissionNames.DocumentsContracts, PermissionApp.Admin, GroupDocuments, "Staff contracts", "عقود الموظفين"),

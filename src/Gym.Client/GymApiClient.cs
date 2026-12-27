@@ -566,8 +566,8 @@ public sealed partial class GymApiClient(HttpClient http) : IGymApi, ISyncTransp
     public Task<ExpenseDto> UpdateExpenseAsync(long id, SaveExpenseRequest request, CancellationToken ct = default) =>
         SendAsync<ExpenseDto>(HttpMethod.Put, FormattableString.Invariant($"api/expenses/{id}"), request, ct);
 
-    public Task DeleteExpenseAsync(long id, CancellationToken ct = default) =>
-        SendAsync(HttpMethod.Delete, FormattableString.Invariant($"api/expenses/{id}"), null, ct);
+    public Task DeleteExpenseAsync(long id, string? reason = null, CancellationToken ct = default) =>
+        SendAsync(HttpMethod.Delete, FormattableString.Invariant($"api/expenses/{id}") + Query(("reason", reason)), null, ct);
 
     public Task<ProfitReportDto> GetProfitReportAsync(DateOnly from, DateOnly to, CancellationToken ct = default) =>
         GetAsync<ProfitReportDto>("api/reports/profit" + Query(("from", from), ("to", to)), ct);

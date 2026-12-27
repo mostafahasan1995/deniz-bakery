@@ -454,7 +454,7 @@ public partial class DashboardPage : PageView
         ExpiringEmpty.Visibility = expiring.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
 
         // Low stock
-        var low = d.LowStock.OrderBy(l => l.MinStock == 0 ? 1 : (double)l.Stock / l.MinStock).ThenBy(l => l.NameEn, StringComparer.OrdinalIgnoreCase)
+        var low = d.LowStock.OrderBy(l => l.MinStock == 0 ? 1 : (double)(l.Stock / l.MinStock)).ThenBy(l => l.NameEn, StringComparer.OrdinalIgnoreCase)
             .Select(l => new LowRow(
                 language == AppLanguage.Arabic ? l.NameAr : l.NameEn,
                 DashboardText.LeftOfMin.Format(language, NumberText.Format(l.Stock), NumberText.Format(l.MinStock)),

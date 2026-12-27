@@ -129,7 +129,7 @@ public sealed class StockCountService(GymDbContext db, GymClock clock, SettingsS
             db.StockCountLines.Add(line);
         }
 
-        line.CountedQuantity = request.CountedQuantity;
+        line.CountedQuantity = (int?)request.CountedQuantity;
         line.CountedAt = request.CountedQuantity is null ? null : clock.UtcNow;
         line.CountedById = request.CountedQuantity is null ? null : staffId;
         await db.SaveChangesAsync(ct);

@@ -164,7 +164,16 @@ public sealed partial class SampleGymApi
             throw new GymApiException(HttpStatusCode.Conflict, "payroll_paid", "This month's payroll is already paid.");
         }
 
-        return Task.FromResult(PayMonth(year, month, request.PaidOn ?? Today, request.Note, Me.FullName, DateTime.UtcNow));
+        CheckMonthOpen(request.PaidOn ?? Today);
+        var paid = PayMonth(year, month, request.PaidOn ?? Today, request.Note, Me.FullName, DateTime.UtcNow);
+        if (request.CashBoxId is { } boxId && paid.TotalToPay != 0)
+        {
+            Link(
+                Move(Box(boxId).Id, paid.PaidOn!.Value, paid.PaidAt!.Value, CashMovementType.Payroll, paid.Currency, -paid.TotalToPay, FormattableString.Invariant($"{month:D2}/{year}"), Me),
+                m => m with { ExpenseId = paid.ExpenseId });
+        }
+
+        return Task.FromResult(paid);
     }
 
     public Task<PayslipDto> GetPayslipAsync(int year, int month, int staffId, CancellationToken ct = default)
@@ -217,8 +226,10 @@ public sealed partial class SampleGymApi
     public Task<ExpenseDto> CreateExpenseAsync(SaveExpenseRequest request, CancellationToken ct = default)
     {
         ArgumentNullException.ThrowIfNull(request);
+        CheckMonthOpen(request.Date);
         var expense = NewExpense(NextId(), request, Me.FullName, DateTime.UtcNow);
         expenses.Add(expense);
+        RecordCash(expense);
         return Task.FromResult(expense);
     }
 
@@ -226,14 +237,21 @@ public sealed partial class SampleGymApi
     {
         ArgumentNullException.ThrowIfNull(request);
         var old = ManualExpense(id);
+        CheckMonthOpen(old.Date);
+        CheckMonthOpen(request.Date);
         var expense = NewExpense(id, request, old.CreatedBy, old.CreatedAt);
         expenses[expenses.IndexOf(old)] = expense;
+        ReverseAll(m => m.ExpenseId == id, "Expense changed");
+        RecordCash(expense);
         return Task.FromResult(expense);
     }
 
-    public Task DeleteExpenseAsync(long id, CancellationToken ct = default)
+    public Task DeleteExpenseAsync(long id, string? reason = null, CancellationToken ct = default)
     {
-        expenses.Remove(ManualExpense(id));
+        var expense = ManualExpense(id);
+        CheckMonthOpen(expense.Date);
+        expenses.Remove(expense);
+        ReverseAll(m => m.ExpenseId == id, Clean(reason) ?? "Expense deleted");
         return Task.CompletedTask;
     }
 
@@ -242,8 +260,8 @@ public sealed partial class SampleGymApi
         var target = settings.InputCurrency;
         var money = Converter(target);
         decimal Paid(SubscriptionKind kind, DateOnly a, DateOnly b) =>
-            subscriptions.Where(s => s.Kind == kind && InRange(s.CreatedAt, a, b)).Sum(s => ValueOf(s, money));
-        decimal CafeteriaIn(DateOnly a, DateOnly b) => sales.Where(s => InRange(s.At, a, b)).Sum(s => ValueOf(s, money));
+            subscriptions.Where(s => s.Kind == kind && InRange(s.CreatedAt, a, b)).Sum(s => ValueOf(s, money)) - RefundsIn(a, b, r => IsRefundOf(r, kind));
+        decimal CafeteriaIn(DateOnly a, DateOnly b) => sales.Where(s => InRange(s.At, a, b)).Sum(s => ValueOf(s, money)) - RefundsIn(a, b, r => r.Kind == RefundKind.Sale);
         decimal Spent(ExpenseDto x) => In(target, x.Amount, x.Currency, x.CreatedAt);
         var inRange = expenses.Where(x => x.Date >= from && x.Date <= to).ToList();
         var byCategory = inRange
@@ -260,12 +278,12 @@ public sealed partial class SampleGymApi
             var b = end > to ? to : end;
             months.Add(new ProfitMonthDto(
                 month.Year, month.Month, Paid(SubscriptionKind.Membership, a, b), Paid(SubscriptionKind.PrivateTraining, a, b), CafeteriaIn(a, b),
-                inRange.Where(x => x.Date >= a && x.Date <= b).Sum(Spent)));
+                inRange.Where(x => x.Date >= a && x.Date <= b).Sum(Spent), PurchasesIn(a, b), RefundsIn(a, b, _ => true)));
         }
 
         return Task.FromResult(new ProfitReportDto(
             from, to, target, Paid(SubscriptionKind.Membership, from, to), Paid(SubscriptionKind.PrivateTraining, from, to), CafeteriaIn(from, to),
-            byCategory, months));
+            byCategory, months, PurchasesIn(from, to), RefundsIn(from, to, _ => true), StockValue(), RawMaterials(from, to)));
     }
 
     // The payroll rules (the server's), computed from the sample's rows.
@@ -280,7 +298,7 @@ public sealed partial class SampleGymApi
 
         var (from, to) = MonthRange(year, month);
         var currency = settings.InputCurrency;
-        var lines = PayrollPeople(from, to).Select(e => PayrollLine(e, from, to, currency)).OrderBy(l => l.StaffName, StringComparer.Ordinal).ToList();
+        var lines = PayrollPeople(from, to).Select(e => WithDebt(PayrollLine(e, from, to, currency), year, month, currency)).OrderBy(l => l.StaffName, StringComparer.Ordinal).ToList();
         return new PayrollDto(year, month, from, to, PayrollStatus.Draft, currency, lines);
     }
 
@@ -295,6 +313,7 @@ public sealed partial class SampleGymApi
         expenses.Add(expense);
         var paid = draft with { Status = PayrollStatus.Paid, PaidAt = at, PaidBy = by, PaidOn = paidOn, ExpenseId = expense.Id, Note = note };
         paidPayrolls[(year, month)] = paid;
+        SettleDebts(paid, paidOn, at);
         return paid;
     }
 
@@ -425,9 +444,21 @@ public sealed partial class SampleGymApi
         }
 
         return new ExpenseDto(
-            id, category.Id, category.NameEn, category.NameAr, request.Date, CurrencyRules.Round(request.Amount, settings.InputCurrency), settings.InputCurrency,
+            id, category.Id, category.NameEn, category.NameAr, request.Date, CurrencyRules.Round(request.Amount, request.Currency ?? settings.InputCurrency),
+            request.Currency ?? settings.InputCurrency,
             string.IsNullOrWhiteSpace(request.Note) ? null : request.Note.Trim(), createdBy, createdAt,
-            PaymentMethodId: MethodOf(new PaymentRequest(PaymentMethodId: request.PaymentMethodId)));
+            PaymentMethodId: MethodOf(new PaymentRequest(PaymentMethodId: request.PaymentMethodId)), SectionId: request.SectionId, CashBoxId: request.CashBoxId);
+    }
+
+    /// <summary>An expense paid from a box leaves it (A1).</summary>
+    private void RecordCash(ExpenseDto expense)
+    {
+        if (expense.CashBoxId is { } boxId)
+        {
+            Link(
+                Move(Box(boxId).Id, expense.Date, expense.CreatedAt, CashMovementType.Expense, expense.Currency, -expense.Amount, expense.Note ?? expense.CategoryNameAr, Me),
+                m => m with { ExpenseId = expense.Id });
+        }
     }
 
     private ExpenseDto ManualExpense(long id)

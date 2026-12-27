@@ -171,10 +171,17 @@ public sealed partial class SampleGymApi
         SeedListData();
         SeedDocuments();
         SeedStaffPhotos();
+        SeedAccounting();
     }
 
     private void SeedCafeteria(Random random)
     {
+        warehouses.AddRange(
+        [
+            new(1, AccountingCodes.Main, "Main warehouse", "المستودع الرئيسي", true, 1, true),
+            new(2, AccountingCodes.Bar, "Bar warehouse", "مستودع البار", false, 2, true),
+            new(CafeteriaWarehouseId, AccountingCodes.Cafeteria, "Cafeteria warehouse", "مستودع الكافتيريا", false, 3, true),
+        ]);
         categories.AddRange(
         [
             new(1, "Drinks", "مشروبات", 1, true),
@@ -296,13 +303,13 @@ public sealed partial class SampleGymApi
             }
         }
 
-        // The closed shifts counted their cash (one was $2 short).
+        // The closed shifts counted their cash (SeedAccounting counts it per currency, one $2 short).
         for (var i = 0; i < shifts.Count; i++)
         {
             if (shifts[i].ClosedAt is not null)
             {
                 var expected = shifts[i].OpeningCash + sales.Where(s => s.ShiftId == shifts[i].Id).Sum(s => s.Total);
-                shifts[i] = shifts[i] with { ClosingCash = i == 2 ? expected - 2m : expected };
+                shifts[i] = shifts[i] with { ClosingCash = expected };
             }
         }
     }

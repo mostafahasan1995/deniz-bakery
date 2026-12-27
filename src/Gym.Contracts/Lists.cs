@@ -39,15 +39,16 @@ public sealed record LeaveTypeDto(
 
 public sealed record SaveLeaveTypeRequest(string NameEn, string NameAr, bool Paid = true, bool FromAnnualBalance = false, int SortOrder = 0, bool IsActive = true);
 
-/// <summary>A payment method (<see cref="Code"/> <c>cash</c>, <c>card</c>, <c>transfer</c> for the built-in ones). Cash stays active.</summary>
-public sealed record PaymentMethodDto(int Id, string? Code, string NameEn, string NameAr, int SortOrder, bool IsActive)
+/// <summary>A payment method (<see cref="Code"/> <c>cash</c>, <c>card</c>, <c>transfer</c> for the built-in ones). Cash stays active. <see cref="CashBoxId"/> (A1): the bank box a payment that is not cash goes to (null: the Bank box).</summary>
+public sealed record PaymentMethodDto(int Id, string? Code, string NameEn, string NameAr, int SortOrder, bool IsActive, int? CashBoxId = null)
 {
     public bool IsBuiltIn => Code is not null;
 
     public bool IsCash => Code == PaymentMethodCodes.Cash;
 }
 
-public sealed record SavePaymentMethodRequest(string NameEn, string NameAr, int SortOrder = 0, bool IsActive = true);
+/// <summary>A new or edited payment method (a null <see cref="CashBoxId"/> keeps the one it has).</summary>
+public sealed record SavePaymentMethodRequest(string NameEn, string NameAr, int SortOrder = 0, bool IsActive = true, int? CashBoxId = null);
 
 /// <summary>One choice of a choice field: a stable key (the stored value) and its labels.</summary>
 public sealed record CustomFieldOptionDto(string Key, string LabelEn, string LabelAr);

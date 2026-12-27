@@ -518,7 +518,7 @@ public sealed partial class LocalFirstGymApi : ILocalFirstApi, IAsyncDisposable
     public async Task<StockLevelDto> AdjustStockAsync(StockAdjustmentRequest request, CancellationToken ct = default)
     {
         ArgumentNullException.ThrowIfNull(request);
-        int? countedDelta = null;
+        decimal? countedDelta = null;
         if (request.CountedQuantity is { } counted && request.Delta is null)
         {
             countedDelta = counted - (await LevelAsync(request.ProductId, ct)).Stock;

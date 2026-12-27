@@ -96,6 +96,11 @@ public sealed partial class SampleGymApi
         foreach (var product in products.Where(p => p.PriceCurrency != to))
         {
             product.Price = Convert(product.Price, product.PriceCurrency);
+            if (productCosts.TryGetValue(product.Id, out var cost))
+            {
+                productCosts[product.Id] = Convert(cost, product.PriceCurrency);
+            }
+
             product.PriceCurrency = to;
             productsConverted++;
         }

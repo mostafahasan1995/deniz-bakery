@@ -46,11 +46,18 @@ public static class SyncOpKinds
     /// <summary>A member's acceptance of a document or a staff acknowledgement, recorded on a Reception PC (H3, also offline; <see cref="AcceptDocumentRequest"/> with its id).</summary>
     public const string DocumentAccept = "document.accept";
 
+    /// <summary>The reception box opened on a Reception PC (A1, also offline; <see cref="OpenShiftRequest"/>).</summary>
+    public const string ReceptionShiftOpen = "reception.shift.open";
+
+    /// <summary>The reception box counted and closed on a Reception PC (A1, also offline; <see cref="ShiftCloseOp"/>).</summary>
+    public const string ReceptionShiftClose = "reception.shift.close";
+
     /// <summary>The scope an operation belongs to (who may send it), or null for an unknown kind.</summary>
     public static string? ScopeOf(string? kind) => kind switch
     {
         CheckIn or MemberCreate or MemberUpdate or MemberRenew or MemberQr or MemberPhoto or TrainerLink or TrainerUnlink or TrainerService
-            or AttendancePunch or MemberDelete or MemberRestore or DocumentAccept => SyncScopeNames.Reception,
+            or AttendancePunch or MemberDelete or MemberRestore or DocumentAccept
+            or ReceptionShiftOpen or ReceptionShiftClose => SyncScopeNames.Reception,
         SaleCreate or StockIn or StockAdjust or ShiftOpen or ShiftClose => SyncScopeNames.Cafeteria,
         _ => null,
     };
@@ -163,7 +170,7 @@ public sealed record SaleCreateOp(CreateSaleRequest Sale, string? LocalNumber = 
 /// when the person counted. Applied at once (online) the counted quantity is set; applied later (made offline, or the
 /// server did not answer in time) the change is used, so sales on the other till meanwhile are not wiped out.
 /// </summary>
-public sealed record StockAdjustOp(StockAdjustmentRequest Adjustment, int? CountedDelta = null)
+public sealed record StockAdjustOp(StockAdjustmentRequest Adjustment, decimal? CountedDelta = null)
 {
     /// <summary>The correction to apply: the counted change when the operation is applied late (<paramref name="offline"/>).</summary>
     public StockAdjustmentRequest For(bool offline) =>
@@ -202,6 +209,9 @@ public static class AlertKinds
     /// shift. Detail: <c>shift=;count=;total=;currency=</c>, one alert per closed shift, till and currency.
     /// </summary>
     public const string SalesAfterShiftClose = "sales_after_shift_close";
+
+    /// <summary>A1: work a station sent late is dated in a month the manager closed: it was accepted. Detail: <c>month=yyyy-MM</c>.</summary>
+    public const string LateInClosedMonth = "late_in_closed_month";
 }
 
 /// <summary>An alert for the admin (Admin app, Dashboard).</summary>
