@@ -1,6 +1,6 @@
 using Gym.Admin.Logic;
 using Gym.Admin.Pages;
-using Gym.Client;
+using Gym.Client.Sample;
 using Gym.Contracts;
 using Gym.Domain;
 using Gym.UI;

@@ -109,6 +109,30 @@ public sealed class AccountingGoodsTests(ApiFactory fx) : IClassFixture<ApiFacto
         Assert.Equal(-25m, (await admin.GetSuppliersAsync()).Single(s => s.Id == supplier.Id).Balance.Usd); // 20 − 45 paid: our credit
     }
 
+    /// <summary>The owner's example: a bill of 3,000,000, 2,000,000 paid, 1,000,000 left, then paid off.</summary>
+    [Fact]
+    public async Task A_bill_of_three_million_is_paid_two_and_then_one()
+    {
+        var admin = await fx.AdminAsync();
+        var box = await BoxAsync(admin);
+        var item = await ItemAsync(admin);
+        var supplier = await admin.CreateSupplierAsync(new SaveSupplierRequest("Supplier " + Guid.NewGuid().ToString("N")[..6]));
+        var bill = (await admin.CreatePurchaseBillAsync(new CreatePurchaseBillRequest(supplier.Id, Currency.Syp, Main, [new(item.Id, 30m, 100_000m)]))).Item;
+        Assert.Equal((3_000_000m, 0m, 3_000_000m), (bill.Total, bill.Paid, bill.Remaining));
+
+        await admin.CreateVoucherAsync(new CreateVoucherRequest(VoucherPurpose.SupplierPayment, box, Currency.Syp, 2_000_000m, BillId: bill.Id));
+        bill = await admin.GetPurchaseAsync(bill.Id);
+        Assert.Equal((2_000_000m, 1_000_000m, false), (bill.Paid, bill.Remaining, bill.Summary.IsPaid));
+        Assert.Equal(1_000_000m, (await admin.GetSuppliersAsync()).Single(s => s.Id == supplier.Id).Balance.Syp);
+
+        await admin.CreateVoucherAsync(new CreateVoucherRequest(VoucherPurpose.SupplierPayment, box, Currency.Syp, 1_000_000m, BillId: bill.Id));
+        bill = await admin.GetPurchaseAsync(bill.Id);
+        Assert.Equal((0m, true, 2), (bill.Remaining, bill.Summary.IsPaid, bill.Payments.Count));
+        Assert.DoesNotContain(await admin.GetPurchasesAsync(unpaidOnly: true), p => p.Id == bill.Id);
+        Assert.Equal(-3_000_000m, (await admin.GetCashBoxesAsync()).Single(b => b.Id == box).Balance.Syp);
+        Assert.True((await admin.GetSuppliersAsync()).Single(s => s.Id == supplier.Id).Balance.IsZero);
+    }
+
     [Fact]
     public async Task Purchases_are_a_cost_on_the_bill_day_paid_or_not_and_the_sections_add_up()
     {
@@ -223,6 +247,11 @@ public sealed class AccountingGoodsTests(ApiFactory fx) : IClassFixture<ApiFacto
             var expense = Assert.Single(await admin.GetExpensesAsync(fx.Today, fx.Today), x => x.Id == paid.ExpenseId);
             Assert.Equal(Math.Max(0, paid.TotalNet), expense.Amount);
             Assert.Equal("payroll_paid", await CodeAsync(() => admin.SetPayrollDebtAsync(2026, 9, staff.Id, new SetPayrollDebtRequest(0m))));
+
+            // The next month proposes only what is left: nothing is taken twice.
+            fx.Time.SetToday(new DateOnly(2026, 10, 20));
+            var next = Of(await admin.GetPayrollAsync(2026, 10));
+            Assert.Equal((35m, Math.Min(35m, Math.Max(0, next.Net))), (next.Debt!.Usd, next.DebtDeduction));
         }
         finally
         {
