@@ -667,9 +667,20 @@ Second round, asked by the owner on 2026-12-27 after the review of A1: the boxes
 
 **Goods movement** (`GET reports/goods`, `accounting.warehouses`): one warehouse over days, per item: opening, bought (goods entered without a bill too), received and from where, brought back by customers, sold, issued, wasted, returned to the supplier, sent, count differences, closing. It is built from the stock movements by the day they were really made, so opening + in − out is always the closing stock: a document dated back shows on the day it was entered, a cancelled one goes back on the day of the cancel. Consumed = sold − brought back + issued + wasted + missing at counts. Values are at the last purchase cost, else the typed one.
 
+**Screens: Admin app** (and the Management group of the Reception)
+- `cash-boxes`: the total of all boxes on top; the first line, "All boxes together", shows every movement with filters (box, kind, employee, text) and the totals by kind, the transfers between boxes said apart; print and export follow the filter. A line opens its document, a sale its receipt. "Empty the boxes" is here and on the new page.
+- `cash-collections` (`accounting.transfers`): the past ones with their differences, and the form (`CollectionDialog`, logic in `CollectionForm`): one table, pounds over dollars, by the system / counted / taken / stays / difference and the totals. It opens with every cash box chosen and everything taken; a bank box is chosen by hand; "Only count" takes nothing. Taking more than was counted is a warning. The count is sent only when somebody typed it, so a sale made while the form is open is not read as missing cash; what is taken is sent as shown. After saving, the official receipt (A4) opens with a line to sign for each employee who gave money and for who took it.
+- `section-profit` is named "Section income and costs" with a Net and a column for the goods from and to other sections; "profit" is said only of the whole gym. `warehouses` has a third tab, the goods movement: quantity or value, raw materials or items for sale. The screen puts returns off the sales and used with damaged; paper and file have every column apart.
+
+**Screens: stations**
+- **Refund at the till**: the button is on the Receipts page only with `cafeteria.refund` and a sale the server knows. No box and no balance is shown. The refund's receipt names the employee; the shift screen and the shift report have a line for the refunds. The logic and texts are shared with the Admin app (`Gym.UI/Station`: `SaleRefunds`, `RefundText`, `RefundLineRow`). A cashier sees their own sales in that list, as before, so a colleague's sale is refunded by management.
+- **Opening a shift** shows what the system says is in the box and the difference while typing; the difference at the opening stays on the shift screen, the close and the printed report.
+
 **Data model** (migration `AccountingA2`): `cash_collections` + `cash_collection_lines`, `cash_movements.collection_id`; on `stock_document_lines` `unit_cost`, `cost_amount`, `cost_currency`, `cost_rate`, `from_section_id`, `to_section_id`. Reset data deletes the collections.
 
-**Tests**: `AccountingA2Tests` (API), `AccountingSyncTests` (what left the box between two shifts), `AccountingMigrationTests`, `DataResetTests`, `SampleAccountingTests`.
+**Tests**: `AccountingA2Tests` (API), `AccountingSyncTests` (what left the box between two shifts), `AccountingMigrationTests`, `DataResetTests`, `SampleAccountingTests`; screens: `CollectionScreensTests`, `RefundAtTillTests`, `ShiftDeskTests`, `AccountingTablesTests`.
+
+**Smoke screenshots**: Admin `cash-boxes-all`, `-all-filtered`, `-all-kinds`, `-sale`, `cash-collections`, `-new`, `-receipt`, `-syp`, `warehouses-goods`, `-goods-value`; Cafeteria `receipts-refund`, `receipts-refunded`, `shift-close-refund`, `shift-open-offline`, `shift-opened-short`; Reception `shift-open-offline`.
 
 ## UI and theme (TITANFIT)
 
