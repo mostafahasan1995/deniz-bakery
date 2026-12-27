@@ -67,6 +67,8 @@ internal static class AccountingEndpoints
             service.SetOpeningBalanceAsync(id, request, user.StaffId(), ct)).RequirePermission(PermissionNames.AccountingSetup);
         group.MapGet("/cash-boxes/{id:int}/statement", (int id, DateOnly from, DateOnly to, CashBoxService service, CancellationToken ct) =>
             service.StatementAsync(id, from, to, ct)).RequirePermission(PermissionNames.AccountingBoxes);
+        group.MapGet("/cash-log", (DateOnly from, DateOnly to, int? cashBoxId, CashMovementType? type, int? staffId, string? text, CashLogService service, CancellationToken ct) =>
+            service.LogAsync(from, to, cashBoxId, type, staffId, text, ct)).RequirePermission(PermissionNames.AccountingBoxes);
         group.MapGet("/handovers", (DateOnly from, DateOnly to, int? cashBoxId, CashBoxService service, ShiftService shifts, CancellationToken ct) =>
             service.HandoversAsync(from, to, cashBoxId, shifts, ct)).RequirePermission(PermissionNames.AccountingBoxes);
 
@@ -96,6 +98,19 @@ internal static class AccountingEndpoints
         group.MapPost("/cash-transfers/{id:int}/cancel", (int id, CancelRequest request, ClaimsPrincipal user, CashBoxService service, CancellationToken ct) =>
             service.CancelTransferAsync(id, request, user.StaffId(), ct)).RequirePermission(PermissionNames.AccountingCancel);
 
+        // A2: the boxes counted and emptied into one box, as one record.
+        group.MapGet("/cash-collections", (DateOnly from, DateOnly to, int? cashBoxId, CashCollectionService service, CancellationToken ct) =>
+            service.ListAsync(from, to, cashBoxId, ct)).RequirePermission(PermissionNames.AccountingTransfers, PermissionNames.AccountingBoxes);
+        group.MapGet("/cash-collections/{id:int}", (int id, CashCollectionService service, CancellationToken ct) => service.GetAsync(id, ct))
+            .RequirePermission(PermissionNames.AccountingTransfers, PermissionNames.AccountingBoxes);
+        group.MapPost("/cash-collections", async (CreateCashCollectionRequest request, ClaimsPrincipal user, CashCollectionService service, CancellationToken ct) =>
+        {
+            var result = await service.CreateAsync(request, user.StaffId(), ct);
+            return Results.Created($"/api/accounting/cash-collections/{result.Item.Id}", result);
+        }).RequirePermission(PermissionNames.AccountingTransfers);
+        group.MapPost("/cash-collections/{id:int}/cancel", (int id, CancelRequest request, ClaimsPrincipal user, CashCollectionService service, CancellationToken ct) =>
+            service.CancelAsync(id, request, user.StaffId(), ct)).RequirePermission(PermissionNames.AccountingCancel);
+
         group.MapGet("/vouchers", (DateOnly from, DateOnly to, VoucherKind? kind, VoucherPurpose? purpose, int? cashBoxId, VoucherService service, CancellationToken ct) =>
             service.ListAsync(from, to, kind, purpose, cashBoxId, ct)).RequirePermission(PermissionNames.AccountingVouchers);
         group.MapGet("/vouchers/{id:int}", (int id, VoucherService service, CancellationToken ct) => service.GetAsync(id, ct))
@@ -111,13 +126,15 @@ internal static class AccountingEndpoints
         group.MapGet("/refunds", (DateOnly from, DateOnly to, RefundKind? kind, RefundService service, CancellationToken ct) => service.ListAsync(from, to, kind, ct))
             .RequirePermission(PermissionNames.AccountingRefunds);
         group.MapGet("/refunds/sales/{saleId:long}", (long saleId, RefundService service, CancellationToken ct) => service.OfSaleAsync(saleId, ct))
-            .RequirePermission(PermissionNames.AccountingRefunds);
-        group.MapPost("/refunds/sales/{saleId:long}", async (long saleId, RefundSaleRequest request, ClaimsPrincipal user, RefundService service, StockService stock, LiveUpdates live, CancellationToken ct) =>
+            .RequirePermission(PermissionNames.AccountingRefunds, PermissionNames.CafeteriaRefund);
+
+        // With only cafeteria.refund (A2) the money leaves the box of the login's own open shift, whatever the request says.
+        group.MapPost("/refunds/sales/{saleId:long}", async (long saleId, RefundSaleRequest request, HttpContext http, RefundService service, StockService stock, LiveUpdates live, CancellationToken ct) =>
         {
-            var result = await service.RefundSaleAsync(saleId, request, user.StaffId(), ct);
+            var result = await service.RefundSaleAsync(saleId, request, http.User.StaffId(), tillOnly: !await http.AllowsAsync(PermissionNames.AccountingRefunds), ct);
             await AnnounceAsync(live, stock, result.Item.Lines!.Select(l => l.ProductId), ct);
             return Results.Created("/api/accounting/refunds", result);
-        }).RequirePermission(PermissionNames.AccountingRefunds);
+        }).RequirePermission(PermissionNames.AccountingRefunds, PermissionNames.CafeteriaRefund);
         group.MapPost("/refunds/subscriptions/{id:int}", async (int id, RefundSubscriptionRequest request, ClaimsPrincipal user, RefundService service, LiveUpdates live, CancellationToken ct) =>
         {
             var result = await service.RefundSubscriptionAsync(id, request, user.StaffId(), ct);
@@ -224,6 +241,8 @@ internal static class AccountingEndpoints
             await service.ReportAsync(from, to, await MoneyAsync(settings, currencies, ct), ct)).RequirePermission(PermissionNames.AccountingPurchases);
         group.MapGet("/reports/sections", (DateOnly from, DateOnly to, SectionReportService service, CancellationToken ct) => service.ProfitAsync(from, to, ct))
             .RequirePermission(PermissionNames.AccountingSections);
+        group.MapGet("/reports/goods", async (int warehouseId, DateOnly from, DateOnly to, bool? forSale, WarehouseService service, SettingsService settings, CurrencyService currencies, CancellationToken ct) =>
+            await service.GoodsAsync(warehouseId, from, to, forSale, await MoneyAsync(settings, currencies, ct), ct)).RequirePermission(PermissionNames.AccountingWarehouses);
         group.MapGet("/months", (SectionReportService service, CancellationToken ct) => service.MonthsAsync(ct)).RequirePermission(PermissionNames.AccountingMonthClose);
         group.MapPost("/months/{year:int}/{month:int}/close", (int year, int month, MonthCloseRequest request, ClaimsPrincipal user, SectionReportService service, CancellationToken ct) =>
             service.CloseAsync(year, month, request, user.StaffId(), ct)).RequirePermission(PermissionNames.AccountingMonthClose);

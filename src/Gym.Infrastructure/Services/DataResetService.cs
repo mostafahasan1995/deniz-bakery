@@ -39,7 +39,8 @@ public static class DataResetPlan
         new("member_changes"),
         new("sync_operations"),
 
-        // A1, the money and goods records: refunds, debts, cash movements (every box holds 0 again), transfers, expenses and
+        // A1, the money and goods records: refunds, debts, cash movements (every box holds 0 again), transfers, the collections
+        // of the boxes (A2), expenses and
         // the vouchers they point to, purchase bills, stock documents, the people who bought on account, closed months.
         new("refund_lines"),
         new("refunds"),
@@ -47,6 +48,8 @@ public static class DataResetPlan
         new("payroll_debts"),
         new("cash_movements"),
         new("cash_transfers"),
+        new("cash_collection_lines"),
+        new("cash_collections"),
         new("expenses"),
         new("vouchers"),
         new("purchase_lines"),

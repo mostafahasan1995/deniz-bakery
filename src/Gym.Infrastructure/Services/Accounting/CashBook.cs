@@ -155,7 +155,16 @@ public sealed class CashBook(GymDbContext db, GymClock clock)
         var opened = await db.Shifts.AsNoTracking()
             .Where(s => s.CashBoxId == boxId && s.Id != countOf && s.OpeningCounted && s.OpenedAt > at)
             .MinAsync(s => (DateTime?)s.OpenedAt, ct);
-        if ((closed is null || opened < closed ? opened : closed) is not { } counted)
+
+        // A2: also counted when the boxes were emptied. The difference belongs to that collection, so a cancel takes it back too.
+        var collected = await db.CashCollectionLines.AsNoTracking()
+            .Where(l => l.CashBoxId == boxId && l.Collection!.CancelledAt == null && l.Collection.At > at)
+            .OrderBy(l => l.Collection!.At).ThenBy(l => l.CollectionId)
+            .Select(l => new { l.Collection!.At, l.CollectionId })
+            .FirstOrDefaultAsync(ct);
+        var inShift = closed is null || opened < closed ? opened : closed;
+        var collection = collected is not null && (inShift is null || collected.At < inShift) ? collected : null;
+        if ((collection?.At ?? inShift) is not { } counted)
         {
             return;
         }
@@ -171,6 +180,7 @@ public sealed class CashBook(GymDbContext db, GymClock clock)
             ExchangeRate = movement.ExchangeRate,
             StaffId = movement.StaffId,
             ShiftId = movement.ShiftId,
+            CollectionId = collection?.CollectionId,
             Adjusts = movement,
         });
         if (movement.Type != CashMovementType.CountDifference)
@@ -195,7 +205,7 @@ public sealed class CashBook(GymDbContext db, GymClock clock)
         }
     }
 
-    /// <summary>What a box holds: the sum of its movements per currency (server only: a station has only the shifts' ones).</summary>
+    /// <summary>What a box holds: the sum of its movements per currency (a station: only before the box's first shift).</summary>
     public async Task<CurrencyAmounts> BalanceAsync(int boxId, CancellationToken ct = default) =>
         CurrencyAmounts.Sum((await db.CashMovements.AsNoTracking()
                 .Where(m => m.CashBoxId == boxId)
@@ -230,10 +240,10 @@ public sealed class CashBook(GymDbContext db, GymClock clock)
 
     /// <summary>
     /// What a box held at a time: every movement made until then, whoever's shift it is in (an opening balance is what the
-    /// box had before all of them). A station has only the shifts and their movements, so it starts from the last count or
-    /// opening it knows; the server confirms its figure.
+    /// box had before all of them). A station has the shifts and what moved in the drawers, but not the differences of its own
+    /// counts until the server made them, so it starts from the last count or opening it knows; the server confirms its figure.
     /// </summary>
-    /// <param name="exceptShiftId">Without this shift's own movements (server).</param>
+    /// <param name="exceptShiftId">Without this shift's own movements (a station: and as if it had not opened).</param>
     public async Task<CurrencyAmounts> BalanceAtAsync(int boxId, DateTime at, int? exceptShiftId = null, CancellationToken ct = default)
     {
         if (db.Scope == ModelScope.Server)
@@ -247,18 +257,18 @@ public sealed class CashBook(GymDbContext db, GymClock clock)
         }
 
         var opened = await db.Shifts.AsNoTracking()
-            .Where(s => s.CashBoxId == boxId && s.OpenedAt <= at)
+            .Where(s => s.CashBoxId == boxId && s.OpenedAt <= at && s.Id != exceptShiftId)
             .OrderByDescending(s => s.OpenedAt).ThenByDescending(s => s.ClosedAt == null).ThenByDescending(s => s.ClosedAt)
             .FirstOrDefaultAsync(ct);
         var closed = await db.Shifts.AsNoTracking()
-            .Where(s => s.CashBoxId == boxId && s.ClosedAt <= at && (s.ClosingUsd != null || s.ExpectedUsd != null))
+            .Where(s => s.CashBoxId == boxId && s.ClosedAt <= at && s.Id != exceptShiftId && (s.ClosingUsd != null || s.ExpectedUsd != null))
             .OrderByDescending(s => s.ClosedAt).ThenByDescending(s => s.OpenedAt)
             .FirstOrDefaultAsync(ct);
         if (opened is not null && (closed is null || opened.OpenedAt > closed.ClosedAt || (opened.OpenedAt == closed.ClosedAt && opened.Id != closed.Id)))
         {
             var (from, id) = (opened.OpenedAt, opened.Id);
             var moved = await db.CashMovements.AsNoTracking()
-                .Where(m => m.CashBoxId == boxId && m.At <= at
+                .Where(m => m.CashBoxId == boxId && m.At <= at && (exceptShiftId == null || m.ShiftId != exceptShiftId)
                             && (m.At > from || (m.At == from && m.ShiftId == id && m.Type != CashMovementType.OpeningBalance && m.Type != CashMovementType.CountDifference)))
                 .Select(m => new { m.Currency, m.Amount })
                 .ToListAsync(ct);
@@ -267,11 +277,12 @@ public sealed class CashBook(GymDbContext db, GymClock clock)
 
         if (closed is null)
         {
-            return CurrencyAmounts.Zero;
+            // No shift yet: all the drawer's movements, an opening balance the manager typed included.
+            return await BalanceAsync(boxId, ct);
         }
 
         var since = await db.CashMovements.AsNoTracking()
-            .Where(m => m.CashBoxId == boxId && m.At <= at && m.At > closed.ClosedAt)
+            .Where(m => m.CashBoxId == boxId && m.At <= at && m.At > closed.ClosedAt && (exceptShiftId == null || m.ShiftId != exceptShiftId))
             .Select(m => new { m.Currency, m.Amount })
             .ToListAsync(ct);
         return (Counted(closed) ?? Expected(closed)!).Plus(CurrencyAmounts.Sum(since.Select(m => (m.Currency, m.Amount))));
@@ -311,9 +322,15 @@ public sealed class CashBook(GymDbContext db, GymClock clock)
         return CurrencyAmounts.Sum(sales.Select(s => (s.Currency, s.PaidAmount)));
     }
 
-    /// <summary>The box has an opening balance in the currency, or was counted in a shift (other than <paramref name="exceptShiftId"/>).</summary>
+    /// <summary>
+    /// The box has an opening balance in the currency, or was counted: in a shift (other than <paramref name="exceptShiftId"/>)
+    /// or when the boxes were emptied (a cancelled collection is no count).
+    /// </summary>
     public async Task<bool> WasCountedAsync(int boxId, Currency currency, int? exceptShiftId = null, CancellationToken ct = default) =>
-        await db.CashMovements.AnyAsync(m => m.CashBoxId == boxId && m.Currency == currency && m.Type == CashMovementType.OpeningBalance, ct)
+        await db.CashMovements.AnyAsync(
+            m => m.CashBoxId == boxId && m.Currency == currency && m.Type == CashMovementType.OpeningBalance
+                 && (m.CollectionId == null || (m.ReversesId == null && !db.CashMovements.Any(r => r.ReversesId == m.Id))), ct)
+        || (db.Scope == ModelScope.Server && await db.CashCollectionLines.AnyAsync(l => l.CashBoxId == boxId && l.Collection!.CancelledAt == null, ct))
         || await db.Shifts.AnyAsync(s => s.CashBoxId == boxId && (exceptShiftId == null || s.Id != exceptShiftId) && (s.ClosingUsd != null || s.OpeningCounted), ct);
 
     /// <summary>The last closed shift of a box that was counted, or null.</summary>
@@ -322,6 +339,22 @@ public sealed class CashBook(GymDbContext db, GymClock clock)
             .Where(s => s.CashBoxId == boxId && s.ClosedAt != null && s.ClosingUsd != null)
             .OrderByDescending(s => s.ClosedAt).ThenByDescending(s => s.Id)
             .FirstOrDefaultAsync(ct);
+
+    /// <summary>What stayed in a box the last time the boxes were emptied (server), or null.</summary>
+    public async Task<(DateTime At, int StaffId, CurrencyAmounts Left)?> LastCollectionAsync(int boxId, CancellationToken ct = default)
+    {
+        if (db.Scope != ModelScope.Server)
+        {
+            return null;
+        }
+
+        var last = await db.CashCollectionLines.AsNoTracking()
+            .Where(l => l.CashBoxId == boxId && l.Collection!.CancelledAt == null)
+            .OrderByDescending(l => l.Collection!.At).ThenByDescending(l => l.CollectionId)
+            .Select(l => new { l.Collection!.At, l.Collection.TakenById, Usd = l.CountedUsd - l.TakenUsd, Syp = l.CountedSyp - l.TakenSyp })
+            .FirstOrDefaultAsync(ct);
+        return last is null ? null : (last.At, last.TakenById, new CurrencyAmounts(last.Usd, last.Syp));
+    }
 
     public static CurrencyAmounts? Counted(Shift shift)
     {
@@ -432,4 +465,5 @@ internal static class DocumentNumbers
     public const int StockIssues = 7;
     public const int StockWaste = 8;
     public const int Refunds = 9;
+    public const int CashCollections = 10;
 }

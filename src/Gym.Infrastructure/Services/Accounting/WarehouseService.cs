@@ -222,6 +222,11 @@ public sealed class WarehouseService(GymDbContext db, GymClock clock)
 
         var kind = document.Kind;
         document.At = clock.UtcNow;
+        if (kind == StockDocumentKind.Transfer)
+        {
+            await CarryCostAsync(document, ct);
+        }
+
         document.CreatedById = staffId;
         document.Number = await DocumentNumbers.NextAsync(
             db,
@@ -236,7 +241,182 @@ public sealed class WarehouseService(GymDbContext db, GymClock clock)
         MoveGoods(document, back: false, staffId, document.Note);
         await db.SaveChangesOrConflictAsync(ct);
         await transaction.CommitAsync(ct);
-        return new AccountingResult<StockDocumentDto>(await GetDocumentAsync(document.Id, ct), await WarningsAsync(db, document.FromWarehouseId, ids, ct));
+        var saved = await GetDocumentAsync(document.Id, ct);
+        return new AccountingResult<StockDocumentDto>(
+            saved,
+            [
+                .. await WarningsAsync(db, document.FromWarehouseId, ids, ct),
+                .. saved.Lines
+                    .Where(l => kind == StockDocumentKind.Transfer && l.Cost is null)
+                    .Select(l => new AccountingWarningDto(AccountingWarningKind.CostUnknown, l.NameEn, l.NameAr, l.Quantity, Id: l.ProductId)),
+            ]);
+    }
+
+    // The cost that moves with the goods (A2)
+
+    /// <summary>
+    /// Writes on each line of a transfer what its goods cost and from which section to which that cost moves. No cash moves:
+    /// the bill was paid once. Fixed here, so a later price or rate never changes an old month.
+    /// </summary>
+    private async Task CarryCostAsync(StockDocument transfer, CancellationToken ct)
+    {
+        var to = await SectionOfAsync(transfer.ToWarehouseId!.Value, ct);
+        Dictionary<int, LastCost>? known = null;
+        var carriers = new Dictionary<int, Carrier>();
+        foreach (var line in transfer.Lines)
+        {
+            if (!carriers.TryGetValue(line.ProductId, out var carrier))
+            {
+                carrier = await CarrierAsync(line.ProductId, transfer.FromWarehouseId, transfer.Date, transfer.At, ct);
+                if (carrier.UnitCost is null)
+                {
+                    known ??= await CostOfAsync(db, ct);
+                    if (known.GetValueOrDefault(line.ProductId) is { } last)
+                    {
+                        carrier = carrier with { UnitCost = last.UnitCost, Currency = last.Currency, Rate = last.Rate };
+                    }
+                }
+
+                carriers[line.ProductId] = carrier = carrier with { Rate = carrier.Rate ?? await new CashBook(db, clock).RateOnAsync(transfer.Date, ct) };
+            }
+
+            line.FromSectionId = carrier.SectionId;
+            line.ToSectionId = to;
+            if (carrier.UnitCost is { } unit)
+            {
+                line.UnitCost = Math.Round(unit, 8, MidpointRounding.AwayFromZero);
+                line.CostCurrency = carrier.Currency;
+                line.CostRate = carrier.Rate;
+                line.CostAmount = CurrencyRules.Round(line.Quantity * unit, carrier.Currency);
+            }
+        }
+    }
+
+    /// <summary>
+    /// Who has borne the cost of an item in a warehouse, and what one unit cost: the newest bill or transfer that brought it
+    /// there before the given time says it; without one, the warehouse's own section. A transfer from before A2 moved no
+    /// cost, so there it is who had borne it in the warehouse the goods came from.
+    /// </summary>
+    private async Task<Carrier> CarrierAsync(int productId, int warehouseId, DateOnly date, DateTime at, CancellationToken ct)
+    {
+        while (true)
+        {
+            var (place, day, time) = (warehouseId, date, at);
+            var bill = await db.Purchases.AsNoTracking()
+                .Where(p => p.Kind == PurchaseKind.Bill && p.CancelledAt == null && p.WarehouseId == place && (p.Date < day || (p.Date == day && p.CreatedAt < time)))
+                .SelectMany(p => p.Lines, (p, l) => new { l.ProductId, l.UnitCost, l.Id, BillId = p.Id, p.SectionId, p.Currency, p.Date, p.ExchangeRate, p.CreatedAt, p.Total, p.Discount })
+                .Where(l => l.ProductId == productId)
+                .OrderByDescending(l => l.Date).ThenByDescending(l => l.CreatedAt).ThenByDescending(l => l.BillId).ThenBy(l => l.Id)
+                .FirstOrDefaultAsync(ct);
+            var transfer = await db.StockDocuments.AsNoTracking()
+                .Where(d => d.Kind == StockDocumentKind.Transfer && d.CancelledAt == null && d.ToWarehouseId == place && (d.Date < day || (d.Date == day && d.At < time)))
+                .SelectMany(d => d.Lines, (d, l) => new { l.ProductId, l.UnitCost, l.Id, DocumentId = d.Id, d.Date, d.At, d.FromWarehouseId, l.CostCurrency, l.CostRate, l.FromSectionId, l.ToSectionId })
+                .Where(l => l.ProductId == productId)
+                .OrderByDescending(l => l.Date).ThenByDescending(l => l.At).ThenByDescending(l => l.DocumentId).ThenBy(l => l.Id)
+                .FirstOrDefaultAsync(ct);
+            if (transfer is not null && (bill is null || (transfer.Date, transfer.At).CompareTo((bill.Date, bill.CreatedAt)) >= 0))
+            {
+                if (transfer is { UnitCost: null, FromSectionId: null, ToSectionId: null })
+                {
+                    (warehouseId, date, at) = (transfer.FromWarehouseId, transfer.Date, transfer.At);
+                    continue;
+                }
+
+                return new Carrier(transfer.ToSectionId, transfer.UnitCost, transfer.CostCurrency ?? default, transfer.CostRate);
+            }
+
+            return bill is null
+                ? new Carrier(await SectionOfAsync(warehouseId, ct), null, default, null)
+                : new Carrier(bill.SectionId, NetUnitCost(bill.UnitCost, bill.Total, bill.Discount), bill.Currency, bill.ExchangeRate);
+        }
+    }
+
+    /// <summary>The section whose warehouse this is (several: the first by sort order; none: General).</summary>
+    private Task<int?> SectionOfAsync(int warehouseId, CancellationToken ct) =>
+        db.Sections.AsNoTracking()
+            .Where(s => s.WarehouseId == warehouseId && s.IsActive)
+            .OrderBy(s => s.SortOrder).ThenBy(s => s.Id)
+            .Select(s => (int?)s.Id)
+            .FirstOrDefaultAsync(ct);
+
+    /// <summary>
+    /// The cost the transfers of the days (by document date) moved between sections: + received, − given. Each line is
+    /// converted once and counted with both signs, so all sections and General together always make 0.
+    /// </summary>
+    internal static async Task<List<(int? SectionId, decimal Value)>> GoodsMovedAsync(GymDbContext db, DateOnly from, DateOnly to, MoneyConverter money, CancellationToken ct) =>
+        (await db.StockDocuments.AsNoTracking()
+            .Where(d => d.Kind == StockDocumentKind.Transfer && d.CancelledAt == null && d.Date >= from && d.Date <= to)
+            .SelectMany(d => d.Lines, (d, l) => new { d.At, l.CostAmount, l.CostCurrency, l.CostRate, l.FromSectionId, l.ToSectionId })
+            .Where(l => l.CostAmount != null && l.CostCurrency != null)
+            .ToListAsync(ct))
+        .Where(l => l.FromSectionId != l.ToSectionId)
+        .SelectMany(l =>
+        {
+            var value = money.Amount(l.CostCurrency!.Value, l.CostAmount!.Value, l.CostRate, l.At);
+            return new[] { (l.ToSectionId, value), (l.FromSectionId, -value) };
+        })
+        .ToList();
+
+    // The goods movement report (A2)
+
+    /// <summary>
+    /// What happened to every item of a warehouse over the days: from the stock movements by the day they were made, so opening
+    /// + in − out is always the closing stock (a document cancelled later goes back on the day of the cancel). The values are
+    /// at the last purchase cost, else the typed estimate.
+    /// </summary>
+    public async Task<GoodsMovementReportDto> GoodsAsync(int warehouseId, DateOnly from, DateOnly to, bool? forSale, MoneyConverter money, CancellationToken ct = default)
+    {
+        ArgumentNullException.ThrowIfNull(money);
+        HrService.CheckRange(from, to, CashBoxService.MaxReportDays);
+        var warehouse = await db.Warehouses.AsNoTracking().FirstOrDefaultAsync(w => w.Id == warehouseId, ct) ?? throw NotFound(warehouseId);
+        var (start, end) = clock.UtcRange(from, to);
+        var own = db.StockMovements.AsNoTracking().Where(m => m.WarehouseId == warehouseId);
+        var opening = await own
+            .Where(m => m.At < start)
+            .GroupBy(m => m.ProductId)
+            .Select(g => new { g.Key, Quantity = g.Sum(m => m.Quantity) })
+            .ToDictionaryAsync(g => g.Key, g => g.Quantity, ct);
+        var moved = (await own
+                .Where(m => m.At >= start && m.At < end)
+                .GroupBy(m => new { m.ProductId, m.Type })
+                .Select(g => new { g.Key.ProductId, g.Key.Type, Quantity = g.Sum(m => m.Quantity) })
+                .ToListAsync(ct))
+            .ToLookup(m => m.ProductId, m => (m.Type, m.Quantity));
+        var sources = (await db.StockDocuments.AsNoTracking()
+                .Where(d => d.Kind == StockDocumentKind.Transfer && d.ToWarehouseId == warehouseId
+                            && ((d.At >= start && d.At < end) || (d.CancelledAt >= start && d.CancelledAt < end)))
+                .SelectMany(d => d.Lines, (d, l) => new { l.ProductId, l.Quantity, d.FromWarehouseId, d.At, d.CancelledAt })
+                .ToListAsync(ct))
+            .Select(l => (l.ProductId, l.FromWarehouseId,
+                Quantity: (l.At >= start && l.At < end ? l.Quantity : 0) - (l.CancelledAt >= start && l.CancelledAt < end ? l.Quantity : 0)))
+            .ToLookup(l => l.ProductId);
+        var costs = await CostOfAsync(db, ct);
+        var categories = await db.ProductCategories.AsNoTracking().ToDictionaryAsync(c => c.Id, c => c.SortOrder, ct);
+        var rows = new List<GoodsMovementRowDto>();
+        foreach (var product in (await db.Products.AsNoTracking().Where(p => forSale == null || p.IsForSale == forSale).ToListAsync(ct))
+                     .OrderBy(p => categories.GetValueOrDefault(p.CategoryId)).ThenBy(p => p.NameEn, StringComparer.OrdinalIgnoreCase))
+        {
+            var amounts = GoodsMovementRules.Of(opening.GetValueOrDefault(product.Id), moved[product.Id]).Select(QuantityRules.Trim);
+            if (amounts.IsZero)
+            {
+                continue;
+            }
+
+            var cost = costs.GetValueOrDefault(product.Id);
+            rows.Add(new GoodsMovementRowDto(
+                product.Id, product.NameEn, product.NameAr, product.CategoryId, product.Unit, product.IsForSale, amounts,
+                cost is null ? null : money.UnitAmount(cost.Currency, cost.UnitCost, cost.Rate, cost.At),
+                cost is null ? null : amounts.Select(q => ValueOf(cost, q, money)),
+                sources[product.Id]
+                    .GroupBy(s => s.FromWarehouseId)
+                    .Select(g => new WarehouseQuantityDto(g.Key, QuantityRules.Trim(g.Sum(s => s.Quantity))))
+                    .Where(q => q.Quantity != 0)
+                    .OrderBy(q => q.WarehouseId)
+                    .ToList()));
+        }
+
+        return new GoodsMovementReportDto(
+            from, to, money.Target, ToDto(warehouse), rows, rows.Aggregate(new GoodsAmountsDto(), (sum, r) => r.Value is { } value ? sum.Plus(value) : sum));
     }
 
     private void MoveGoods(StockDocument document, bool back, int staffId, string? note)
@@ -276,7 +456,7 @@ public sealed class WarehouseService(GymDbContext db, GymClock clock)
                 return new StockDocumentDto(
                     d.Id, d.Kind, d.Number, d.Date, d.At, from.Id, from.NameEn, from.NameAr, to?.Id, to?.NameEn, to?.NameAr,
                     d.Lines.OrderBy(l => l.Id)
-                        .Select(l => new StockLineDto(l.ProductId, l.Product!.NameEn, l.Product.NameAr, l.Product.Unit, QuantityRules.Trim(l.Quantity)))
+                        .Select(l => new StockLineDto(l.ProductId, l.Product!.NameEn, l.Product.NameAr, l.Product.Unit, QuantityRules.Trim(l.Quantity), l.CostAmount, l.CostCurrency, l.FromSectionId, l.ToSectionId))
                         .ToList(),
                     names.GetValueOrDefault(d.CreatedById, ""), d.GivenById, d.GivenById is { } giver ? names.GetValueOrDefault(giver) : null, d.ReceivedById,
                     d.ReceivedById is { } receiver ? names.GetValueOrDefault(receiver) : null, d.Note, CashBoxService.Cancelled(d, names));
@@ -319,8 +499,11 @@ public sealed class WarehouseService(GymDbContext db, GymClock clock)
             .ToListAsync(ct))
         .GroupBy(l => l.ProductId)
         .ToDictionary(g => g.Key, g => g.OrderByDescending(l => l.Date).ThenByDescending(l => l.BillId).ThenBy(l => l.Id)
-            .Select(l => new LastCost(l.Discount == 0 ? l.UnitCost : l.UnitCost * l.Total / (l.Total + l.Discount), l.Currency, l.Date, l.ExchangeRate, l.CreatedAt))
+            .Select(l => new LastCost(NetUnitCost(l.UnitCost, l.Total, l.Discount), l.Currency, l.Date, l.ExchangeRate, l.CreatedAt))
             .First());
+
+    /// <summary>A bill line's cost of one unit after its share of the bill's discount.</summary>
+    private static decimal NetUnitCost(decimal unitCost, decimal total, decimal discount) => discount == 0 ? unitCost : unitCost * total / (total + discount);
 
     /// <summary>What one unit costs, as recorded: the last purchase, else the typed estimate.</summary>
     private static async Task<Dictionary<int, LastCost>> CostOfAsync(GymDbContext db, CancellationToken ct)
@@ -356,6 +539,9 @@ public sealed class WarehouseService(GymDbContext db, GymClock clock)
     internal static NotFoundException NotFound(int id) => new("warehouse_not_found", $"Warehouse {id} does not exist.");
 
     private static NotFoundException DocumentNotFound(int id) => new("stock_document_not_found", $"Stock document {id} does not exist.");
+
+    /// <summary>The section that bears an item's cost (null: General) and what one unit cost (null: unknown).</summary>
+    private sealed record Carrier(int? SectionId, decimal? UnitCost, Currency Currency, decimal? Rate);
 
     private sealed record LastCost(decimal UnitCost, Currency Currency, DateOnly Date, decimal? Rate, DateTime At);
 }

@@ -90,6 +90,27 @@ internal static partial class AccountingMigrationSql
         H2MigrationSql.DropSyncTriggers(migrationBuilder, SyncedTables);
     }
 
+    /// <summary>
+    /// A2: the stations also get what moved in a section's own cash box while no shift was open. The rows made before that
+    /// are written once more, so they get a new change version and a station already in sync downloads them.
+    /// </summary>
+    public static void DrawersUp(MigrationBuilder migrationBuilder)
+    {
+        ArgumentNullException.ThrowIfNull(migrationBuilder);
+        migrationBuilder.Sql("""
+            UPDATE cash_movements m SET amount = m.amount
+            FROM cash_boxes b
+            WHERE b.id = m.cash_box_id AND m.shift_id IS NULL AND b.id <> 1 AND b.kind = 'Cash' AND b.section_id IS NOT NULL;
+            """);
+    }
+
+    /// <summary>A2: the permission is gone with the version that knew it.</summary>
+    public static void DrawersDown(MigrationBuilder migrationBuilder)
+    {
+        ArgumentNullException.ThrowIfNull(migrationBuilder);
+        migrationBuilder.Sql("DELETE FROM position_permissions WHERE name = 'cafeteria.refund'; DELETE FROM staff_permissions WHERE name = 'cafeteria.refund';");
+    }
+
     public static void PermissionsDown(MigrationBuilder migrationBuilder)
     {
         ArgumentNullException.ThrowIfNull(migrationBuilder);

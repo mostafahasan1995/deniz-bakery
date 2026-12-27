@@ -16,7 +16,9 @@ public sealed class RefundService(GymDbContext db, GymClock clock)
     public async Task<IReadOnlyList<RefundDto>> OfSaleAsync(long saleId, CancellationToken ct = default) =>
         await ToDtosAsync(db.Refunds.AsNoTracking().Where(r => r.SaleId == saleId).OrderBy(r => r.Id), ct);
 
-    public async Task<AccountingResult<RefundDto>> RefundSaleAsync(long saleId, RefundSaleRequest request, int staffId, CancellationToken ct = default)
+    /// <param name="tillOnly">A login that may refund only at its till (A2, cafeteria.refund): like <see cref="RefundSaleRequest.AtTill"/>, and no box balance in the answer.</param>
+    public async Task<AccountingResult<RefundDto>> RefundSaleAsync(
+        long saleId, RefundSaleRequest request, int staffId, bool tillOnly = false, CancellationToken ct = default)
     {
         ArgumentNullException.ThrowIfNull(request);
         var reason = CancelRules.Reason(request.Reason, "Write why it is refunded.");
@@ -57,6 +59,7 @@ public sealed class RefundService(GymDbContext db, GymClock clock)
         var all = sold.Values.All(l => l.Left == wanted.Where(w => w.ProductId == l.Id).Sum(w => w.Quantity));
         var amount = all ? left : Math.Min(left, lines.Sum(l => l.Amount));
         int? box = sale.IsOnAccount ? null
+            : request.AtTill || tillOnly ? await OwnShiftBoxAsync(request.CashBoxId, staffId, ct)
             : request.CashBoxId is { } chosen ? (await book.FindBoxAsync(chosen, ct)).Id
             : sale.CashBoxId
               ?? await book.BoxOfPaymentAsync(sale.PaymentMethodId, await book.BoxOfSectionAsync(sale.SectionId ?? AccountingIds.CafeteriaSection, ct), ct);
@@ -118,12 +121,37 @@ public sealed class RefundService(GymDbContext db, GymClock clock)
 
         await db.SaveChangesOrConflictAsync(ct);
         await transaction.CommitAsync(ct);
-        return new AccountingResult<RefundDto>(await GetAsync(refund.Id, ct), box is { } paidFrom ? await book.WarningsAsync(paidFrom, refund.Currency, ct) : []);
+        return new AccountingResult<RefundDto>(await GetAsync(refund.Id, ct), box is { } paidFrom && !tillOnly ? await book.WarningsAsync(paidFrom, refund.Currency, ct) : []);
 
         void Goods(int productId, int quantity, StockMovementType type) => db.StockMovements.Add(new StockMovement
         {
             ProductId = productId, WarehouseId = warehouse, Quantity = quantity, Type = type, SaleId = saleId, Note = reason, StaffId = staffId, At = clock.UtcNow,
         });
+    }
+
+    /// <summary>
+    /// The box of the person's own open shift, the only one a refund at the till may take from (null: his newest shift's). It is
+    /// locked first, so the shift cannot be closed in between.
+    /// </summary>
+    private async Task<int> OwnShiftBoxAsync(int? wanted, int staffId, CancellationToken ct)
+    {
+        var own = db.Shifts.AsNoTracking().Where(s => s.CashierId == staffId && s.ClosedAt == null && s.CashBoxId != null);
+        if (wanted is { } chosen && !await own.AnyAsync(s => s.CashBoxId == chosen, ct) && await own.AnyAsync(ct))
+        {
+            throw new ForbiddenException("not_own_box", "A refund at the till is paid from the box of your own open shift.");
+        }
+
+        var box = wanted ?? await own.OrderByDescending(s => s.OpenedAt).ThenByDescending(s => s.Id).Select(s => s.CashBoxId).FirstOrDefaultAsync(ct);
+        if (box is { } id)
+        {
+            await db.Database.ExecuteSqlAsync($"SELECT 1 FROM cash_boxes WHERE id = {id} FOR SHARE", ct);
+            if (await own.AnyAsync(s => s.CashBoxId == id, ct))
+            {
+                return id;
+            }
+        }
+
+        throw new ConflictException("no_open_shift", "Open your shift first: the money leaves its box.");
     }
 
     /// <summary>Gives part of a subscription's or a private training service's money back; optionally it ends today.</summary>

@@ -13,6 +13,9 @@ internal static class CafeteriaEndpoints
     /// <summary>Who may read sales (A1: also who refunds them, everybody's).</summary>
     private static readonly string[] SaleReaders = [.. CafeteriaReaders, PermissionNames.AccountingRefunds];
 
+    /// <summary>Who may open one sale's receipt (A2: also from the log of the cash boxes); the list of sales stays with <see cref="SaleReaders"/>.</summary>
+    private static readonly string[] ReceiptReaders = [.. SaleReaders, PermissionNames.AccountingBoxes];
+
     /// <summary>Who may read shifts (A1: the reception has them too); without cafeteria.all-sales only the login's own.</summary>
     private static readonly string[] ShiftReaders = [.. CafeteriaReaders, PermissionNames.ReceptionShift];
 
@@ -97,7 +100,7 @@ internal static class CafeteriaEndpoints
             return Results.Created($"/api/sales/{receipt.Id}", receipt);
         }).RequirePermission(PermissionNames.CafeteriaSell);
 
-        sales.MapGet("/{id:long}", (long id, SalesService service, CancellationToken ct) => service.GetReceiptAsync(id, ct)).RequirePermission(SaleReaders);
+        sales.MapGet("/{id:long}", (long id, SalesService service, CancellationToken ct) => service.GetReceiptAsync(id, ct)).RequirePermission(ReceiptReaders);
 
         // A cashier sees his own sales; cafeteria.all-sales (an admin) sees all (or one cashier's).
         sales.MapGet("/", async (DateOnly? from, DateOnly? to, int? cashierId, HttpContext http, SalesService service, GymClock clock, CancellationToken ct) =>

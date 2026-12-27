@@ -71,6 +71,7 @@ internal sealed class CashMovementConfiguration : IEntityTypeConfiguration<CashM
         b.HasIndex(m => m.SaleId);
         b.HasIndex(m => m.VoucherId);
         b.HasIndex(m => m.TransferId);
+        b.HasIndex(m => m.CollectionId);
         b.HasIndex(m => m.ExpenseId);
 
         // One movement is reversed once.
@@ -94,6 +95,37 @@ internal sealed class CashTransferConfiguration : IEntityTypeConfiguration<CashT
         b.HasIndex(x => x.Number).IsUnique().HasDatabaseName("ux_cash_transfers_number");
         b.Requested("cash_transfers");
         b.HasIndex(x => x.Date);
+    }
+}
+
+internal sealed class CashCollectionConfiguration : IEntityTypeConfiguration<CashCollection>
+{
+    public void Configure(EntityTypeBuilder<CashCollection> b)
+    {
+        b.ToTable("cash_collections");
+        b.HasKey(x => x.Id);
+        b.Property(x => x.Note).HasMaxLength(CashMovement.NoteMaxLength);
+        b.Cancellable();
+        b.HasOne<CashBox>().WithMany().HasForeignKey(x => x.ToBoxId).OnDelete(DeleteBehavior.Restrict);
+        b.HasOne<StaffMember>().WithMany().HasForeignKey(x => x.TakenById).OnDelete(DeleteBehavior.Restrict);
+        b.HasOne<StaffMember>().WithMany().HasForeignKey(x => x.CreatedById).OnDelete(DeleteBehavior.Restrict);
+        b.HasMany(x => x.Lines).WithOne(l => l.Collection).HasForeignKey(l => l.CollectionId).OnDelete(DeleteBehavior.Cascade);
+        b.HasIndex(x => x.Number).IsUnique().HasDatabaseName("ux_cash_collections_number");
+        b.Requested("cash_collections");
+        b.HasIndex(x => x.Date);
+    }
+}
+
+internal sealed class CashCollectionLineConfiguration : IEntityTypeConfiguration<CashCollectionLine>
+{
+    public void Configure(EntityTypeBuilder<CashCollectionLine> b)
+    {
+        b.ToTable("cash_collection_lines", t => t.HasCheckConstraint("ck_cash_collection_lines_taken", "taken_usd >= 0 AND taken_syp >= 0"));
+        b.HasKey(l => l.Id);
+        b.HasOne<CashBox>().WithMany().HasForeignKey(l => l.CashBoxId).OnDelete(DeleteBehavior.Restrict);
+        b.HasOne<StaffMember>().WithMany().HasForeignKey(l => l.StaffId).OnDelete(DeleteBehavior.Restrict);
+        b.HasOne<Shift>().WithMany().HasForeignKey(l => l.ShiftId).OnDelete(DeleteBehavior.Restrict);
+        b.HasIndex(l => new { l.CollectionId, l.CashBoxId }).IsUnique().HasDatabaseName("ux_cash_collection_lines_box");
     }
 }
 
@@ -178,7 +210,11 @@ internal sealed class StockDocumentLineConfiguration : IEntityTypeConfiguration<
         b.ToTable("stock_document_lines", t => t.HasCheckConstraint("ck_stock_document_lines_quantity", "quantity > 0"));
         b.HasKey(l => l.Id);
         b.Property(l => l.Quantity).HasPrecision(14, QuantityRules.Decimals);
+        b.Property(l => l.UnitCost).HasPrecision(22, 8);
+        b.Property(l => l.CostCurrency).Name(8);
         b.HasOne(l => l.Product).WithMany().HasForeignKey(l => l.ProductId).OnDelete(DeleteBehavior.Restrict);
+        b.HasOne<Section>().WithMany().HasForeignKey(l => l.FromSectionId).OnDelete(DeleteBehavior.Restrict);
+        b.HasOne<Section>().WithMany().HasForeignKey(l => l.ToSectionId).OnDelete(DeleteBehavior.Restrict);
     }
 }
 

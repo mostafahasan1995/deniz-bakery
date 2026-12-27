@@ -46,9 +46,14 @@ public static class SyncTables
         new SyncTable<Section>("sections", ModelScope.Reception, ModelScope.Cafeteria),
         new SyncTable<CashBox>("cash_boxes", ModelScope.Reception, ModelScope.Cafeteria),
 
-        // A1: only what the shifts need for their expected cash; a station never gets the other movements (the main box), and
-        // of a payroll, a voucher or an expense paid from a till's box only the amount (ToStationView).
-        new SyncTable<CashMovement>("cash_movements", ModelScope.Reception, ModelScope.Cafeteria) { Filter = m => m.ShiftId != null },
+        // A1: only what the drawers need for their expected cash: what is in a shift, and (A2) what moved in a section's own
+        // cash box between two shifts, so the next one opens with the right balance. A station never gets the other
+        // movements (the main box, the banks), and of a payroll, a voucher or an expense only the amount (ToStationView).
+        new SyncTable<CashMovement>("cash_movements", ModelScope.Reception, ModelScope.Cafeteria)
+        {
+            Only = (db, rows) => rows.Where(m => m.ShiftId != null
+                || db.CashBoxes.Any(b => b.Id == m.CashBoxId && b.Id != AccountingIds.MainBox && b.Kind == CashBoxKind.Cash && b.SectionId != null)),
+        },
         new SyncTable<Warehouse>("warehouses", ModelScope.Cafeteria),
         new SyncTable<Person>("people", ModelScope.Cafeteria),
     ];
@@ -159,7 +164,7 @@ public sealed class SyncTable<T>(string name, params ModelScope[] scopes) : Sync
     where T : class
 {
     /// <summary>Only these rows go to the stations (null: every row).</summary>
-    public System.Linq.Expressions.Expression<Func<T, bool>>? Filter { get; init; }
+    public Func<GymDbContext, IQueryable<T>, IQueryable<T>>? Only { get; init; }
 
     public override async Task<List<object>> ChangedAsync(GymDbContext db, long since, int limit, CancellationToken ct)
     {
@@ -190,5 +195,5 @@ public sealed class SyncTable<T>(string name, params ModelScope[] scopes) : Sync
         return Rows(db).CountAsync(ct);
     }
 
-    private IQueryable<T> Rows(GymDbContext db) => Filter is { } filter ? db.Set<T>().Where(filter) : db.Set<T>();
+    private IQueryable<T> Rows(GymDbContext db) => Only is { } only ? only(db, db.Set<T>()) : db.Set<T>();
 }

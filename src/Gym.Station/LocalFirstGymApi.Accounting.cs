@@ -16,8 +16,10 @@ public sealed partial class LocalFirstGymApi
     public Task<SectionDto> UpdateSectionAsync(int id, SaveSectionRequest request, CancellationToken ct = default) =>
         OnlineThenSync(c => remote.UpdateSectionAsync(id, request, c), ct);
 
-    public Task<WorkplaceDto> GetWorkplaceAsync(int? sectionId = null, CancellationToken ct = default) =>
-        ReadAsync((db, clock) => new CashBoxService(db, clock).WorkplaceAsync(sectionId, OwnSection, me?.Id, ct), ct);
+    /// <summary>Also offline (A2): then, and while work waits to be sent, the balance is provisional.</summary>
+    public async Task<WorkplaceDto> GetWorkplaceAsync(int? sectionId = null, CancellationToken ct = default) =>
+        await ReadAsync((db, clock) => new CashBoxService(db, clock).WorkplaceAsync(sectionId, OwnSection, me?.Id, ct), ct)
+            with { IsProvisional = !engine.IsOnline || engine.PendingCount > 0 };
 
     public Task<IReadOnlyList<StaffNameDto>> GetColleaguesAsync(CancellationToken ct = default) =>
         ReadAsync((db, clock) => new CashBoxService(db, clock).ColleaguesAsync(ct), ct);
