@@ -201,7 +201,7 @@ public sealed class SyncApplyService(GymDbContext db, GymClock clock, PhotoStore
             case SyncOpKinds.MemberCreate:
             {
                 var create = Payload<MemberCreateOp>(c.Op);
-                if (create.Member?.PlanId is not null)
+                if (TakesMoney(create.Member))
                 {
                     await AlertClosedMonthAsync(c, create.MemberId, ct);
                 }
@@ -323,7 +323,7 @@ public sealed class SyncApplyService(GymDbContext db, GymClock clock, PhotoStore
             case SyncOpKinds.SaleCreate:
             {
                 var sale = Payload<SaleCreateOp>(c.Op);
-                if (sale.Sale?.OnAccount is not null
+                if (IsOnAccount(sale.Sale)
                     && !await new PermissionService(db, clock).AllowsAsync(c.StaffId, PermissionNames.CafeteriaOnAccount, ct))
                 {
                     throw new ForbiddenException("not_allowed", "The manager has not allowed selling on account for this login.");
@@ -455,6 +455,10 @@ public sealed class SyncApplyService(GymDbContext db, GymClock clock, PhotoStore
             db.SyncAlerts.Add(alert);
         }
     }
+
+    private static bool TakesMoney(CreateMemberRequest? member) => member?.PlanId is not null;
+
+    private static bool IsOnAccount(CreateSaleRequest? sale) => sale?.OnAccount is not null;
 
     /// <summary>The section of a shift operation: the reception's own kinds, else the cafeteria (the box can be another one).</summary>
     internal static int SectionOf(string kind) =>
