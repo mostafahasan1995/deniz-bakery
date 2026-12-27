@@ -407,12 +407,20 @@ public sealed class AccountingReviewTests(ApiFactory fx) : IClassFixture<ApiFact
     {
         fx.Time.SetToday(new DateOnly(2027, 4, 10));
         var admin = await fx.AdminAsync();
-        var item = await admin.NewProductAsync(price: 5m, stock: 10);
-        var name = "Visitor " + Guid.NewGuid().ToString("N")[..6];
-        var tills = new[] { await fx.CashierAsync(), await fx.CashierAsync(), await fx.CashierAsync() };
+        // Each till sells another item: sales of the same one already wait for each other at its stock.
+        var tills = new List<(IGymApi Api, int ItemId)>();
+        for (var i = 0; i < 4; i++)
+        {
+            tills.Add((await fx.CashierAsync(), (await admin.NewProductAsync(price: 5m, stock: 10)).Id));
+        }
 
-        await Task.WhenAll(tills.Select(t => t.CreateSaleAsync(new CreateSaleRequest("Till", [new(item.Id, 1)], OnAccount: new OnAccountRequest(PersonName: name)))));
+        for (var round = 0; round < 6; round++)
+        {
+            var name = "Visitor " + Guid.NewGuid().ToString("N")[..6];
+            await Task.WhenAll(tills.Select(t => t.Api.CreateSaleAsync(
+                new CreateSaleRequest("Till", [new(t.ItemId, 1)], OnAccount: new OnAccountRequest(PersonName: name)))));
 
-        Assert.Equal(15m, Assert.Single(await admin.GetDebtorsAsync(), d => d.Name == name).Balance.Usd);
+            Assert.Equal(20m, Assert.Single(await admin.GetDebtorsAsync(), d => d.Name == name).Balance.Usd);
+        }
     }
 }
