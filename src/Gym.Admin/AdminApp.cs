@@ -40,6 +40,7 @@ internal static class AdminApp
         [
             new("members-edit", "members", view => Open(() => ((MembersPage)view).EditForSmoke())),
             new("cafeteria-items-stock", "cafeteria-items", view => Open(() => ((CafeteriaItemsPage)view).StockForSmoke())),
+            new("cafeteria-items-edit", "cafeteria-items", view => Open(() => ((CafeteriaItemsPage)view).EditForSmoke())),
             new("staff-edit", "staff", view => Open(() => ((StaffPage)view).EditSelectedForSmoke())),
             new("staff-rating", "staff", view => Open(() => ((StaffPage)view).RateSelectedForSmoke())),
             new("reports-attendance", "reports", view => ((ReportsPage)view).ShowForSmokeAsync(sales: false)),

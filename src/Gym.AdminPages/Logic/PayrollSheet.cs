@@ -150,6 +150,8 @@ public static class PayrollSheet
             new(PayrollText.TotalGross.For(language), ReportColumnKind.Money),
             new(PayrollText.CsvTotalDeductions.For(language), ReportColumnKind.Money),
             new(PayrollText.ColumnNet.For(language), ReportColumnKind.Money),
+            new(PayrollText.CsvDebt.For(language), ReportColumnKind.Money),
+            new(PayrollText.ColumnToPay.For(language), ReportColumnKind.Money),
             new(PayrollText.CsvWorkedHours.For(language), ReportColumnKind.Number),
             new(PayrollText.CsvTargetHours.For(language), ReportColumnKind.Number),
             new(PayrollText.ColumnNotices.For(language), ReportColumnKind.Text),
@@ -176,6 +178,8 @@ public static class PayrollSheet
             Amount(line.Gross),
             Amount(line.TotalDeductions),
             Amount(line.Net),
+            Amount(line.DebtDeduction),
+            Amount(line.ToPay),
             Hours(line.WorkedMinutes),
             Hours(line.TargetMinutes),
             Text(string.Join("; ", line.Notices.Distinct().Order().Select(n => NoticeName(n).For(language)))),
@@ -194,6 +198,13 @@ public static class PayrollSheet
                 Total(PayrollText.TotalGross, payroll.TotalGross, currency, language),
                 Total(PayrollText.TotalDeductions, payroll.TotalDeductions, currency, language),
                 Total(PayrollText.TotalNet, payroll.TotalNet, currency, language),
+                .. payroll.TotalDebtDeductions == 0m
+                    ? []
+                    : new[]
+                    {
+                        Total(PayrollText.TotalDebts, payroll.TotalDebtDeductions, currency, language),
+                        Total(PayrollText.TotalToPay, payroll.TotalToPay, currency, language),
+                    },
             ],
             [new ReportTable(PayrollText.CsvTitle.For(language), columns, rows)]);
     }

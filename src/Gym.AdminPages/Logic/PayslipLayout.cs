@@ -36,7 +36,9 @@ public sealed record PayslipDocument(
     PayslipRow Net,
     string? NetSyp,
     IReadOnlyList<PayslipDetail> Details,
-    IReadOnlyList<string> Notes);
+    IReadOnlyList<string> Notes,
+    PayslipRow? DebtTaken = null,
+    PayslipRow? ToPay = null);
 
 /// <summary>
 /// Builds the payslip from the server's <see cref="PayslipDto"/>: earnings (base salary prorated, allowance, overtime,
@@ -120,7 +122,7 @@ public static class PayslipLayout
         {
             netSyp = PayslipText.NetSyp.Format(
                 language,
-                Money.FormatSyp(CurrencyRules.ToSyp(line.Net, rate, roundingStep), language),
+                Money.FormatSyp(CurrencyRules.ToSyp(line.ToPay, rate, roundingStep), language),
                 Money.FormatSyp(rate, language));
         }
 
@@ -150,7 +152,9 @@ public static class PayslipLayout
             new PayslipRow(PayslipText.Net.For(language), "", Amount(line.Net), PayslipRowKind.Net),
             netSyp,
             Details(slip, language),
-            notes);
+            notes,
+            line.DebtDeduction == 0m ? null : new PayslipRow(PayrollText.CsvDebt.For(language), "", Amount(-line.DebtDeduction), PayslipRowKind.Subtotal),
+            line.DebtDeduction == 0m ? null : new PayslipRow(PayrollText.TotalToPay.For(language), "", Amount(line.ToPay), PayslipRowKind.Net));
     }
 
     /// <summary>The items behind the amounts, by date: bonuses and deductions, penalty deductions, unjustified absences, unpaid leave, paid overtime.</summary>

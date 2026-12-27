@@ -121,11 +121,11 @@
                                                             ToolTip="{ui:Loc {x:Static ui:CommonText.Delete}}" Tag="{Binding}" Click="OnDeleteClick" />
                                                 </StackPanel>
                                                 <StackPanel Orientation="Horizontal" VerticalAlignment="Center" Visibility="{Binding PayrollVisibility}"
-                                                            ToolTip="{ui:Loc {x:Static pages:ExpensesText.PayrollHint}}">
+                                                            ToolTip="{Binding LockHint}">
                                                     <controls:Icon Data="{x:Static ui:UiIcons.Lock}" Size="14" Foreground="{DynamicResource Brush.TextSecondary}"
                                                                    VerticalAlignment="Center" />
                                                     <TextBlock Style="{DynamicResource Text.Caption}" FontSize="12" Margin="5,0,0,0" VerticalAlignment="Center"
-                                                               Text="{ui:Loc {x:Static pages:ExpensesText.FromPayroll}}" />
+                                                               Text="{Binding LockText}" />
                                                 </StackPanel>
                                             </Grid>
                                         </DataTemplate>

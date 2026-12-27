@@ -256,7 +256,7 @@ public sealed class FinanceLogicTests
         Assert.Equal("payroll", document.FileKey);
         Assert.Equal("titanfit-payroll-20261101-20261130.csv", CsvExport.FileName(document));
         var table = Assert.Single(document.Tables);
-        Assert.Equal(23, table.Columns.Count); // H2: the recurring allowances and deductions of the pay rules
+        Assert.Equal(25, table.Columns.Count); // H2: the recurring allowances and deductions of the pay rules; A1: the debt taken and what is paid out
         Assert.Equal(2, table.Rows.Count);
         Assert.Contains("\"Rana, front desk\"", csv, StringComparison.Ordinal);
         Assert.Contains("سمير", Encoding.UTF8.GetString(bytes), StringComparison.Ordinal);

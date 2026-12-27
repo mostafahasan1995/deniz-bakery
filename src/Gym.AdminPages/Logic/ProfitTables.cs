@@ -128,6 +128,30 @@ public static class ProfitTables
             [revenue, expenses, byMonth]);
     }
 
+    /// <summary>What stands under the profit, never inside it (A1): refunds already taken off, the goods in stock, the old raw materials expenses.</summary>
+    public static IReadOnlyList<string> Notes(ProfitReportDto report, AppLanguage language)
+    {
+        ArgumentNullException.ThrowIfNull(report);
+        string Amount(decimal value) => Money.Format(report.Currency, value, language);
+        var notes = new List<string>();
+        if (report.Refunds != 0)
+        {
+            notes.Add(ProfitText.RefundsNote.Format(language, Amount(report.Refunds)));
+        }
+
+        if (report.StockValue is { } stock)
+        {
+            notes.Add(ProfitText.StockNote.Format(language, Amount(stock)));
+        }
+
+        if (report.RawMaterialsExpenses != 0)
+        {
+            notes.Add(SectionProfitText.RawMaterials.Format(language, Amount(report.RawMaterialsExpenses)));
+        }
+
+        return notes;
+    }
+
     private static IReadOnlyList<ReportCell> Row(params ReportCell[] cells) => cells;
 
     private static ReportTotal Total(LocalText label, decimal amount, Currency currency, AppLanguage language)

@@ -93,6 +93,15 @@
                             <TextBlock Style="{StaticResource TotalLabel}" Text="{ui:Loc {x:Static pages:PayrollText.TotalNet}}" />
                             <TextBlock x:Name="NetTotal" Style="{StaticResource TotalValue}" Foreground="{DynamicResource Brush.Gold}" />
                         </StackPanel>
+                        <!-- A1: only in a month that takes something for debts: net − debts = what is paid out. -->
+                        <StackPanel x:Name="DebtsPanel" Margin="0,0,24,0">
+                            <TextBlock Style="{StaticResource TotalLabel}" Text="{ui:Loc {x:Static pages:PayrollText.TotalDebts}}" />
+                            <TextBlock x:Name="DebtsTotal" Style="{StaticResource TotalValue}" Foreground="{DynamicResource Brush.Bad}" />
+                        </StackPanel>
+                        <StackPanel x:Name="ToPayPanel" Margin="0,0,24,0">
+                            <TextBlock Style="{StaticResource TotalLabel}" Text="{ui:Loc {x:Static pages:PayrollText.TotalToPay}}" />
+                            <TextBlock x:Name="ToPayTotal" Style="{StaticResource TotalValue}" Foreground="{DynamicResource Brush.Gold}" />
+                        </StackPanel>
                     </WrapPanel>
                     <TextBlock x:Name="SheetHint" Style="{DynamicResource Text.Caption}" VerticalAlignment="Center" TextWrapping="Wrap" TextTrimming="None"
                                MaxWidth="420" />
@@ -173,6 +182,21 @@
                                 <DataGridTemplateColumn.CellTemplate>
                                     <DataTemplate>
                                         <TextBlock Text="{Binding Net}" Style="{StaticResource SheetNumber}" FontWeight="Bold" Foreground="{DynamicResource Brush.Gold}" />
+                                    </DataTemplate>
+                                </DataGridTemplateColumn.CellTemplate>
+                            </DataGridTemplateColumn>
+                            <DataGridTemplateColumn x:Name="DebtColumn" Header="{ui:Loc {x:Static pages:PayrollText.ColumnDebt}}" Width="*" MinWidth="72">
+                                <DataGridTemplateColumn.CellTemplate>
+                                    <DataTemplate>
+                                        <Button Style="{DynamicResource Button.Ghost}" Content="{Binding Debt}" ToolTip="{Binding DebtDetail}" Tag="{Binding}" Padding="6,4"
+                                                HorizontalAlignment="Left" VerticalAlignment="Center" Visibility="{Binding DebtVisibility}" Click="OnDebtClick" />
+                                    </DataTemplate>
+                                </DataGridTemplateColumn.CellTemplate>
+                            </DataGridTemplateColumn>
+                            <DataGridTemplateColumn x:Name="ToPayColumn" Header="{ui:Loc {x:Static pages:PayrollText.ColumnToPay}}" Width="1.1*" MinWidth="78">
+                                <DataGridTemplateColumn.CellTemplate>
+                                    <DataTemplate>
+                                        <TextBlock Text="{Binding ToPay}" Style="{StaticResource SheetNumber}" FontWeight="Bold" Foreground="{DynamicResource Brush.Gold}" />
                                     </DataTemplate>
                                 </DataGridTemplateColumn.CellTemplate>
                             </DataGridTemplateColumn>

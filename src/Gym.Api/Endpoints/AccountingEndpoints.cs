@@ -18,7 +18,8 @@ internal static class AccountingEndpoints
 
     /// <summary>Who chooses a warehouse on a form.</summary>
     private static readonly string[] WarehouseReaders =
-        [PermissionNames.AccountingWarehouses, PermissionNames.AccountingPurchases, PermissionNames.AccountingSetup, PermissionNames.CafeteriaStock, PermissionNames.AppCafeteria];
+        [PermissionNames.AccountingWarehouses, PermissionNames.AccountingPurchases, PermissionNames.AccountingSetup, PermissionNames.CafeteriaStock, PermissionNames.CafeteriaItems,
+            PermissionNames.AppCafeteria];
 
     public static void MapAccountingEndpoints(this RouteGroupBuilder api)
     {

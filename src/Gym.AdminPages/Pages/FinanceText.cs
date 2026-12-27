@@ -275,6 +275,35 @@ public static class PayAdjustmentsText
 
 public static class PayrollText
 {
+    // A1: what is taken of a debt (advances, sales on account) and what is really paid out.
+
+    public static LocalText ColumnDebt { get; } = new("Debt", "الدَّين");
+
+    public static LocalText ColumnToPay { get; } = new("To pay", "المدفوع");
+
+    public static LocalText TotalDebts { get; } = new("Taken for debts", "المخصوم للديون");
+
+    public static LocalText TotalToPay { get; } = new("To pay out", "المدفوع فعليًا");
+
+    public static LocalText CsvDebt { get; } = new("Taken for debt", "المخصوم للدَّين");
+
+    /// <summary>0 = what the person owes.</summary>
+    public static LocalText DebtOwed { get; } = new("Owes: {0}. Press to change what is taken.", "عليه: {0}. اضغط لتغيير المخصوم.");
+
+    /// <summary>0 = the name.</summary>
+    public static LocalText DebtTitle { get; } = new("Take off the debt · {0}", "الخصم من الدَّين · {0}");
+
+    /// <summary>0 = what the person owes, 1 = the net salary.</summary>
+    public static LocalText DebtMessage { get; } = new("Owes {0}. Net salary: {1}.", "عليه {0}. صافي الراتب: {1}.");
+
+    public static LocalText DebtAmount { get; } = new("Taken from this month's salary", "المخصوم من راتب هذا الشهر");
+
+    public static LocalText DebtHint { get; } = new("0 takes nothing this month. Empty: as much as the salary covers.", "0 لا يُخصم شيء هذا الشهر. اتركه فارغًا ليُخصم ما يغطيه الراتب.");
+
+    public static LocalText PayFrom { get; } = new("Paid from box", "الدفع من صندوق");
+
+    public static LocalText PayFromNoBox { get; } = new("Do not record it in a box", "بدون تسجيل في صندوق");
+
     public static LocalText MonthsTitle { get; } = new("Months", "الأشهر");
 
     public static LocalText MonthNet { get; } = new("Net {0}", "الصافي {0}");
@@ -569,7 +598,13 @@ public static class ProfitText
 
     public static LocalText ExpensesByCategory { get; } = new("Expenses by category", "المصاريف حسب الفئة");
 
-    public static LocalText Formula { get; } = new("Revenue − expenses = profit", "الإيرادات − المصاريف = الربح");
+    public static LocalText Formula { get; } = new("Revenue − purchases − expenses = profit", "الإيرادات − المشتريات − المصاريف = الربح");
+
+    /// <summary>A1, 0 = the amount.</summary>
+    public static LocalText RefundsNote { get; } = new("Refunds of {0} are already taken off the revenue.", "المسترجعات {0} محسومة من الإيرادات.");
+
+    /// <summary>A1, 0 = the value.</summary>
+    public static LocalText StockNote { get; } = new("Goods in stock now: {0} (not part of the profit).", "قيمة البضاعة الموجودة الآن: {0} (ليست ضمن الربح).");
 
     public static LocalText ColumnSource { get; } = new("Source", "المصدر");
 

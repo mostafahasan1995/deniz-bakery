@@ -151,7 +151,7 @@ public static class GoodsForms
     {
         ArgumentNullException.ThrowIfNull(input);
         var (lines, lineErrors) = Lines(input.Lines, input.Currency, skipEmpty: input.BillId is not null);
-        var linesError = lines.Count == 0 && lineErrors.All(e => e.IsValid) ? AccountingErrors.EmptyDocument : null;
+        LocalText? linesError = lines.Count == 0 && lineErrors.All(e => e.IsValid) ? AccountingErrors.EmptyDocument : null;
         LocalText? supplierError = input.SupplierId is null ? AccountingErrors.SupplierRequired : null;
         LocalText? warehouseError = input.WarehouseId is null ? AdminText.Required : null;
         LocalText? dateError = input.Date is null ? AdminText.Required : null;

@@ -135,6 +135,7 @@ public partial class ProfitPage : PageView
         document = ProfitTables.Build(r, language);
         RangeText.Text = document.Range;
         RevenueText.Text = Money.Format(r.Currency, r.Revenue, language);
+        PurchasesValue.Text = Money.Format(r.Currency, r.Purchases, language);
         ExpensesValue.Text = Money.Format(r.Currency, r.Expenses, language);
         ProfitValue.Text = Money.Format(r.Currency, r.Profit, language);
         ProfitLabel.Text = ProfitTables.ProfitLabel(r.Profit).For(language);
@@ -149,6 +150,8 @@ public partial class ProfitPage : PageView
         Line(ProfitText.PrivateTraining.For(language), Money.Format(r.Currency, r.PrivateTraining, language), LineKind.Item);
         Line(ProfitText.Cafeteria.For(language), Money.Format(r.Currency, r.Cafeteria, language), LineKind.Item);
         Line(ProfitText.TotalRevenue.For(language), Money.Format(r.Currency, r.Revenue, language), LineKind.Total);
+        Divider();
+        Line(ProfitText.Purchases.For(language), "− " + Money.Format(r.Currency, r.Purchases, language), LineKind.Total);
         Divider();
         if (r.ExpensesByCategory.Count == 0)
         {
@@ -166,6 +169,11 @@ public partial class ProfitPage : PageView
         Line(ProfitText.TotalExpenses.For(language), "− " + Money.Format(r.Currency, r.Expenses, language), LineKind.Total);
         Divider();
         Line(ProfitTables.ProfitLabel(r.Profit).For(language), Money.Format(r.Currency, r.Profit, language), good ? LineKind.Profit : LineKind.Loss);
+        foreach (var note in ProfitTables.Notes(r, language))
+        {
+            BreakdownPanel.Children.Add(FinanceUi.Caption(note));
+        }
+
         ShowChart();
     }
 
@@ -229,6 +237,7 @@ public partial class ProfitPage : PageView
         chart.Series =
         [
             Series(m => m.Revenue, "Color.AccentInk"),
+            Series(m => m.Purchases, "Color.Warning"),
             Series(m => m.Expenses, "Color.Bad"),
             Series(m => m.Profit, "Color.Gold"),
         ];
