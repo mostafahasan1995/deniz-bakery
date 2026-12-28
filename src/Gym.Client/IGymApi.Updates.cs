@@ -11,14 +11,11 @@ public partial interface IGymApi
     /// <summary>Looks for a new release now; answers at once, the status shows when it is done.</summary>
     Task<UpdateStatusDto> CheckForUpdateAsync(CancellationToken ct = default);
 
-    /// <summary>Moves the gym to the release that waits (<c>update_changed</c>, <c>update_running</c>, <c>update_outside_hours</c>).</summary>
+    /// <summary>Moves the gym to the release that waits (<c>update_changed</c>, <c>update_running</c>).</summary>
     Task<UpdateStatusDto> StartUpdateAsync(StartUpdateRequest request, CancellationToken ct = default);
-
-    /// <summary>The manager's button in the settings: the same at any hour (permissions system.update and settings).</summary>
-    Task<UpdateStatusDto> StartUpdateAtAnyHourAsync(StartUpdateRequest request, CancellationToken ct = default);
 
     Task<UpdateSettingsDto> GetUpdateSettingsAsync(CancellationToken ct = default);
 
-    /// <summary>The daily time, the addresses and the hours of the button (<c>update_address_invalid</c>).</summary>
+    /// <summary>The two times of the look for a new release.</summary>
     Task<UpdateSettingsDto> SaveUpdateSettingsAsync(SaveUpdateSettingsRequest request, CancellationToken ct = default);
 }

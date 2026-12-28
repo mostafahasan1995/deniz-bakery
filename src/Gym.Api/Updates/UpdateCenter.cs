@@ -7,8 +7,9 @@ namespace Gym.Api.Updates;
 
 /// <summary>
 /// The server's side of the one-press update (docs/PLAN.md "One-press update"): asks the owner's switch, looks for a signed
-/// newer release, downloads and checks both setups, hands the server's own update to the updater, and gives the stations their setup. A failure is
-/// only a line in the status: normal work never depends on it.
+/// newer release, downloads and checks both setups, hands the server's own update to the updater, and gives the stations
+/// their setup. A failure is only a line in the status: normal work never depends on it. The addresses stay on this PC: the
+/// apps never get them, and the log says "address 1".
 /// </summary>
 internal sealed class UpdateCenter : IDisposable
 {
@@ -75,7 +76,6 @@ internal sealed class UpdateCenter : IDisposable
         var result = launcher?.LastResult;
         var here = Newer()?.Version;
         var seen = ReleaseVersion.TryParse(check.NotApproved, out var version) && version > current ? version : here;
-        var (hours, time) = Hours();
         return new UpdateStatusDto(
             current.ToString(),
             check.DownloadAllowed ? here?.ToString() : null,
@@ -86,53 +86,19 @@ internal sealed class UpdateCenter : IDisposable
             check.LastGoodAt?.UtcDateTime,
             check.Error,
             result is null ? null : new UpdateResultDto(result.From, result.To, (UpdateOutcomeKind)(int)result.Outcome, result.At.UtcDateTime, result.Error, result.Message),
-            !hours.Contains(time),
-            hours.UntilChange(time) is { } change ? (int)Math.Ceiling(change.TotalSeconds) : null,
             check.DownloadAllowed ? null : seen?.ToString());
     }
 
     public UpdateSettingsDto GetSettings()
     {
-        var settings = UpdateSettings.Load(dataFolder);
-        var defaults = product?.UpdateAddresses ?? [];
-        var (first, second) = settings.LookTimes;
-        var hours = settings.ButtonHours;
-        return new UpdateSettingsDto(first, settings.Addresses is { Count: > 0 } own ? own : defaults, defaults, hours.From, hours.Until, second);
+        var (first, second) = UpdateSettings.Load(dataFolder).LookTimes;
+        return new UpdateSettingsDto(first, second);
     }
 
     public UpdateSettingsDto SaveSettings(SaveUpdateSettingsRequest request)
     {
         ArgumentNullException.ThrowIfNull(request);
-        var addresses = new List<string>();
-        foreach (var text in (request.Addresses ?? []).Where(a => !string.IsNullOrWhiteSpace(a)))
-        {
-            if (!UpdateSettings.TryNormalizeAddress(text, out var address))
-            {
-                throw new DomainException("update_address_invalid", $"'{text.Trim()}' is not an address like https://example.com/titanfit/.");
-            }
-
-            if (!addresses.Contains(address.AbsoluteUri))
-            {
-                addresses.Add(address.AbsoluteUri);
-            }
-        }
-
-        if (addresses.Count > UpdateSettings.MaxAddresses)
-        {
-            throw new DomainException("update_address_invalid", $"At most {UpdateSettings.MaxAddresses} addresses.");
-        }
-
-        // The default list is not stored, so a later version can bring another one.
-        var isDefault = addresses.Count == 0 || addresses.SequenceEqual(product?.UpdateAddresses ?? []);
-        var before = UpdateSettings.Load(dataFolder);
-        new UpdateSettings
-        {
-            Time = UpdateSettings.FormatTime(request.Time),
-            SecondTime = request.SecondTime is { } second ? UpdateSettings.FormatTime(second) : before.SecondTime,
-            Addresses = isDefault ? null : addresses,
-            ButtonFrom = request.ButtonFrom is { } from ? UpdateSettings.FormatTime(from) : before.ButtonFrom,
-            ButtonUntil = request.ButtonUntil is { } until ? UpdateSettings.FormatTime(until) : before.ButtonUntil,
-        }.Save(dataFolder);
+        UpdateSettings.SaveTimes(dataFolder, request.Time, request.SecondTime);
         return GetSettings();
     }
 
@@ -170,7 +136,13 @@ internal sealed class UpdateCenter : IDisposable
         {
             var started = clock.GetLocalNow();
             var before = ReadCheck();
-            var addresses = UpdateSettings.Load(dataFolder).AddressesFor(product!);
+            var settings = UpdateSettings.Load(dataFolder);
+            if (settings.IsDamaged)
+            {
+                logger.LogWarning("{File} cannot be read: the default times and addresses are used.", UpdateSettings.FileName);
+            }
+
+            var addresses = settings.AddressesFor(product!);
             var (allowed, error) = await AskSwitchAsync(addresses, before.DownloadAllowed, cancellationToken);
             var notApproved = before.NotApproved;
             if (error is null)
@@ -195,23 +167,14 @@ internal sealed class UpdateCenter : IDisposable
 
     /// <summary>
     /// "Update to x.y.z": tells the apps, then hands over to the updater. The updater checks the signature and the files
-    /// again; this only makes sure the press was for the release that waits, and in the hours of the button.
+    /// again; this only makes sure the press was for the release that waits and is still approved.
     /// </summary>
-    /// <param name="atAnyHour">The manager's button in the settings: its endpoint asks for the permission settings too.</param>
-    public UpdateStatusDto Start(StartUpdateRequest request, int staffId, bool atAnyHour)
+    public UpdateStatusDto Start(StartUpdateRequest request, int staffId)
     {
         ArgumentNullException.ThrowIfNull(request);
         if (!IsOn)
         {
             throw new DomainException(UpdateErrors.NoKey, "This installation cannot be updated with the button.");
-        }
-
-        var (hours, time) = Hours();
-        if (!atAnyHour && !IsInstalling && !hours.Contains(time))
-        {
-            throw new ConflictException(
-                UpdateErrors.OutsideHours,
-                $"The update button works from {UpdateSettings.FormatTime(hours.From)} to {UpdateSettings.FormatTime(hours.Until)}, the server's time.");
         }
 
         if (launcher!.Current is not null || Interlocked.CompareExchange(ref starting, 1, 0) != 0)
@@ -232,9 +195,7 @@ internal sealed class UpdateCenter : IDisposable
             throw new ConflictException("update_changed", version is null ? "There is no newer release on the server." : $"The release that waits is {version}.");
         }
 
-        logger.LogWarning(
-            "Update {From} -> {To} started by staff member {StaffId} with the {Button}.",
-            current, version, staffId, atAnyHour ? "manager's button (any hour)" : "update button");
+        logger.LogWarning("Update {From} -> {To} started by staff member {StaffId}.", current, version, staffId);
         _ = StartLaterAsync(version.Value);
         return GetStatus();
     }
@@ -277,10 +238,6 @@ internal sealed class UpdateCenter : IDisposable
 
     private bool IsInstalling => Volatile.Read(ref starting) != 0 || launcher?.Current is not null;
 
-    /// <summary>The hours of the button and the time now, both of this PC.</summary>
-    private (ButtonHours Hours, TimeOnly Now) Hours() =>
-        (UpdateSettings.Load(dataFolder).ButtonHours, TimeOnly.FromDateTime(clock.GetLocalNow().DateTime));
-
     private static bool IsDiskFull(Exception ex) => (ex.HResult & 0xFFFF) is 112 or 39;
 
     private CheckState ReadCheck() => JsonFile.Read(folders.Check, UpdateJson.Default.CheckState) ?? new CheckState();
@@ -298,18 +255,19 @@ internal sealed class UpdateCenter : IDisposable
     {
         if (addresses.Count == 0)
         {
+            logger.LogWarning("Nothing is downloaded: address 1 is missing or cannot be used.");
             return (false, UpdateErrors.BadSwitch);
         }
 
         try
         {
             var allowed = await store!.IsDownloadAllowedAsync(addresses[0], cancellationToken);
-            Log($"The switch at {addresses[0].Host} is {(allowed ? "on" : "off: nothing is downloaded")}.");
+            Log($"The switch at address 1 is {(allowed ? "on" : "off: nothing is downloaded")}.");
             return (allowed, null);
         }
         catch (Exception ex) when (IsProblem(ex, cancellationToken))
         {
-            logger.LogWarning("Nothing is downloaded, no answer from the switch at {Address}: {Problem}", addresses[0], ex.Message);
+            logger.LogWarning("Nothing is downloaded, no answer from the switch at address 1: {Problem}", PackageStore.Describe(ex));
             return (ex is not UpdateException && before, CodeOf(ex));
         }
     }
@@ -324,7 +282,7 @@ internal sealed class UpdateCenter : IDisposable
         }
         catch (Exception ex) when (IsProblem(ex, cancellationToken))
         {
-            logger.LogInformation("The release at {Address} is not known: {Problem}", address, ex.Message);
+            logger.LogInformation("The release at address 1 is not known: {Problem}", PackageStore.Describe(ex));
             return null;
         }
     }
@@ -333,16 +291,16 @@ internal sealed class UpdateCenter : IDisposable
     private async Task<string?> DownloadAsync(IReadOnlyList<Uri> addresses, CancellationToken cancellationToken)
     {
         string? error = null;
-        foreach (var address in addresses)
+        for (var i = 0; i < addresses.Count; i++)
         {
             try
             {
-                await DownloadAsync(address, cancellationToken);
+                await DownloadAsync(addresses[i], i + 1, cancellationToken);
                 return null;
             }
             catch (Exception ex) when (IsProblem(ex, cancellationToken))
             {
-                logger.LogWarning("Looking for an update at {Address}: {Problem}", address, ex.Message);
+                logger.LogWarning("Looking for an update at address {Number}: {Problem}", i + 1, PackageStore.Describe(ex));
                 error = error is null or UpdateErrors.NoConnection ? CodeOf(ex) : error;
             }
         }
@@ -356,14 +314,14 @@ internal sealed class UpdateCenter : IDisposable
     private static string CodeOf(Exception ex) =>
         ex is UpdateException update ? update.Code : IsDiskFull(ex) ? UpdateErrors.DiskFull : UpdateErrors.NoConnection;
 
-    private async Task DownloadAsync(Uri address, CancellationToken cancellationToken)
+    private async Task DownloadAsync(Uri address, int number, CancellationToken cancellationToken)
     {
         folders.Create();
         folders.RequireAdminOnly();
         var manifest = await store!.GetManifestAsync(address, cancellationToken);
         if (manifest.Version < current)
         {
-            Log($"{address.Host} has {manifest.Version}, older than the installed {current}: nothing to do.");
+            Log($"Address {number} has {manifest.Version}, older than the installed {current}: nothing to do.");
             return;
         }
 
@@ -377,7 +335,7 @@ internal sealed class UpdateCenter : IDisposable
         if (manifest.Version > current)
         {
             store.DeleteOlderThan(manifest.Version, keep: current); // the stations still take the running version's
-            Log($"Version {manifest.Version} is ready to install.");
+            Log($"Version {manifest.Version} from address {number} is ready to install.");
         }
     }
 

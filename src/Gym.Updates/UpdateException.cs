@@ -28,9 +28,6 @@ public static class UpdateErrors
     /// <summary>The setup of the installed version is not on this PC, so there is nothing to go back to.</summary>
     public const string NoPreviousSetup = "update_no_previous_setup";
 
-    /// <summary>The update button was pressed outside its hours.</summary>
-    public const string OutsideHours = "update_outside_hours";
-
     /// <summary>The first address has no switch.json, or it cannot be read.</summary>
     public const string BadSwitch = "update_bad_switch";
 

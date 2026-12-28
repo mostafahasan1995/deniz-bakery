@@ -13,9 +13,8 @@
         switch on: a wrong signature; another product; a changed file; an older version; the same version: no button, a clear
         reason, the gym works on.
      3. A standard Windows user can neither write into the updater's folders nor make a task of it.
-     4. N+1 with a cut download: goes on where it stopped (ranges), then the button. The switch off takes
-        it back, on gives it again. Outside the hours of the button the
-        server refuses it, and a receptionist has no other one.
+     4. N+1 with a cut download: goes on where it stopped (ranges), then the button. The switch off takes it back and a start
+        is refused; on gives it again.
      5. The press comes from a standard Windows user with a receptionist's login; stations keep writing meanwhile. The
         setup and the updater are killed in the middle; the task goes on: N+1 runs, nothing the server confirmed is lost.
      5. also: before it the installed Cafeteria app (N) sells while the server is off; that sale waits on the PC.
@@ -25,8 +24,7 @@
         b. The Cafeteria app of version N signs in at the updated server: the sale arrives there, once.
         c. The update is tried again with that app open: it waits for the app (two minutes), installs, the app opens again.
            The new version syncs and sells; the first sale is still there once.
-     7. A setup changed on the disk after its check, started with the manager's button outside the hours: refused by the
-        elevated updater; nothing is changed.
+     7. A setup changed on the disk after its check: refused by the elevated updater; nothing is changed.
      8. The failing migration: the old version comes back by itself with the data as it was; no confirmed write is lost.
      9. The uninstallers remove the service, the tasks and the files.
 #>
@@ -213,22 +211,6 @@ function Invoke-Check([string]$Token) {
     $status
 }
 
-# The hours of the update button, in hours from now (the server's time), also over midnight: this test runs at any hour.
-function Set-ButtonHours([string]$Token, [int]$From, [int]$Until) {
-    $invariant = [Globalization.CultureInfo]::InvariantCulture
-    $script:buttonFrom, $script:buttonUntil = $From, $Until | ForEach-Object { (Get-Date).AddHours($_).ToString('HH:mm', $invariant) }
-    $saved = Send-Json '/api/updates/settings' @{ time = "$($script:updateTime):00"; addresses = @(); buttonFrom = "$($script:buttonFrom):00"; buttonUntil = "$($script:buttonUntil):00" } $Token 'Put'
-    Assert-True ($saved.Status -eq 200 -and $saved.Body.buttonFrom -eq "$($script:buttonFrom):00" -and $saved.Body.buttonUntil -eq "$($script:buttonUntil):00") `
-        "the update button works from $($script:buttonFrom) to $($script:buttonUntil), now it is $((Get-Date).ToString('HH:mm', $invariant))"
-}
-
-function Assert-OutsideHours([string]$Version, [string]$Token, [string]$Who) {
-    $status = Get-Json '/api/updates/status' $Token
-    Assert-True ($status.availableVersion -eq $Version -and $status.isOutsideHours) "$Version waits, but outside its hours the button does not show ($Who)"
-    $press = Send-Json '/api/updates/start' @{ version = $Version } $Token
-    Assert-True ($press.Status -eq 409 -and $press.Body.code -eq 'update_outside_hours') "a normal start outside the hours is refused ($Who, HTTP $($press.Status), $($press.Body.code))"
-}
-
 function Assert-NoOffer([string]$Token, [string]$ExpectedError, [string]$What) {
     $status = Invoke-Check $Token
     Assert-True (-not $status.availableVersion -and [string]$status.checkError -eq $ExpectedError) "${What}: no button, reason '$ExpectedError'"
@@ -281,8 +263,7 @@ function Assert-Data([string]$When) {
     Assert-True ((Invoke-Sql "SELECT count(*) || ' ' || coalesce(sum(quantity), 0)::int FROM sale_lines") -eq $script:salesBefore) "the sale of v0.8.0 is there: $($script:salesBefore) ($When)"
     $settings = Get-Json '/api/updates/settings' (Get-Token $adminUser)
     Assert-True ($settings.time -like "$($script:updateTime)*") "the gym's update hour is kept: $($settings.time) ($When)"
-    Assert-True ($settings.buttonFrom -like "$($script:buttonFrom)*" -and $settings.buttonUntil -like "$($script:buttonUntil)*") `
-        "the hours of the update button are kept: $($settings.buttonFrom) to $($settings.buttonUntil) ($When)"
+    Assert-True ($settings.secondTime -like "$($script:secondTime)*") "and the second one: $($settings.secondTime) ($When)"
     Assert-True ((Get-FileHash (Join-Path $dataRoot 'server.json')).Hash -eq $script:serverJsonHash) "server.json is unchanged ($When)"
     Assert-True ((Get-FileHash $script:stationData).Hash -eq $script:stationDataHash) "the station's own data folder is untouched ($When)"
 }
@@ -394,9 +375,10 @@ try {
     $token = Get-Token $adminUser
     $reception = Get-Token $receptionUser
     $script:updateTime = '05:15'
-    $saved = Send-Json '/api/updates/settings' @{ time = '05:15:00'; addresses = @() } $token 'Put'
-    Assert-True ($saved.Status -eq 200 -and @($saved.Body.addresses).Count -eq 2) "the update hour is saved; two addresses: $(@($saved.Body.addresses) -join ' ')"
-    $script:buttonFrom, $script:buttonUntil = '00:00', '07:00'   # what a gym has that never changed them
+    $script:secondTime = '06:45'
+    $saved = Send-Json '/api/updates/settings' @{ time = '05:15:00'; secondTime = '06:45:00' } $token 'Put'
+    $answer = $saved.Body | ConvertTo-Json -Compress
+    Assert-True ($saved.Status -eq 200 -and $answer -notmatch 'http|address') "the times of the look are saved; the answer has no address: $answer"
     Assert-Data "after $n by hand"
     Assert-True ((Get-Json '/api/updates/status' $reception).isOn) 'a receptionist sees the update status without any change of permissions'
 
@@ -487,18 +469,12 @@ schtasks.exe /Create /F /RU SYSTEM /SC ONSTART /TN '$($product.name) Update (Ser
     Set-Switch '{ "download": false }'
     $status = Invoke-Check $token
     Assert-True (-not $status.availableVersion -and $status.notApprovedVersion -eq $good) "the switch is off again: the button for $good is gone"
-    $press = Send-Json '/api/updates/start-at-any-hour' @{ version = $good } $token
-    Assert-True ($press.Status -eq 409 -and $press.Body.code -eq 'update_not_approved') "its start is refused, also the manager's (HTTP $($press.Status), $($press.Body.code))"
+    $press = Send-Json '/api/updates/start' @{ version = $good } $token
+    Assert-True ($press.Status -eq 409 -and $press.Body.code -eq 'update_not_approved') "its start is refused (HTTP $($press.Status), $($press.Body.code))"
+    Assert-True (-not (Test-UpdateTask 'Server') -and (Get-RunningVersion) -eq $n) 'nothing was started'
     Set-Switch '{ "download": true }'
     Assert-True ((Invoke-Check $token).availableVersion -eq $good) 'the switch is on again: the button is back'
     Stop-UpdateHost   # from here to step 7 no update address is alive
-    Set-ButtonHours $token 2 4
-    Assert-OutsideHours $good $reception 'the receptionist'
-    $press = Send-Json '/api/updates/start-at-any-hour' @{ version = $good } $reception
-    Assert-True ($press.Status -eq 403) "the manager's button is not for a receptionist (HTTP $($press.Status))"
-    Assert-True (-not (Test-UpdateTask 'Server') -and (Get-RunningVersion) -eq $n) 'nothing was started'
-    Set-ButtonHours $token -1 6
-    Assert-True (-not (Get-Json '/api/updates/status' $reception).isOutsideHours) 'in its hours the button shows'
 
     # 5. ---------------------------------------------------------------------------------------------------------------
     Write-Step '5. One press by a standard user; the setup is killed in the middle'
@@ -640,9 +616,7 @@ schtasks.exe /Create /F /RU SYSTEM /SC ONSTART /TN '$($product.name) Update (Ser
     $package = Join-Path $serverUpdates "packages\$bad\$($product.server.setupName)-$bad.exe"
     $stream = [IO.File]::Open($package, 'Open', 'ReadWrite')
     try { $stream.Position = 5000; $old = $stream.ReadByte(); $stream.Position = 5000; $stream.WriteByte($old -bxor 1) } finally { $stream.Dispose() }
-    Set-ButtonHours $token 2 4
-    Assert-OutsideHours $bad $token 'the manager'
-    Assert-True ((Send-Json '/api/updates/start-at-any-hour' @{ version = $bad } $token).Status -eq 200) "the manager's button works outside the hours: pressed"
+    Assert-True ((Send-Json '/api/updates/start' @{ version = $bad } $token).Status -eq 200) 'pressed'
     Wait-Until { $r = Get-LastResult $serverUpdates; $r.to -eq $bad -and -not (Test-UpdateTask 'Server') } 240 'the updater looks at the setup'
     $result = Get-LastResult $serverUpdates
     Assert-True ($result.outcome -eq 'Cancelled' -and $result.error -eq 'update_bad_file') "refused before anything was changed: $($result.outcome), $($result.error)"
@@ -656,7 +630,6 @@ schtasks.exe /Create /F /RU SYSTEM /SC ONSTART /TN '$($product.name) Update (Ser
     $rows = Invoke-Sql 'SELECT count(*) FROM members'
     Start-Writer $token 'B'
     Remove-Item (Join-Path $serverUpdates 'result.json')
-    Set-ButtonHours $token -1 6
     Assert-True ((Send-Json '/api/updates/start' @{ version = $bad } $token).Status -eq 200) 'pressed'
     Wait-Until { (Get-LastResult $serverUpdates) -and -not (Test-UpdateTask 'Server') } 1200 'the update ends'
     $result = Get-LastResult $serverUpdates

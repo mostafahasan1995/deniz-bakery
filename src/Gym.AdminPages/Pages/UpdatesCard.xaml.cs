@@ -30,18 +30,6 @@ public static class UpdatesText
         "Version {0} is out, but not approved yet. It cannot be installed now.",
         "صدرت النسخة {0}، لكن لم تتم الموافقة عليها بعد. لا يمكن تثبيتها الآن.");
 
-    /// <summary>Outside the hours of the button: {1} to {2}.</summary>
-    public static LocalText ReadyLater { get; } = new(
-        "Version {0} is ready. The update button shows from {1} to {2}.", "النسخة {0} جاهزة. يظهر زر التحديث من {1} إلى {2}.");
-
-    public static LocalText AnyHourHint { get; } = new(
-        "Works at any hour, for example on a holiday. The gym's programs close for some minutes.",
-        "يعمل في أي وقت، مثلًا في يوم عطلة. تُغلق برامج النادي بضع دقائق.");
-
-    public static LocalText AnyHourConfirm { get; } = new(
-        "The gym's programs close for some minutes, on the server first and then on every PC, and open again by themselves. All data and settings stay.",
-        "تُغلق برامج النادي بضع دقائق، على الخادم أولًا ثم على كل جهاز، وتُفتح من جديد تلقائيًا. تبقى كل البيانات والإعدادات.");
-
     public static LocalText LastCheck { get; } = new("Last check: {0}", "آخر تحقّق: {0}");
 
     public static LocalText CheckWorked { get; } = new("It worked.", "تم بنجاح.");
@@ -55,21 +43,9 @@ public static class UpdatesText
 
     public static LocalText SecondTime { get; } = new("If that fails, again at", "عند الفشل مرة أخرى الساعة");
 
-    public static LocalText ButtonFrom { get; } = new("The button shows from", "يظهر الزر من");
-
-    public static LocalText ButtonUntil { get; } = new("Until", "حتى");
-
-    public static LocalText HoursHint { get; } = new(
-        "The server PC's time. The same time twice: always. Nothing is installed without a press.",
-        "بتوقيت جهاز الخادم. الوقت نفسه مرتين: دائمًا. لا يُثبَّت شيء بدون ضغط الزر.");
-
-    public static LocalText Addresses { get; } = new("Update addresses", "عناوين التحديث");
-
-    public static LocalText AddressesHint { get; } = new(
-        "One per line, tried in this order. The first one also decides whether anything is downloaded. Only versions approved for this system are accepted.",
-        "عنوان في كل سطر، وتُجرَّب بهذا الترتيب. الأول يقرّر أيضًا هل يُنزَّل أي شيء. تُقبل فقط النسخ المعتمدة لهذا النظام.");
-
-    public static LocalText UseDefault { get; } = new("Use the default addresses", "العناوين الافتراضية");
+    public static LocalText TimeHint { get; } = new(
+        "Every day, the server PC's time. Nothing is installed without a press.",
+        "كل يوم، بتوقيت جهاز الخادم. لا يُثبَّت شيء بدون ضغط الزر.");
 }
 
 /// <summary>The "Updates" card of the settings (permission <c>settings</c>, like the page).</summary>
@@ -110,11 +86,7 @@ public partial class UpdatesCard : UserControl
         }
     }
 
-    public void ApplyLanguage()
-    {
-        ShowStatus();
-        AddressField.Error = null;
-    }
+    public void ApplyLanguage() => ShowStatus();
 
     private void FillForm()
     {
@@ -125,10 +97,6 @@ public partial class UpdatesCard : UserControl
 
         FillTimes(TimeBox, s.Time);
         FillTimes(SecondBox, s.SecondTime);
-        FillTimes(FromBox, s.ButtonFrom);
-        FillTimes(UntilBox, s.ButtonUntil);
-        AddressBox.Text = string.Join(Environment.NewLine, s.Addresses);
-        AddressField.Error = null;
     }
 
     private static void FillTimes(ComboBox box, TimeOnly time)
@@ -152,13 +120,8 @@ public partial class UpdatesCard : UserControl
             : s.IsInstalling ? UpdateText.Updating.For(language)
             : s.IsChecking ? UpdatesText.Checking.For(language)
             : s.NotApprovedVersion is { } waiting ? UpdateText.With(UpdatesText.NotApproved, waiting).For(language)
-            : s.AvailableVersion is not { } version ? UpdatesText.UpToDate.For(language)
-            : s.IsOutsideHours && settings is { } hours ? ReadyLater(version, hours).For(language)
-            : UpdateText.With(UpdatesText.Ready, version).For(language);
-        AnyHourPanel.Visibility = s is { IsOn: true, IsInstalling: false, AvailableVersion: not null }
-                                  && context.Session.Access.Allows(PermissionNames.SystemUpdate) && context.Session.Access.Allows(PermissionNames.Settings)
-            ? Visibility.Visible : Visibility.Collapsed;
-        AnyHourButton.Content = UpdateText.ConfirmButton.For(language);
+            : s.AvailableVersion is { } version ? UpdateText.With(UpdatesText.Ready, version).For(language)
+            : UpdatesText.UpToDate.For(language);
         CheckText.Text = s.LastCheckAt is { } at
             ? BidiText.FixNumbers(UpdatesText.LastCheck.Format(language, DateText.DateAndTime(at, language)), language)
               + " · " + (s.CheckError is { } error ? UpdateText.ForCode(error) : UpdatesText.CheckWorked).For(language)
@@ -169,50 +132,6 @@ public partial class UpdatesCard : UserControl
               + (last.ErrorCode is "update_disk_full" ? " " + UpdateText.DiskFull.For(language) : "")
             : "";
         ResultText.Visibility = ResultText.Text.Length > 0 ? Visibility.Visible : Visibility.Collapsed;
-    }
-
-    private static LocalText ReadyLater(string version, UpdateSettingsDto hours)
-    {
-        string[] values = [version, BackupTimes.Format(hours.ButtonFrom), BackupTimes.Format(hours.ButtonUntil)];
-        return new LocalText(
-            UpdatesText.ReadyLater.Format(AppLanguage.English, [.. values]),
-            UpdatesText.ReadyLater.Format(AppLanguage.Arabic, [.. values.Select(BidiText.Ltr)]));
-    }
-
-    private async void OnAnyHourClick(object sender, RoutedEventArgs e) => await PressAnyHourAsync().ConfigureAwait(true);
-
-    /// <summary>The manager's button: asks once, then the server does the rest at whatever hour it is.</summary>
-    internal async Task PressAnyHourAsync()
-    {
-        if (context is not { } page || status is not { AvailableVersion: { } version, IsInstalling: false })
-        {
-            return;
-        }
-
-        await page.Ui.ShowDialogAsync(new DialogRequest
-        {
-            Title = UpdateText.With(UpdateText.ConfirmTitle, version),
-            Message = UpdatesText.AnyHourConfirm,
-            PrimaryText = UpdateText.ConfirmButton,
-            SecondaryText = CommonText.Cancel,
-            Tone = DialogTone.Gold,
-            OnPrimary = async () =>
-            {
-                try
-                {
-                    status = await page.Api.StartUpdateAtAnyHourAsync(new StartUpdateRequest(version)).ConfigureAwait(true);
-                }
-                catch (GymApiException ex) when (ex.Code is "update_changed" or "update_running" or "update_not_approved")
-                {
-                    page.Ui.ShowError(ex);
-                    status = await page.Api.GetUpdateStatusAsync().ConfigureAwait(true);
-                }
-
-                ShowStatus();
-                return true;
-            },
-        }).ConfigureAwait(true);
-        await page.RefreshUpdateAsync().ConfigureAwait(true);
     }
 
     private async void OnCheckClick(object sender, RoutedEventArgs e)
@@ -263,27 +182,17 @@ public partial class UpdatesCard : UserControl
     private async void OnSaveClick(object sender, RoutedEventArgs e)
     {
         if (context is not { } page || TimeBox.SelectedItem is not Choice { Value: TimeOnly time }
-            || SecondBox.SelectedItem is not Choice { Value: TimeOnly second }
-            || FromBox.SelectedItem is not Choice { Value: TimeOnly from } || UntilBox.SelectedItem is not Choice { Value: TimeOnly until })
+            || SecondBox.SelectedItem is not Choice { Value: TimeOnly second })
         {
             return;
         }
 
         SaveButton.IsEnabled = false;
-        AddressField.Error = null;
         try
         {
-            var addresses = AddressBox.Text.Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
-            settings = await page.Api.SaveUpdateSettingsAsync(new SaveUpdateSettingsRequest(time, addresses, from, until, second)).ConfigureAwait(true);
+            settings = await page.Api.SaveUpdateSettingsAsync(new SaveUpdateSettingsRequest(time, second)).ConfigureAwait(true);
             FillForm();
             page.Ui.Toast(CommonText.SettingsSaved);
-            status = await page.Api.GetUpdateStatusAsync().ConfigureAwait(true);
-            ShowStatus();
-            await page.RefreshUpdateAsync().ConfigureAwait(true);
-        }
-        catch (GymApiException ex) when (ex.Code == "update_address_invalid")
-        {
-            AddressField.Error = UpdateText.AddressInvalid.For(page.Language);
         }
         catch (Exception ex) when (ex is GymApiException or System.Net.Http.HttpRequestException or TaskCanceledException)
         {
@@ -292,14 +201,6 @@ public partial class UpdatesCard : UserControl
         finally
         {
             SaveButton.IsEnabled = true;
-        }
-    }
-
-    private void OnDefaultClick(object sender, RoutedEventArgs e)
-    {
-        if (settings is { } s)
-        {
-            AddressBox.Text = string.Join(Environment.NewLine, s.DefaultAddresses);
         }
     }
 }

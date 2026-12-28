@@ -1,6 +1,7 @@
 using System.Diagnostics;
 using System.Net;
 using System.Net.Http.Headers;
+using System.Net.Sockets;
 using System.Security.Cryptography;
 using System.Text.Json;
 
@@ -8,7 +9,8 @@ namespace Gym.Updates;
 
 /// <summary>
 /// Downloads releases into the packages folder and hands out only what was checked. Used by the server (from GitHub or a
-/// second address) and by the stations (from the server), both while the gym works: downloads and checks keep a pace.
+/// second address) and by the stations (from the server), both while the gym works: downloads and checks keep a pace. Its
+/// messages never name the address.
 /// </summary>
 public sealed class PackageStore(HttpClient http, ProductInfo product, UpdateFolders folders, Action<string> log)
 {
@@ -38,7 +40,7 @@ public sealed class PackageStore(HttpClient http, ProductInfo product, UpdateFol
         }
         catch (Exception ex) when (ex is JsonException or UpdateException or HttpRequestException { StatusCode: HttpStatusCode.NotFound or HttpStatusCode.Gone })
         {
-            throw new UpdateException(UpdateErrors.BadSwitch, $"{DownloadSwitch.FileName} at {address.Host} is missing or cannot be read: {ex.Message}", ex);
+            throw new UpdateException(UpdateErrors.BadSwitch, $"{DownloadSwitch.FileName} is missing or cannot be read: {Describe(ex)}", ex);
         }
     }
 
@@ -76,7 +78,7 @@ public sealed class PackageStore(HttpClient http, ProductInfo product, UpdateFol
             File.Delete(part);
             if (!goingOn)
             {
-                throw new UpdateException(UpdateErrors.BadFile, $"{file.Name} from {address.Host} is not the file in the signed list.");
+                throw new UpdateException(UpdateErrors.BadFile, $"{file.Name} is not the file in the signed list.");
             }
 
             // The first part came from an earlier try (maybe another address): once more, from the start.
@@ -86,7 +88,7 @@ public sealed class PackageStore(HttpClient http, ProductInfo product, UpdateFol
 
         File.Move(part, target, overwrite: true);
         SaveManifest(manifest);
-        log($"{file.Name} downloaded from {address.Host} and checked.");
+        log($"{file.Name} downloaded and checked.");
     }
 
     /// <summary>
@@ -196,7 +198,7 @@ public sealed class PackageStore(HttpClient http, ProductInfo product, UpdateFol
             }
             catch (Exception ex) when (attempt < Tries && IsConnectionProblem(ex, cancellationToken))
             {
-                log($"Download of {file.Name} was cut ({ex.Message}); going on in a moment.");
+                log($"Download of {file.Name} was cut ({Describe(ex)}); going on in a moment.");
                 await Task.Delay(RetryDelay, cancellationToken);
             }
         }
@@ -290,8 +292,18 @@ public sealed class PackageStore(HttpClient http, ProductInfo product, UpdateFol
         var read = await stream.ReadAtLeastAsync(buffer, buffer.Length, throwOnEndOfStream: false, timeout.Token);
         return read <= maxBytes
             ? buffer[..read]
-            : throw new UpdateException(UpdateErrors.BadManifest, $"{address} is too large to be an update list.");
+            : throw new UpdateException(UpdateErrors.BadManifest, "The file is too large to be an update list.");
     }
+
+    /// <summary>What went wrong, for the log. The message of a failed request can have the address in it, so it is not used.</summary>
+    public static string Describe(Exception ex) => ex switch
+    {
+        HttpRequestException { StatusCode: { } status } => $"HTTP {(int)status}",
+        HttpRequestException { InnerException: SocketException socket } => $"no connection, {socket.SocketErrorCode}",
+        HttpRequestException http => $"no connection, {http.HttpRequestError}",
+        OperationCanceledException => "no answer in time",
+        _ => ex.Message,
+    };
 
     /// <summary>A problem of the line or the address, not of the content; not our own stop.</summary>
     public static bool IsConnectionProblem(Exception ex, CancellationToken cancellationToken) =>

@@ -11,9 +11,6 @@ public sealed partial class GymApiClient
     public Task<UpdateStatusDto> StartUpdateAsync(StartUpdateRequest request, CancellationToken ct = default) =>
         PostAsync<UpdateStatusDto>("api/updates/start", request, ct);
 
-    public Task<UpdateStatusDto> StartUpdateAtAnyHourAsync(StartUpdateRequest request, CancellationToken ct = default) =>
-        PostAsync<UpdateStatusDto>("api/updates/start-at-any-hour", request, ct);
-
     public Task<UpdateSettingsDto> GetUpdateSettingsAsync(CancellationToken ct = default) => GetAsync<UpdateSettingsDto>("api/updates/settings", ct);
 
     public Task<UpdateSettingsDto> SaveUpdateSettingsAsync(SaveUpdateSettingsRequest request, CancellationToken ct = default) =>

@@ -581,7 +581,7 @@ function Remove-ServerData {
     $deleted = @()
     $notDeleted = @()
     $targets = @('pgdata', 'photos', 'keys', 'server.json', 'database-admin.json', 'backup-settings.json', 'backup-state.json',
-        'update-settings.json')
+        'update-settings.json', 'update-settings.damaged.json')
     foreach ($name in $targets) {
         $path = Join-Path $DataRoot $name
         if (-not (Test-Path -LiteralPath $path)) { continue }

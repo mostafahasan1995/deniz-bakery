@@ -1060,9 +1060,8 @@ Roles: **A** = Admin, **R** = Reception, **C** = Cashier. Admin can call everyth
 | `GET/POST /api/accounting/refunds/sales/{saleId}` | `accounting.refunds`, `cafeteria.refund` (only from the box of the own open shift: 409 `no_open_shift`, 403 `not_own_box`) | A2: the refunds of a sale, refund at the till |
 | `GET /api/accounting/refunds`, `POST …/refunds/sales/{saleId}`, `POST …/refunds/subscriptions/{id}` | `accounting.refunds` | A1: refunds |
 | `GET /api/accounting/reports/sections?from=&to=`, `GET …/months`, `POST …/months/{year}/{month}/close`, `/reopen` | `accounting.sections`; `accounting.month-close` | A1: section profit, month close |
-| `GET /api/updates/status`, `POST …/check`, `POST …/start` | `system.update` (status and check: also `settings`) | One-press update: the release that waits, look now, the button (409 `update_changed`, `update_running`, `update_outside_hours`, `update_not_approved`) |
-| `POST /api/updates/start-at-any-hour` | `system.update` and `settings` | The manager's button in the settings: the same start without the hours |
-| `GET/PUT /api/updates/settings` | `settings` | The hour and the addresses (400 `update_address_invalid`) |
+| `GET /api/updates/status`, `POST …/check`, `POST …/start` | `system.update` (status and check: also `settings`) | One-press update: the release that waits, look now, the button (409 `update_changed`, `update_running`, `update_not_approved`) |
+| `GET/PUT /api/updates/settings` | `settings` | The two times of the look (never the addresses) |
 | `GET /api/updates/station/{name}` | anyone on the LAN | The signed list and the Station setup of the running version |
 | UDP 5081 `TITANFIT-DISCOVER 1` | anyone on the LAN | H2: discovery answer (server id, PC name, gym name, HTTP port, addresses, version); `/health` also gives `serverId` |
 | `/hubs/gym` (SignalR) | any login | live updates (H1 adds `StaffPunched`, H2 `PermissionsChanged`) |
@@ -1143,7 +1142,7 @@ Two Inno Setup 6 setups, built in CI (job `installers`), x64, admin rights, Engl
 
 The gym's PCs take a new release with one press, nothing is lost, and a failed update puts the old version back by itself (owner, 2026-12-28).
 
-**In short:** the server PC looks for a signed release every day at 07:00 (once more at 08:00 when that did not work; both editable). Only when the owner's switch says so it downloads and checks both setups, and only then the three apps show the gold **Update to x.y.z** button (permission `system.update`, given to everybody by default), from 00:00 to 07:00 (editable). One press: the server updates itself, then every station takes its setup from the server over the LAN.
+**In short:** the server PC looks for a signed release every day at 07:00 (once more at 08:00 when that did not work; both editable). Only when the owner's switch says so it downloads and checks both setups, and only then the three apps show the gold **Update to x.y.z** button (permission `system.update`, given to everybody by default), at any time. One press: the server updates itself, then every station takes its setup from the server over the LAN.
 
 ### Parts
 
@@ -1154,18 +1153,15 @@ The gym's PCs take a new release with one press, nothing is lost, and a failed u
 | `src/Gym.Updater` | `Gym.Updater.exe` (Native AOT): the program that runs the setups as SYSTEM; the service `TitanFitUpdater` on the stations |
 | `src/Gym.Api/Updates` | The daily look, the button's API, the setup for the stations, the hold |
 | `src/Gym.UI/Updates`, `Shell/StationWindow.Updates.cs` | Button, question, the notice with **Now / Later** |
-| Admin → Settings → System → Updates | Version, last look and how it ended, Check now, the waiting version, the two times of the look, the hours of the button, the addresses, the manager's **Update now** |
+| Admin → Settings → System → Updates | Version, last look and how it ended, Check now, the waiting version, the two times of the look |
 | `installer/sign-update.ps1` | Makes `update.json` + `update.json.sig` of a release |
 
 ### When
 
 - **Looking:** at 07:00, and at 08:00 only when there was no clear answer since 07:00 (no connection, a cut download, a broken file, or the PC was off then); a cut download goes on where it stopped. "The switch is off" and "nothing new" are clear answers. No look at the start of the PC (up to 2 minutes after the time still counts), no other tries; the PC was off at both times: the next day. A download may last longer than 08:00; when it then fails, the second look follows at once. **Check now** in the settings looks at any time.
 - **Downloading: only while the owner's switch is on** (next section). **Installing: only after a press.** Nothing installs by itself on the server; a station follows the server with **Now / Later**.
-- **The button** shows from 00:00 to 07:00, the server PC's time (Settings → System → Updates: "The button shows from / Until"; from included, until not; over midnight works; the same time twice: always). It comes and goes while the app is open: the server's answer says in how many seconds the hours change.
-- **The manager** starts the update at any hour with **Update now** in the same card (a holiday). It asks first and says that the gym's programs close for some minutes.
-- **The server decides:** `/api/updates/start` (the normal button, `system.update`) answers 409 `update_outside_hours` outside the hours, for everybody; `/api/updates/start-at-any-hour` (the manager's button) needs `system.update` and `settings`, and has no hours.
-- A press in the hours is finished also after them, on the server and on the stations.
-- `update-settings.json` in the data folder: `time`, `secondTime`, `addresses`, `buttonFrom`, `buttonUntil`. What is missing: 07:00, one hour after the first look, the addresses of `product.json`, 00:00 and 07:00.
+- **The button** shows as soon as both setups are here and checked, at any hour, to whoever has `system.update`. The server decides again at the press.
+- `%ProgramData%\TitanFit\update-settings.json`: `time`, `secondTime`, `addresses`. Every file is read, also of another version: what is missing or wrong has its default in the code (07:00, one hour after the first look, the addresses of `product.json`). Saving in the app changes the two times and leaves everything else in the file as it is; a file that is not JSON is kept as `update-settings.damaged.json`.
 - **The gym's work goes first:** a download measures the line for 5 seconds (at most 8 MB/s) and then takes half of what it got (at least 32 KB/s), over the internet and from the server to a station; checking a downloaded file reads at most 32 MB/s.
 
 ### The owner's server and the switch
@@ -1185,12 +1181,21 @@ https://<domain>/titanfit/
 
 1. Set the switch to `{ "download": false }`, **before** the new files are there. Copy the four files of the GitHub release into the folder, the setups first and `update.json` + `update.json.sig` last.
 2. The gyms download nothing; Settings → Updates says "Version 0.9.0 is out, but not approved yet".
-3. The people in charge agree: `{ "download": true }`. The gyms download it at their next look, then the button shows in its hours.
-4. Taking it back: `false` again. At the next look the button is gone and a start is refused (`update_not_approved`), also the manager's. An update that runs already is finished.
+3. The people in charge agree: `{ "download": true }`. The gyms download it at their next look, then the button shows.
+4. Taking it back: `false` again. At the next look the button is gone and a start is refused (`update_not_approved`). An update that runs already is finished.
 
 - Only a clear `true` counts. `false`, no file (404), another content or no answer: nothing is downloaded, from any address, also not the station setup and not with "Check now". A missing or broken file also takes a waiting version back (`update_bad_switch` in the card); **no answer** (the line is down) leaves a version that was approved and downloaded as it is.
 - `switch.json` is asked for freshly every time (`no-cache`, and a number behind the name). It is not signed and gives no trust: it can only allow a release that is signed.
-- The list is in `installer/product.json` (`updateAddresses`), and a gym can change it in the settings. **Until the owner's server is the first address there, the first one is GitHub, which has no `switch.json`: the gyms then download nothing.** When the domain is known: put its folder first and GitHub second.
+- **Until the owner's server is the first address, the first one is GitHub, which has no `switch.json`: the gyms then download nothing.**
+
+**The addresses** are never shown: not in the apps, their messages or the API's answers ("the update server"), and the logs say "address 1", "address 2". Two ways to change them:
+
+- **For every gym, with the next version:** `updateAddresses` in `installer/product.json`, the owner's server first and GitHub second. A gym without its own list takes it with the update.
+- **For one gym:** on the server PC, as administrator, add the list to `update-settings.json` (above); it counts from the next look, without a restart. Remove the line to go back to the default:
+  ```json
+  { "time": "07:00", "secondTime": "08:00", "addresses": [ "https://updates.example.com/titanfit/", "https://github.com/…/releases/latest/download/" ] }
+  ```
+  http(s) folders, no login and no `?` in them. When the first one cannot be used, nothing is downloaded: the second never takes over the switch.
 
 ### Trust
 
@@ -1236,15 +1241,13 @@ Without these steps a build works, but updates are off (no public key), and a `v
 
 **First time:** the first version with this feature is installed by hand over the old one, on the server PC and on every station.
 
-**Addresses:** Settings → System → Updates, one per line: the first is the one with the switch (see "The owner's server and the switch"), the others any web folder with the files of the release (`update.json`, `update.json.sig`, both setups).
-
 ### Logs
 
 `C:\Program Files\TitanFit\Updates\server\logs` and `…\station\logs`: `update.log` (the steps), `station.log`, and the setups' own logs. `result.json` next to them: how the last update ended.
 
 ### Tests
 
-`tests/Gym.Tests/Updates` (trust, download and its pace, a power cut at every step, one and two at a time, the two minutes, the switch, the times of the looks, the hours of the button), `tests/Gym.IntegrationTests/Updates` (API, permission, switch, 07:00 and 08:00, hours, hold with an offline sale), and on a Windows runner `installer/tests/update-smoke.ps1` with real setups: the jobs `update-key`, `update-build` (0.8.101 to 0.8.103 of the same code; `installer/tests/migrations` adds a migration that works and one that damages the data and fails) and `update-test`. The station part uses the installed Cafeteria app itself (`installer/tests/cafeteria-ui.ps1`, Windows UI Automation): a sale made while the server is off, a station setup that fails half way (the way back leaves the station's data byte for byte as it was), the old station version sending that sale to the updated server, then the station update; the sale is on the server exactly once.
+`tests/Gym.Tests/Updates` (trust, download and its pace, a power cut at every step, one and two at a time, the two minutes, the switch, the times of the looks, settings files of other versions), `tests/Gym.IntegrationTests/Updates` (API, permission, switch, 07:00 and 08:00, no address in answers and logs, hold with an offline sale), and on a Windows runner `installer/tests/update-smoke.ps1` with real setups: the jobs `update-key`, `update-build` (0.8.101 to 0.8.103 of the same code; `installer/tests/migrations` adds a migration that works and one that damages the data and fails) and `update-test`. The station part uses the installed Cafeteria app itself (`installer/tests/cafeteria-ui.ps1`, Windows UI Automation): a sale made while the server is off, a station setup that fails half way (the way back leaves the station's data byte for byte as it was), the old station version sending that sale to the updated server, then the station update; the sale is on the server exactly once.
 
 ### Known limits
 

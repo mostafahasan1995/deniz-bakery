@@ -199,6 +199,34 @@ public sealed class PackageStoreTests : IDisposable
     }
 
     [Fact]
+    public async Task No_message_names_the_address()
+    {
+        // Nobody listens there: the message of .NET has the address, ours does not.
+        using var http = new HttpClient();
+        var real = new PackageStore(http, release.Product, folders, log.Add) { RetryDelay = TimeSpan.Zero, Tries = 2 };
+        var nobody = new Uri("http://127.0.0.1:1/gym/");
+        var error = await Assert.ThrowsAsync<HttpRequestException>(() => real.IsDownloadAllowedAsync(nobody, CancellationToken.None));
+        Assert.Contains("127.0.0.1", error.Message, StringComparison.Ordinal);
+        List<string> messages = [PackageStore.Describe(error)];
+
+        messages.Add((await Assert.ThrowsAsync<UpdateException>(() => store.IsDownloadAllowedAsync(Address, CancellationToken.None))).Message);
+        web.Files["update.json"] = new byte[UpdateManifest.MaxBytes + 1];
+        messages.Add((await Assert.ThrowsAsync<UpdateException>(() => store.GetManifestAsync(Address, CancellationToken.None))).Message);
+
+        web.Files = release.Files("1.1.0");
+        var manifest = await store.GetManifestAsync(Address, CancellationToken.None);
+        await Assert.ThrowsAsync<HttpRequestException>(() => real.DownloadAsync(nobody, manifest, SetupRole.Server, CancellationToken.None));
+        await DownloadBothAsync();
+        web.Files = release.Files("1.2.0");
+        web.Files["Test-Server-Setup-1.2.0.exe"][5]++;
+        messages.Add((await Assert.ThrowsAsync<UpdateException>(DownloadBothAsync)).Message);
+
+        Assert.Contains(log, m => m.Contains("was cut", StringComparison.Ordinal));
+        messages.AddRange(log);
+        Assert.DoesNotContain(messages, m => m.Contains("127.0.0.1", StringComparison.Ordinal) || m.Contains("example.com", StringComparison.Ordinal));
+    }
+
+    [Fact]
     public async Task Old_releases_are_deleted_but_not_the_one_the_stations_use()
     {
         foreach (var version in new[] { "0.9.0", "1.0.0", "1.1.0" })

@@ -1,20 +1,28 @@
 using System.Globalization;
-using System.Text.Json.Serialization;
+using System.Text.Json;
 
 namespace Gym.Updates;
 
-/// <summary>When and where the server looks for a new release, and when the update button shows (update-settings.json in the data folder).</summary>
+/// <summary>
+/// When and where the server looks for a new release (update-settings.json in the data folder). Every file is read, also of
+/// another version or changed by hand: what is missing or makes no sense gets its default, and saving the times leaves
+/// everything else in the file as it is.
+/// </summary>
 public sealed record UpdateSettings
 {
     public const string FileName = "update-settings.json";
-    public const int MaxAddresses = 5;
+
+    /// <summary>A file that could not be read at all is kept under this name when the times are saved.</summary>
+    public const string DamagedCopyName = "update-settings.damaged.json";
+
+    private const int MaxBytes = 256 * 1024;
 
     public static readonly TimeOnly DefaultTime = new(7, 0);
 
     /// <summary>The second look when none is set: 08:00 with the default first one.</summary>
     public static readonly TimeSpan DefaultSecondAfter = TimeSpan.FromHours(1);
 
-    public static readonly ButtonHours DefaultButtonHours = new(new TimeOnly(0, 0), new TimeOnly(7, 0));
+    private static readonly string[] TimeFormats = ["HH:mm", "H:mm", "HH:mm:ss"];
 
     /// <summary>The daily look on the server PC, HH:mm. Null: 07:00.</summary>
     public string? Time { get; init; }
@@ -24,22 +32,13 @@ public sealed record UpdateSettings
 
     /// <summary>
     /// The addresses in the order they are tried; the first one also has the switch (<see cref="DownloadSwitch"/>). Null: the
-    /// ones this version came with.
+    /// ones this version came with. Only changed by hand in the file; no app shows them.
     /// </summary>
     public IReadOnlyList<string>? Addresses { get; init; }
 
-    /// <summary>The update button shows from this time on the server PC, HH:mm. Null (also a file of an older version): 00:00.</summary>
-    public string? ButtonFrom { get; init; }
+    /// <summary>The file is there, but it is not JSON: everything has its default.</summary>
+    public bool IsDamaged { get; init; }
 
-    /// <summary>...until this time. Null: 07:00. The same as <see cref="ButtonFrom"/>: always.</summary>
-    public string? ButtonUntil { get; init; }
-
-    public static UpdateSettings Load(string dataFolder) =>
-        JsonFile.Read(Path.Combine(dataFolder, FileName), UpdateJson.Default.UpdateSettings) ?? new UpdateSettings();
-
-    public void Save(string dataFolder) => JsonFile.Write(Path.Combine(dataFolder, FileName), this, UpdateJson.Default.UpdateSettings);
-
-    [JsonIgnore]
     public LookTimes LookTimes
     {
         get
@@ -49,17 +48,69 @@ public sealed record UpdateSettings
         }
     }
 
-    [JsonIgnore]
-    public ButtonHours ButtonHours => new(ParseTime(ButtonFrom, DefaultButtonHours.From), ParseTime(ButtonUntil, DefaultButtonHours.Until));
+    public static UpdateSettings Load(string dataFolder)
+    {
+        try
+        {
+            var fields = ReadFields(Path.Combine(dataFolder, FileName));
+            return new UpdateSettings
+            {
+                Time = Text(fields.GetValueOrDefault("time")),
+                SecondTime = Text(fields.GetValueOrDefault("secondTime")),
+                Addresses = Texts(fields.GetValueOrDefault("addresses")),
+            };
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or JsonException or InvalidOperationException)
+        {
+            return new UpdateSettings { IsDamaged = ex is JsonException or InvalidOperationException }; // the second: a text with broken characters
+        }
+    }
 
-    public static string FormatTime(TimeOnly time) => time.ToString("HH:mm", CultureInfo.InvariantCulture);
+    /// <summary>Changes the times in the file and nothing else. No second time: it stays as it is.</summary>
+    public static void SaveTimes(string dataFolder, TimeOnly first, TimeOnly? second)
+    {
+        var path = Path.Combine(dataFolder, FileName);
+        var fields = NewFields();
+        try
+        {
+            fields = ReadFields(path);
+        }
+        catch (Exception ex) when (ex is FileNotFoundException or DirectoryNotFoundException)
+        {
+            // The first time.
+        }
+        catch (JsonException)
+        {
+            File.Copy(path, Path.Combine(dataFolder, DamagedCopyName), overwrite: true);
+        }
 
+        fields["time"] = JsonSerializer.SerializeToElement(FormatTime(first), UpdateJson.Default.String);
+        if (second is { } time)
+        {
+            fields["secondTime"] = JsonSerializer.SerializeToElement(FormatTime(time), UpdateJson.Default.String);
+        }
+
+        JsonFile.Write(path, fields, UpdateJson.Default.DictionaryStringJsonElement);
+    }
+
+    /// <summary>
+    /// The addresses that can be used. None when the first one cannot: the second must never take its place, because the
+    /// first one has the switch.
+    /// </summary>
     public IReadOnlyList<Uri> AddressesFor(ProductInfo product)
     {
+        var texts = Addresses is { Count: > 0 } ? Addresses : product.UpdateAddresses;
         var valid = new List<Uri>();
-        foreach (var text in Addresses is { Count: > 0 } ? Addresses : product.UpdateAddresses)
+        foreach (var text in texts)
         {
-            if (TryNormalizeAddress(text, out var address) && !valid.Contains(address))
+            if (!TryNormalizeAddress(text, out var address))
+            {
+                if (valid.Count == 0)
+                {
+                    return [];
+                }
+            }
+            else if (!valid.Contains(address))
             {
                 valid.Add(address);
             }
@@ -68,8 +119,45 @@ public sealed record UpdateSettings
         return valid;
     }
 
+    private static string FormatTime(TimeOnly time) => time.ToString("HH:mm", CultureInfo.InvariantCulture);
+
     private static TimeOnly ParseTime(string? text, TimeOnly otherwise) =>
-        TimeOnly.TryParseExact(text, "HH:mm", CultureInfo.InvariantCulture, DateTimeStyles.None, out var time) ? time : otherwise;
+        TimeOnly.TryParseExact(text?.Trim(), TimeFormats, CultureInfo.InvariantCulture, DateTimeStyles.None, out var time) ? time : otherwise;
+
+    private static Dictionary<string, JsonElement> NewFields() => new(StringComparer.OrdinalIgnoreCase);
+
+    private static Dictionary<string, JsonElement> ReadFields(string path)
+    {
+        using var stream = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
+        if (stream.Length > MaxBytes)
+        {
+            throw new JsonException("The file is too large.");
+        }
+
+        // People change it by hand: a comment or a comma too many is no reason to lose it.
+        using var json = JsonDocument.Parse(stream, new JsonDocumentOptions { AllowTrailingCommas = true, CommentHandling = JsonCommentHandling.Skip });
+        if (json.RootElement.ValueKind != JsonValueKind.Object)
+        {
+            throw new JsonException("The file is not a JSON object.");
+        }
+
+        var fields = NewFields();
+        foreach (var field in json.RootElement.EnumerateObject())
+        {
+            fields[field.Name] = field.Value.Clone();
+        }
+
+        return fields;
+    }
+
+    private static string? Text(JsonElement value) => value.ValueKind == JsonValueKind.String ? value.GetString() : null;
+
+    private static List<string>? Texts(JsonElement value) => value.ValueKind switch
+    {
+        JsonValueKind.Array => [.. value.EnumerateArray().Select(item => Text(item) ?? "")],
+        JsonValueKind.String => [value.GetString()!],
+        _ => null,
+    };
 
     /// <summary>An http or https folder address; no login in it (no secret belongs in the settings) and no query.</summary>
     public static bool TryNormalizeAddress(string? text, out Uri address)

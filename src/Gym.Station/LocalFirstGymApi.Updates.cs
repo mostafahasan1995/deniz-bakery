@@ -10,9 +10,6 @@ public sealed partial class LocalFirstGymApi
     public Task<UpdateStatusDto> StartUpdateAsync(StartUpdateRequest request, CancellationToken ct = default) =>
         engine.OnlineAsync(c => remote.StartUpdateAsync(request, c), ct);
 
-    public Task<UpdateStatusDto> StartUpdateAtAnyHourAsync(StartUpdateRequest request, CancellationToken ct = default) =>
-        engine.OnlineAsync(c => remote.StartUpdateAtAnyHourAsync(request, c), ct);
-
     public Task<UpdateSettingsDto> GetUpdateSettingsAsync(CancellationToken ct = default) => engine.OnlineAsync(remote.GetUpdateSettingsAsync, ct);
 
     public Task<UpdateSettingsDto> SaveUpdateSettingsAsync(SaveUpdateSettingsRequest request, CancellationToken ct = default) =>

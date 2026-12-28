@@ -97,9 +97,7 @@ public static class ErrorText
         ["product_inactive"] = ProductInactive,
         ["update_running"] = Updates.UpdateText.Running,
         ["update_changed"] = Updates.UpdateText.Changed,
-        ["update_outside_hours"] = Updates.UpdateText.OutsideHours,
         ["update_not_approved"] = Updates.UpdateText.NotApproved,
-        ["update_address_invalid"] = Updates.UpdateText.AddressInvalid,
     };
 
     /// <summary>The message for <paramref name="error"/> in <paramref name="language"/>.</summary>
