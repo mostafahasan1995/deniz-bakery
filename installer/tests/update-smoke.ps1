@@ -15,8 +15,13 @@
      4. N+1 with a cut download: goes on where it stopped (ranges), then the button.
      5. The press comes from a standard Windows user with a receptionist's login; stations keep writing meanwhile. The
         setup and the updater are killed in the middle; the task goes on: N+1 runs, nothing the server confirmed is lost.
-     6. The Station setup follows by itself from the server, with no update address alive and an app open: it waits for the
-        app (two minutes), installs, and the app opens again.
+     5. also: before it the installed Cafeteria app (N) sells while the server is off; that sale waits on the PC.
+     6. The Station setup follows by itself from the server, with no update address alive.
+        a. It fails in the middle (another program holds one of the apps): the station goes back to N by itself, its data
+           is unchanged, byte for byte, with the unsent sale in it.
+        b. The Cafeteria app of version N signs in at the updated server: the sale arrives there, once.
+        c. The update is tried again with that app open: it waits for the app (two minutes), installs, the app opens again.
+           The new version syncs and sells; the first sale is still there once.
      7. A setup changed on the disk after its check is refused by the elevated updater; nothing is changed.
      8. The failing migration: the old version comes back by itself with the data as it was; no confirmed write is lost.
      9. The uninstallers remove the service, the tasks and the files.
@@ -54,6 +59,7 @@ $receptionUser = 'update.reception'
 $password = 'Update-' + [guid]::NewGuid().ToString('N').Substring(0, 12)
 $standardUser = 'gym-update-std'
 $standardPassword = 'Tf9!' + [guid]::NewGuid().ToString('N').Substring(0, 10)
+. (Join-Path $PSScriptRoot 'cafeteria-ui.ps1')
 $script:checks = 0
 $script:started = Get-Date
 $progressFile = Join-Path $LogDir 'progress.txt'   # for the watchdog (smoke-watchdog.ps1)
@@ -260,6 +266,35 @@ function Invoke-AsStandardUser([string]$Script) {
     (Get-Content -Raw $out).Trim()
 }
 
+# --- The station's own data ----------------------------------------------------------------------------------------
+# Every file in the station's data folder and its hash (while no app is open).
+function Get-StationData {
+    $local = Join-Path $dataRoot 'local'
+    (@(Get-ChildItem $local -Recurse -File | Sort-Object FullName | ForEach-Object { "$($_.FullName.Substring($local.Length + 1)) $((Get-FileHash $_.FullName).Hash)" })) -join "`n"
+}
+
+# The sales made at the station that are on the server: "sales, different station numbers, pieces".
+function Get-StationSales {
+    Invoke-Sql "SELECT count(DISTINCT s.id) || ', ' || count(DISTINCT s.local_number) || ', ' || coalesce(sum(l.quantity), 0)::int FROM sales s JOIN sale_lines l ON l.sale_id = s.id WHERE s.local_number IS NOT NULL"
+}
+
+# The text of a file another program writes and replaces, without being in its way.
+function Read-Shared([string]$Path) {
+    try {
+        $reader = [IO.StreamReader]::new([IO.File]::Open($Path, 'Open', 'Read', 'ReadWrite, Delete'))
+        try { $reader.ReadToEnd() } finally { $reader.Dispose() }
+    } catch { '' }
+}
+
+function Get-AppVersion([string]$App) { (Get-Item (Join-Path $appDir $App)).VersionInfo.FileVersion }
+
+function Get-CafeteriaProcess { Get-Process 'Gym.Cafeteria' -ErrorAction SilentlyContinue | Where-Object Path -eq $cafeteriaExe | Select-Object -First 1 }
+
+function Close-Cafeteria {
+    Get-CafeteriaProcess | Stop-Process -Force
+    Wait-Until { -not (Get-CafeteriaProcess) } 30 'the Cafeteria app is closed'
+}
+
 function Copy-UpdaterLogs {
     foreach ($role in 'server', 'station') {
         $from = Join-Path $appDir "Updates\$role"
@@ -396,10 +431,29 @@ schtasks.exe /Create /F /RU SYSTEM /SC ONSTART /TN '$($product.name) Update (Ser
 
     # 5. ---------------------------------------------------------------------------------------------------------------
     Write-Step '5. One press by a standard user; the setup is killed in the middle'
-    Start-Writer $token 'A'
+    # The station's unsent work: its app signs in, then the server goes off and the cashier sells.
     $cafeteriaExe = Join-Path $appDir 'Cafeteria\Gym.Cafeteria.exe'
+    $stationFile = Join-Path $dataRoot 'station.json'
+    $settings = Get-Content -Raw $stationFile | ConvertFrom-Json
+    $settings | Add-Member printerName 'No printer (update test)' -Force   # never the "save as PDF" window of a PC without a printer
+    [IO.File]::WriteAllText($stationFile, ($settings | ConvertTo-Json -Depth 10))
+    Assert-True ((Get-AppVersion 'Cafeteria\Gym.Cafeteria.exe') -like "$n*") "the Cafeteria app is version $n"
+    $window = Enter-Cafeteria (Start-Process $cafeteriaExe -PassThru) $adminUser $password 'Water'
+    Stop-Service $product.server.service
+    Assert-True ((Get-RunningVersion) -eq '') 'the server is off'
+    $said = Invoke-CafeteriaSale $window 'Water' 'sent when the server is back|عند عودة الاتصال'
+    Assert-True ([bool]$said) "a sale without the server, the app says: $said"
+    Close-Cafeteria   # at once, like a power cut: the sale is only on this PC
+    Start-Service $product.server.service
+    Wait-Until { (Get-RunningVersion) -eq $n } 120 'the server runs again'
+    Assert-True ((Get-StationSales) -eq '0, 0, 0') 'the server does not have that sale'
+    $stationDataBefore = Get-StationData
+    Assert-True ($stationDataBefore -match 'cafeteria\.db [0-9A-F]{64}') "the station's data: $(@($stationDataBefore -split "`n").Count) files"
+    # Another program holds the Cafeteria app's file: the station setup will not be able to replace it (step 6).
+    $holder = [IO.File]::Open($cafeteriaExe, 'Open', 'Read', 'Read')
+
+    Start-Writer $token 'A'
     $adminApp = Start-Process (Join-Path $appDir 'Admin\Gym.Admin.exe') -PassThru
-    $cafeteria = Start-Process $cafeteriaExe -PassThru
     Start-Sleep -Seconds 15
     $out = Invoke-AsStandardUser @"
 `$answer = Invoke-RestMethod -Method Post -Uri '$api/api/updates/start' -Headers @{ Authorization = 'Bearer $reception' } -ContentType 'application/json' -Body '{"version":"$good"}' -UseBasicParsing
@@ -437,10 +491,47 @@ schtasks.exe /Create /F /RU SYSTEM /SC ONSTART /TN '$($product.name) Update (Ser
     Get-Process 'Gym.Admin' -ErrorAction SilentlyContinue | Where-Object Path -eq (Join-Path $appDir 'Admin\Gym.Admin.exe') | Stop-Process -Force
 
     # 6. ---------------------------------------------------------------------------------------------------------------
-    Write-Step '6. The station follows from the server, without any update address'
+    Write-Step '6a. The station follows from the server, but its setup fails in the middle'
     $stationLog = Join-Path $stationUpdates 'logs\station.log'
-    Wait-Until { $r = Get-LastResult $stationUpdates; $r -and $r.to -eq $good -and -not (Test-UpdateTask 'Station') } 900 "the station update to $good ends"
-    $lines = @(Get-Content $stationLog)
+    $stationJob = Join-Path $stationUpdates 'job.json'
+    Wait-Until { (Read-Shared $stationJob) -match '"phase":\s*"RollingBack"' } 600 'the station setup fails'
+    # The way back waits for the held file (close-apps.ps1, 60 s): time to look at what the failed setup left.
+    Assert-True ((Get-AppVersion 'Reception\Gym.Reception.exe') -like "$good*" -and (Get-AppVersion 'Cafeteria\Gym.Cafeteria.exe') -like "$n*") `
+        "it stopped half way: Reception $(Get-AppVersion 'Reception\Gym.Reception.exe'), Cafeteria $(Get-AppVersion 'Cafeteria\Gym.Cafeteria.exe')"
+    $holder.Dispose()
+    $holder = $null
+    Wait-Until { (Get-LastResult $stationUpdates) -and -not (Test-UpdateTask 'Station') } 600 'the failed station update ends'
+    $result = Get-LastResult $stationUpdates
+    Assert-True ($result.outcome -eq 'RolledBack' -and $result.from -eq $n -and $result.to -eq $good) "station result: $($result.outcome) $($result.from) <- $($result.to): $($result.message)"
+    Assert-True ((Get-InstalledVersion 'station') -eq $n) "Windows says the station has $n"
+    foreach ($app in 'Reception\Gym.Reception.exe', 'Cafeteria\Gym.Cafeteria.exe') { Assert-True ((Get-AppVersion $app) -like "$n*") "$app is $n again" }
+    Assert-True ((Get-StationData) -eq $stationDataBefore) "the station's data is unchanged, byte for byte, with the unsent sale"
+    Assert-True ((Get-RunningVersion) -eq $good) "the server still runs $good"
+    Wait-Until { (Get-Service $product.station.service).Status -eq 'Running' } 60 'the station updater runs again'
+    Start-Sleep -Seconds 45
+    Assert-True ((Get-InstalledVersion 'station') -eq $n -and -not (Test-UpdateTask 'Station')) 'the station does not try the same version again at once'
+
+    Write-Step "6b. The station's version $n sends its sale to the server's version $good"
+    Assert-True ((Get-StationSales) -eq '0, 0, 0') 'the sale is still only on the station'
+    $cafeteria = Start-Process $cafeteriaExe -PassThru
+    $window = Enter-Cafeteria $cafeteria $adminUser $password 'Water'
+    Wait-Until { (Get-StationSales) -ne '0, 0, 0' } 120 'the sale arrives at the server'
+    Start-Sleep -Seconds 75   # one more round of the sync (every minute)
+    Assert-True ((Get-StationSales) -eq '1, 1, 1') "the sale is on the server once (sales, numbers, pieces: $(Get-StationSales))"
+    $firstSale = Invoke-Sql 'SELECT local_number FROM sales WHERE local_number IS NOT NULL'
+    $lines, $pieces = $script:salesBefore.Split(' ')
+    $script:salesBefore = "$([int]$lines + 1) $([int]$pieces + 1)"
+    Assert-Data 'with the station''s sale'
+
+    Write-Step '6c. The update is tried again, with the app open'
+    # A version that failed is tried again after six hours: the failure is made seven hours old.
+    $resultFile = Join-Path $stationUpdates 'result.json'
+    $failed = Get-Content -Raw $resultFile | ConvertFrom-Json
+    $failed.at = [DateTimeOffset]::Now.AddHours(-7).ToString('o')
+    $seen = @(Get-Content $stationLog).Count
+    [IO.File]::WriteAllText($resultFile, ($failed | ConvertTo-Json))
+    Wait-Until { $r = Get-LastResult $stationUpdates; $r -and $r.outcome -ne 'RolledBack' -and -not (Test-UpdateTask 'Station') } 900 "the station update to $good ends"
+    $lines = @(Get-Content $stationLog | Select-Object -Skip $seen)
     $taken = $lines | Where-Object { $_ -match "The server runs $([regex]::Escape($good)): taking" } | Select-Object -First 1
     $installing = $lines | Where-Object { $_ -match "Installing $([regex]::Escape($good)) \(\d+ app" } | Select-Object -First 1
     Assert-True ($taken -and $installing) "the station took the setup from the server: $installing"
@@ -448,15 +539,24 @@ schtasks.exe /Create /F /RU SYSTEM /SC ONSTART /TN '$($product.name) Update (Ser
     Assert-True ($waited -ge 115) "the open Cafeteria app had its two minutes ($waited s)"
     $cafeteria.Refresh()
     Assert-True $cafeteria.HasExited 'the old Cafeteria app is closed'
-    Wait-Until { @(Get-Process 'Gym.Cafeteria' -ErrorAction SilentlyContinue | Where-Object Path -eq $cafeteriaExe).Count -gt 0 } 60 'the Cafeteria app opens again by itself'
+    Wait-Until { Get-CafeteriaProcess } 60 'the Cafeteria app opens again by itself'
     $script:checks++
     Write-Host '  ok  the Cafeteria app opened again by itself'
-    Get-Process 'Gym.Cafeteria' -ErrorAction SilentlyContinue | Where-Object Path -eq $cafeteriaExe | Stop-Process -Force
     $result = Get-LastResult $stationUpdates
     Assert-True ($result.outcome -eq 'Succeeded') "station result: $($result.outcome) $($result.message)"
     Assert-True ((Get-InstalledVersion 'station') -eq $good -and (Get-Item $cafeteriaExe).VersionInfo.FileVersion -like "$good*") "the station has $good"
     Assert-True ((Get-Service $product.station.service).Status -eq 'Running') 'the station updater runs again'
     Assert-True (@(Get-Content $hostLog | Where-Object { $_ -match $product.station.setupName }).Count -eq 1) 'the station setup came from the server, not from the update address'
+    Assert-True ((Get-StationSales) -eq '1, 1, 1') 'the sale is on the server once after the update'
+    $window = Enter-Cafeteria (Get-CafeteriaProcess) $adminUser $password 'Water'
+    [void](Invoke-CafeteriaSale $window 'Water' 'Synced with the server|تمت مزامنة')
+    Wait-Until { (Get-StationSales) -ne '1, 1, 1' } 120 'the new version sells'
+    Start-Sleep -Seconds 75
+    Assert-True ((Get-StationSales) -eq '2, 2, 2') "version $good synced and sold once more (sales, numbers, pieces: $(Get-StationSales))"
+    Assert-True ((Invoke-Sql "SELECT count(*) FROM sales WHERE local_number = '$firstSale'") -eq '1') "the sale made without the server, $firstSale, is on the server exactly once"
+    $lines, $pieces = $script:salesBefore.Split(' ')
+    $script:salesBefore = "$([int]$lines + 1) $([int]$pieces + 1)"
+    Close-Cafeteria
     Assert-Data 'after the station update'
 
     # 7. ---------------------------------------------------------------------------------------------------------------
@@ -501,6 +601,7 @@ schtasks.exe /Create /F /RU SYSTEM /SC ONSTART /TN '$($product.name) Update (Ser
 
     # 9. ---------------------------------------------------------------------------------------------------------------
     Write-Step '9. Uninstall'
+    Copy-UpdaterLogs   # the uninstallers remove them
     foreach ($role in 'station', 'server') {
         $key = "HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall\$($product.$role.appId)_is1"
         Invoke-Setup (Get-ItemProperty $key).UninstallString.Trim('"') "uninstall-$role.log"
@@ -516,6 +617,7 @@ schtasks.exe /Create /F /RU SYSTEM /SC ONSTART /TN '$($product.name) Update (Ser
     Write-Host $_.ScriptStackTrace
     $exitCode = 1
 } finally {
+    if ($holder) { $holder.Dispose() }
     Stop-Writer
     Stop-UpdateHost
     Copy-UpdaterLogs

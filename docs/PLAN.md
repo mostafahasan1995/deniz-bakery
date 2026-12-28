@@ -1198,7 +1198,7 @@ Without these steps a build works, but updates are off (no public key), and a `v
 
 ### Tests
 
-`tests/Gym.Tests/Updates` (trust, download, a power cut at every step, one and two at a time, the two minutes), `tests/Gym.IntegrationTests/Updates` (API, permission, hold with an offline sale), and on a Windows runner `installer/tests/update-smoke.ps1` with real setups: the jobs `update-key`, `update-build` (0.8.101 to 0.8.103 of the same code; `installer/tests/migrations` adds a migration that works and one that damages the data and fails) and `update-test`.
+`tests/Gym.Tests/Updates` (trust, download, a power cut at every step, one and two at a time, the two minutes), `tests/Gym.IntegrationTests/Updates` (API, permission, hold with an offline sale), and on a Windows runner `installer/tests/update-smoke.ps1` with real setups: the jobs `update-key`, `update-build` (0.8.101 to 0.8.103 of the same code; `installer/tests/migrations` adds a migration that works and one that damages the data and fails) and `update-test`. The station part uses the installed Cafeteria app itself (`installer/tests/cafeteria-ui.ps1`, Windows UI Automation): a sale made while the server is off, a station setup that fails half way (the way back leaves the station's data byte for byte as it was), the old station version sending that sale to the updated server, then the station update; the sale is on the server exactly once.
 
 ### Known limits
 
