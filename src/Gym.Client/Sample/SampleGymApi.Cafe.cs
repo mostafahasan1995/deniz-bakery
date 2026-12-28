@@ -233,7 +233,8 @@ public sealed partial class SampleGymApi
         c.WarehouseId);
 
     private static WeekFiguresDto Figures(ProfitReportDto profit) =>
-        new(profit.From, profit.To, profit.Subscriptions, profit.PrivateTraining, profit.Cafeteria, profit.ExpensesByCategory, profit.Purchases, profit.Refunds);
+        new(profit.From, profit.To, profit.Subscriptions, profit.PrivateTraining, profit.Cafeteria, profit.ExpensesByCategory, profit.Purchases, profit.Refunds,
+            profit.CashDifferences);
 
     private sealed class SampleCount
     {

@@ -79,7 +79,8 @@ public sealed record SavePayAdjustmentRequest(int StaffId, int Year, int Month, 
 /// rate × multiplier; bonuses and deductions = the month's one-off amounts; penalty deductions; unjustified absences and
 /// unpaid leave days = hourly rate × that day's planned hours. Notices are shown, never block. A1: <see cref="Debt"/> is
 /// what he owes now and <see cref="DebtDeduction"/> what this payroll takes of it (proposed: all of it, up to the net; the
-/// manager can type another amount, never more than the net).
+/// manager can type another amount, never more than the net). <see cref="CarriedOver"/>: more was deducted than he earned, so
+/// he gets 0 and owes the rest, which the next payroll takes like every debt (0 in the months paid before this rule).
 /// </summary>
 public sealed record PayrollLineDto(
     int StaffId,
@@ -111,7 +112,8 @@ public sealed record PayrollLineDto(
     decimal RuleDeductions = 0,
     decimal DebtDeduction = 0,
     CurrencyAmounts? Debt = null,
-    int? SectionId = null)
+    int? SectionId = null,
+    decimal CarriedOver = 0)
 {
     public decimal HourlyRate => MonthlyHours > 0 ? MonthlySalary / MonthlyHours : 0m;
 
@@ -121,16 +123,23 @@ public sealed record PayrollLineDto(
     /// <summary>Deductions + penalties + absences + unpaid leave + the recurring deductions (H2 pay rules).</summary>
     public decimal TotalDeductions => Deductions + PenaltyDeductions + AbsenceDeduction + UnpaidLeaveDeduction + RuleDeductions;
 
-    /// <summary>What he earned this month: the salary cost of the gym (the debt taken off below does not change it).</summary>
+    /// <summary>What he earned this month (the debt taken off below does not change it); below 0: more was deducted than he earned.</summary>
     public decimal Net => Gross - TotalDeductions;
 
-    /// <summary>A1: the cash he gets: the net less what is taken for his debt (advances, purchases on account).</summary>
-    public decimal ToPay => Net - DebtDeduction;
+    /// <summary>
+    /// The salary cost of the gym: the net, also below 0 (he owes the gym what is carried over). A minus of a month paid before
+    /// that rule was forgiven: it cost nothing.
+    /// </summary>
+    public decimal Cost => Math.Max(0, Net) - CarriedOver;
+
+    /// <summary>A1: the cash he gets: the net (0 when it is carried over) less what is taken for his debt (advances, purchases on account).</summary>
+    public decimal ToPay => Net + CarriedOver - DebtDeduction;
 }
 
 /// <summary>
 /// A month's payroll (the 1st to the last day). A draft is computed from the data each time it is read; "Paid" freezes
-/// it and records it as one Salaries expense (<see cref="ExpenseId"/>).
+/// it and records it as one Salaries expense (<see cref="ExpenseId"/>). A payment can be cancelled: the month is a draft
+/// again, and <see cref="Cancelled"/> keeps what was taken back. <see cref="RunId"/>: the payment of a paid month.
 /// </summary>
 public sealed record PayrollDto(
     int Year,
@@ -144,16 +153,21 @@ public sealed record PayrollDto(
     string? PaidBy = null,
     DateOnly? PaidOn = null,
     long? ExpenseId = null,
-    string? Note = null)
+    string? Note = null,
+    int? RunId = null,
+    IReadOnlyList<CancelledPayrollDto>? Cancelled = null)
 {
     public decimal TotalGross => Lines.Sum(l => l.Gross);
 
     public decimal TotalDeductions => Lines.Sum(l => l.TotalDeductions);
 
-    /// <summary>What the month cost: nobody's minus (more deductions than pay) lowers what the others earned.</summary>
-    public decimal TotalNet => Lines.Sum(l => Math.Max(0, l.Net));
+    /// <summary>What the month cost: the nets, a minus that is carried over too. Paid out = this + carried over − taken for debts.</summary>
+    public decimal TotalNet => Lines.Sum(l => l.Cost);
 
     public decimal TotalDebtDeductions => Lines.Sum(l => l.DebtDeduction);
+
+    /// <summary>What the staff owe the gym after this month because more was deducted than they earned.</summary>
+    public decimal TotalCarriedOver => Lines.Sum(l => l.CarriedOver);
 
     /// <summary>The cash that leaves the box: nobody's minus lowers what the others get.</summary>
     public decimal TotalToPay => Lines.Sum(l => Math.Max(0, l.ToPay));
@@ -175,6 +189,29 @@ public sealed record PayrollSummaryDto(
 /// already is. A1: <see cref="CashBoxId"/> is the box the money leaves (null: no box, nothing moves).
 /// </summary>
 public sealed record PayPayrollRequest(DateOnly? PaidOn = null, string? Note = null, int? CashBoxId = null);
+
+/// <summary>
+/// A payment of a month's payroll that was cancelled, kept for the record: when and by whom it was paid, its salary cost, the
+/// cash paid out, what it took for debts and carried over (all taken back), and who cancelled it, when and why.
+/// </summary>
+public sealed record CancelledPayrollDto(
+    int RunId,
+    DateOnly PaidOn,
+    DateTime PaidAt,
+    string PaidBy,
+    Currency Currency,
+    decimal TotalNet,
+    decimal PaidOut,
+    decimal DebtDeductions,
+    decimal CarriedOver,
+    CancelledDto Cancelled);
+
+/// <summary>
+/// Cancels a month's payment (the month of the pay day must be open); the reason is required. <see cref="RunId"/>: the payment
+/// that is meant (<see cref="PayrollDto.RunId"/>), so a second click never cancels a newer payment; null: the one there is.
+/// 409 <c>already_cancelled</c>, <c>payroll_not_paid</c>, <c>month_closed</c>.
+/// </summary>
+public sealed record CancelPayrollRequest(string Reason, int? RunId = null);
 
 /// <summary>What a month's payroll takes of a staff member's debt, in the input currency (null: back to the proposal; 0: nothing).</summary>
 public sealed record SetPayrollDebtRequest(decimal? Amount);

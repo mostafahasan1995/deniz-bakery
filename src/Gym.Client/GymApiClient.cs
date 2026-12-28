@@ -549,6 +549,9 @@ public sealed partial class GymApiClient(HttpClient http) : IGymApi, ISyncTransp
     public Task<PayrollDto> PayPayrollAsync(int year, int month, PayPayrollRequest request, CancellationToken ct = default) =>
         PostAsync<PayrollDto>(FormattableString.Invariant($"api/payroll/{year}/{month}/pay"), request, ct);
 
+    public Task<AccountingResult<PayrollDto>> CancelPayrollAsync(int year, int month, CancelPayrollRequest request, CancellationToken ct = default) =>
+        PostAsync<AccountingResult<PayrollDto>>(FormattableString.Invariant($"api/payroll/{year}/{month}/cancel"), request, ct);
+
     public Task<PayslipDto> GetPayslipAsync(int year, int month, int staffId, CancellationToken ct = default) =>
         GetAsync<PayslipDto>(FormattableString.Invariant($"api/payroll/{year}/{month}/staff/{staffId}"), ct);
 

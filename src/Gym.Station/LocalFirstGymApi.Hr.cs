@@ -211,6 +211,9 @@ public sealed partial class LocalFirstGymApi
     public Task<PayrollDto> PayPayrollAsync(int year, int month, PayPayrollRequest request, CancellationToken ct = default) =>
         engine.OnlineAsync(c => remote.PayPayrollAsync(year, month, request, c), ct);
 
+    public Task<AccountingResult<PayrollDto>> CancelPayrollAsync(int year, int month, CancelPayrollRequest request, CancellationToken ct = default) =>
+        engine.OnlineAsync(c => remote.CancelPayrollAsync(year, month, request, c), ct);
+
     public Task<PayslipDto> GetPayslipAsync(int year, int month, int staffId, CancellationToken ct = default) =>
         engine.OnlineAsync(c => remote.GetPayslipAsync(year, month, staffId, c), ct);
 

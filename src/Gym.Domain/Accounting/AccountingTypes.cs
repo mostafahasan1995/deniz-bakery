@@ -47,7 +47,10 @@ public enum VoucherPurpose
     SupplierPayment = 0,
     Expense = 1,
     StaffAdvance = 2,
+    /// <summary>What the management takes for itself: it leaves the box and never lowers the profit.</summary>
     ManagementWithdrawal = 3,
+
+    /// <summary>The old "other payment": the same as <see cref="ManagementWithdrawal"/> and shown so; not offered any more.</summary>
     OtherPayment = 4,
 
     // Receipts
@@ -77,6 +80,9 @@ public enum AccountEntryKind
     SaleOnAccount = 5,
     Advance = 6,
     PayrollDeduction = 7,
+
+    /// <summary>More was deducted from a salary than was earned: the staff member owes the rest, the next payroll takes it.</summary>
+    PayrollCarriedOver = 8,
 }
 
 public enum StockDocumentKind
@@ -124,11 +130,17 @@ public enum AccountingWarningKind
 
     /// <summary>The cost of an item is not known, so it moved to the other warehouse's section with no cost (A2; the value: the quantity).</summary>
     CostUnknown = 4,
+
+    /// <summary>A payroll was cancelled whose carried debt was already taken or paid: the staff member now has a credit (the value).</summary>
+    CarriedDebtSettled = 5,
 }
 
 public static class VoucherRules
 {
     public static VoucherKind KindOf(VoucherPurpose purpose) => purpose >= VoucherPurpose.DebtPayment ? VoucherKind.Receipt : VoucherKind.Payment;
+
+    /// <summary>What the management took for itself, the old "other payments" too.</summary>
+    public static bool IsWithdrawal(VoucherPurpose purpose) => purpose is VoucherPurpose.ManagementWithdrawal or VoucherPurpose.OtherPayment;
 }
 
 /// <summary>The built-in sections, boxes and warehouses (seeded; the names can be changed).</summary>

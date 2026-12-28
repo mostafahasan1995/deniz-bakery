@@ -14,6 +14,7 @@ public sealed partial class SampleGymApi
     private readonly List<PenaltyDto> penalties = [];
     private readonly List<PayAdjustmentDto> payAdjustments = [];
     private readonly Dictionary<(int Year, int Month), PayrollDto> paidPayrolls = [];
+    private readonly List<(int Year, int Month, CancelledPayrollDto Payment)> cancelledPayrolls = [];
     private readonly List<ExpenseCategoryDto> expenseCategories = [];
     private readonly List<ExpenseDto> expenses = [];
 
@@ -141,7 +142,7 @@ public sealed partial class SampleGymApi
 
     public Task<IReadOnlyList<PayrollSummaryDto>> GetPayrollsAsync(CancellationToken ct = default)
     {
-        var months = paidPayrolls.Keys.ToHashSet();
+        var months = paidPayrolls.Keys.Concat(cancelledPayrolls.Select(c => (c.Year, c.Month))).ToHashSet();
         for (var back = 0; back <= 2; back++)
         {
             var month = Today.AddMonths(-back);
@@ -170,11 +171,49 @@ public sealed partial class SampleGymApi
         {
             Link(
                 Move(Box(boxId).Id, paid.PaidOn!.Value, paid.PaidAt!.Value, CashMovementType.Payroll, paid.Currency, -paid.TotalToPay, FormattableString.Invariant($"{month:D2}/{year}"), Me),
-                m => m with { ExpenseId = paid.ExpenseId });
+                m => m with { ExpenseId = paid.ExpenseId, PayrollRunId = paid.RunId });
         }
 
-        return Task.FromResult(paid);
+        return Task.FromResult(Payroll(year, month));
     }
+
+    public Task<AccountingResult<PayrollDto>> CancelPayrollAsync(int year, int month, CancelPayrollRequest request, CancellationToken ct = default)
+    {
+        ArgumentNullException.ThrowIfNull(request);
+        var before = cancelledPayrolls.LastOrDefault(c => c.Year == year && c.Month == month && (request.RunId is null || c.Payment.RunId == request.RunId)).Payment;
+        if (!paidPayrolls.TryGetValue((year, month), out var paid) || (request.RunId is { } meant && meant != paid.RunId))
+        {
+            throw before is null
+                ? new GymApiException(HttpStatusCode.Conflict, "payroll_not_paid", "This month's payroll is not paid.")
+                : new GymApiException(HttpStatusCode.Conflict, "already_cancelled", "This was already cancelled.");
+        }
+
+        CheckMonthOpen(paid.PaidOn!.Value);
+        CheckMonthOpen(Today);
+        var cancelled = Cancelled(new CancelRequest(request.Reason), null);
+        var taken = cash.Where(m => m.ExpenseId == paid.ExpenseId && m.ReversesId is null && !IsReversed(m)).Select(m => (m.CashBoxId, m.Currency)).Distinct().ToList();
+        ReverseAll(m => m.ExpenseId == paid.ExpenseId, cancelled.Reason);
+        foreach (var row in debts.Where(d => IsOfPayroll(d.Entry, paid)).ToList())
+        {
+            debts.Add(row with { Entry = row.Entry with { Date = Today, At = DateTime.UtcNow, Amount = -row.Entry.Amount, Note = cancelled.Reason } });
+        }
+
+        expenses.RemoveAll(x => x.Id == paid.ExpenseId);
+        paidPayrolls.Remove((year, month));
+        cancelledPayrolls.Add((year, month, new CancelledPayrollDto(
+            paid.RunId!.Value, paid.PaidOn!.Value, paid.PaidAt!.Value, paid.PaidBy!, paid.Currency, paid.TotalNet, paid.TotalToPay, paid.TotalDebtDeductions,
+            paid.TotalCarriedOver, cancelled)));
+        var warnings = taken.SelectMany(t => BoxWarnings(t.CashBoxId, t.Currency))
+            .Concat(paid.Lines
+                .Where(l => l.CarriedOver > 0 && DebtorBalance(l.StaffId).In(paid.Currency) < 0)
+                .Select(l => new AccountingWarningDto(
+                    AccountingWarningKind.CarriedDebtSettled, l.StaffName, l.StaffName, -DebtorBalance(l.StaffId).In(paid.Currency), paid.Currency, l.StaffId)))
+            .ToList();
+        return Task.FromResult(new AccountingResult<PayrollDto>(Payroll(year, month), warnings));
+    }
+
+    private static bool IsOfPayroll(AccountEntryDto entry, PayrollDto payroll) =>
+        entry.Kind is AccountEntryKind.PayrollDeduction or AccountEntryKind.PayrollCarriedOver && entry.DocumentId == payroll.ExpenseId;
 
     public Task<PayslipDto> GetPayslipAsync(int year, int month, int staffId, CancellationToken ct = default)
     {
@@ -278,12 +317,13 @@ public sealed partial class SampleGymApi
             var b = end > to ? to : end;
             months.Add(new ProfitMonthDto(
                 month.Year, month.Month, Paid(SubscriptionKind.Membership, a, b), Paid(SubscriptionKind.PrivateTraining, a, b), CafeteriaIn(a, b),
-                inRange.Where(x => x.Date >= a && x.Date <= b).Sum(Spent), PurchasesIn(a, b), RefundsIn(a, b, _ => true)));
+                inRange.Where(x => x.Date >= a && x.Date <= b).Sum(Spent), PurchasesIn(a, b), RefundsIn(a, b, _ => true), CashDifferencesIn(a, b)));
         }
 
         return Task.FromResult(new ProfitReportDto(
             from, to, target, Paid(SubscriptionKind.Membership, from, to), Paid(SubscriptionKind.PrivateTraining, from, to), CafeteriaIn(from, to),
-            byCategory, months, PurchasesIn(from, to), RefundsIn(from, to, _ => true), StockValue(), RawMaterials(from, to)));
+            byCategory, months, PurchasesIn(from, to), RefundsIn(from, to, _ => true), StockValue(), RawMaterials(from, to),
+            CashDifferencesIn(from, to), WithdrawalsIn(from, to)));
     }
 
     // The payroll rules (the server's), computed from the sample's rows.
@@ -291,15 +331,16 @@ public sealed partial class SampleGymApi
     /// <summary>A month's payroll: the frozen paid one, or the draft computed now.</summary>
     private PayrollDto Payroll(int year, int month)
     {
+        var cancelled = cancelledPayrolls.Where(c => c.Year == year && c.Month == month).Select(c => c.Payment).Reverse().ToList();
         if (paidPayrolls.TryGetValue((year, month), out var paid))
         {
-            return paid;
+            return paid with { Cancelled = cancelled };
         }
 
         var (from, to) = MonthRange(year, month);
         var currency = settings.InputCurrency;
         var lines = PayrollPeople(from, to).Select(e => WithDebt(PayrollLine(e, from, to, currency), year, month, currency)).OrderBy(l => l.StaffName, StringComparer.Ordinal).ToList();
-        return new PayrollDto(year, month, from, to, PayrollStatus.Draft, currency, lines);
+        return new PayrollDto(year, month, from, to, PayrollStatus.Draft, currency, lines, Cancelled: cancelled);
     }
 
     /// <summary>Freezes a month's payroll and records it as one Salaries expense.</summary>
@@ -311,7 +352,7 @@ public sealed partial class SampleGymApi
             NextId(), salaries.Id, salaries.NameEn, salaries.NameAr, paidOn, draft.TotalNet, draft.Currency,
             FormattableString.Invariant($"Payroll {month:D2}/{year}"), by, at, year, month, ExchangeRate: RateOn(paidOn));
         expenses.Add(expense);
-        var paid = draft with { Status = PayrollStatus.Paid, PaidAt = at, PaidBy = by, PaidOn = paidOn, ExpenseId = expense.Id, Note = note };
+        var paid = draft with { Status = PayrollStatus.Paid, PaidAt = at, PaidBy = by, PaidOn = paidOn, ExpenseId = expense.Id, Note = note, RunId = (int)expense.Id };
         paidPayrolls[(year, month)] = paid;
         SettleDebts(paid, paidOn, at);
         return paid;

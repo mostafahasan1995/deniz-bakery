@@ -70,11 +70,12 @@ public sealed record ExpenseCategoryTotalDto(int CategoryId, string NameEn, stri
 
 /// <summary>A month of the profit report (in the report's currency).</summary>
 public sealed record ProfitMonthDto(
-    int Year, int Month, decimal Subscriptions, decimal PrivateTraining, decimal Cafeteria, decimal Expenses, decimal Purchases = 0, decimal Refunds = 0)
+    int Year, int Month, decimal Subscriptions, decimal PrivateTraining, decimal Cafeteria, decimal Expenses, decimal Purchases = 0, decimal Refunds = 0,
+    decimal CashDifferences = 0)
 {
     public decimal Revenue => Subscriptions + PrivateTraining + Cafeteria;
 
-    public decimal Profit => Revenue - Purchases - Expenses;
+    public decimal Profit => Revenue - Purchases - Expenses + CashDifferences;
 }
 
 /// <summary>
@@ -84,6 +85,9 @@ public sealed record ProfitMonthDto(
 /// returns). <see cref="Refunds"/> are already taken off the three revenue lines (on the refund day). For information,
 /// never inside the profit: <see cref="StockValue"/> (the goods in stock now) and <see cref="RawMaterialsExpenses"/>
 /// (expenses of that old category: warn that the same goods must not be entered as a purchase too).
+/// <see cref="CashDifferences"/>: what the counts of the boxes found more (+) or less (−) than they should hold, on the day
+/// of the count; what the first count of a box found is its opening balance, never a difference.
+/// <see cref="Withdrawals"/>: what the management took for itself; it left the boxes and is shown under the profit, never in it.
 /// </summary>
 public sealed record ProfitReportDto(
     DateOnly From,
@@ -97,11 +101,13 @@ public sealed record ProfitReportDto(
     decimal Purchases = 0,
     decimal Refunds = 0,
     decimal? StockValue = null,
-    decimal RawMaterialsExpenses = 0)
+    decimal RawMaterialsExpenses = 0,
+    decimal CashDifferences = 0,
+    decimal Withdrawals = 0)
 {
     public decimal Revenue => Subscriptions + PrivateTraining + Cafeteria;
 
     public decimal Expenses => ExpensesByCategory.Sum(c => c.Total);
 
-    public decimal Profit => Revenue - Purchases - Expenses;
+    public decimal Profit => Revenue - Purchases - Expenses + CashDifferences;
 }

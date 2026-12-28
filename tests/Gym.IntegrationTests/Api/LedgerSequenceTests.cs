@@ -52,6 +52,8 @@ public sealed class LedgerSequenceTests(ITestOutputHelper output)
 internal sealed class LedgerSequence
 {
     private const string MonthEnd = "payroll and month close";
+    private const string PaidAgain = "payroll of a month";
+    private const string TakenBack = "payroll cancelled";
     private const int MainBox = AccountingIds.MainBox;
     private const int BankBox = AccountingIds.BankBox;
     private static readonly DateOnly Start = new(2027, 3, 8);
@@ -59,6 +61,7 @@ internal sealed class LedgerSequence
 
     private readonly ApiFactory gym;
     private readonly Random random;
+    private readonly Random extra; // its own numbers, so the other operations of a seed stay what they were
     private readonly int seed;
     private readonly int sypStep;
     private readonly int switches;
@@ -78,6 +81,8 @@ internal sealed class LedgerSequence
     private readonly List<Undoable> documents = [];
     private readonly List<Spending> spendings = [];
     private readonly Dictionary<int, int?> staffSections = [];
+    private readonly List<PaidMonth> payrolls = [];
+    private readonly HashSet<(int Year, int Month)> unpaid = [];
     private readonly Dictionary<int, (GymApiClient Client, int StaffId, int Section, int Warehouse)> tills = [];
 
     private GymApiClient admin = null!;
@@ -93,7 +98,17 @@ internal sealed class LedgerSequence
     {
         (this.gym, this.seed, this.sypStep, this.switches) = (gym, seed, sypStep, switches);
         random = new Random(seed);
-        books = new ReferenceLedger(home);
+        extra = new Random(seed + 7_000);
+        books = new ReferenceLedger(home)
+        {
+            SectionOfBox = box => box switch
+            {
+                AccountingIds.ReceptionBox => AccountingIds.ReceptionSection,
+                AccountingIds.BarBox => AccountingIds.BarSection,
+                AccountingIds.CafeteriaBox => AccountingIds.CafeteriaSection,
+                _ => null,
+            },
+        };
         operations =
         [
             ("sale", 16, SellAsync),
@@ -244,6 +259,9 @@ internal sealed class LedgerSequence
         public required ReferenceLedger.Entry Cost { get; set; }
     }
 
+    /// <summary>A payment of a month's payroll: what it carried over per person, and what taking it back means.</summary>
+    private sealed record PaidMonth(int Year, int Month, int RunId, DateOnly PaidOn, Currency Currency, IReadOnlyDictionary<int, decimal> Carried, Action Undo);
+
     // The run
 
     public async Task RunAsync(int steps)
@@ -279,7 +297,42 @@ internal sealed class LedgerSequence
                 }
 
                 await CompareAsync(everything: step % 40 == 0 || step == steps);
+                if (extra.Next(100) >= 9)
+                {
+                    continue;
+                }
+
+                gym.Time.Advance(TimeSpan.FromSeconds(40));
+                if (await PayrollWorkAsync() is { } more)
+                {
+                    log.Add($"{step}. {Today:MM-dd} {gym.Time.GetUtcNow():HH:mm} {more}");
+                    await CompareAsync(everything: false);
+                }
             }
+
+            // Every run takes a payroll back whose debts a later one may have, and pays it again.
+            gym.Time.Advance(TimeSpan.FromMinutes(1));
+            if (!payrolls.Any(p => (p.Year, p.Month) == (Today.Year, Today.Month)))
+            {
+                await PayMonthAsync(Today.Year, Today.Month);
+                await CompareAsync(everything: false);
+            }
+
+            foreach (var paid in payrolls.Where(p => p.PaidOn > closedUntil).OrderBy(p => p.RunId).ToList())
+            {
+                gym.Time.Advance(TimeSpan.FromMinutes(1));
+                log.Add("The end: " + await CancelPayrollAsync(paid));
+                await CompareAsync(everything: false);
+            }
+
+            foreach (var (year, month) in unpaid.Order().ToList())
+            {
+                gym.Time.Advance(TimeSpan.FromMinutes(1));
+                await PayMonthAsync(year, month);
+                await CompareAsync(everything: false);
+            }
+
+            await CompareAsync(everything: true);
         }
         catch (Exception e)
         {
@@ -859,15 +912,21 @@ internal sealed class LedgerSequence
             purpose, box, currency, amount, date, "Somebody", "Something", ExpenseCategoryId: isExpense ? Pick(categories) : null, SectionId: isExpense ? section : null, RequestId: Guid.NewGuid());
         var voucher = (await SendAsync(() => admin.CreateVoucherAsync(request), r => r.Item.Id)).Item;
         var sign = purpose is VoucherPurpose.ManagementDeposit or VoucherPurpose.OtherReceipt ? 1 : -1;
-        var account = isExpense ? "expenses" : purpose is VoucherPurpose.OtherPayment or VoucherPurpose.OtherReceipt ? "others" : "owner";
+        var account = isExpense ? "expenses" : purpose is VoucherPurpose.OtherReceipt ? "others" : "owner"; // the old "other payment" is a withdrawal too
         books.Cash(box, Now, currency, sign * amount, account);
         var cost = isExpense ? books.Result(date, ReferenceLedger.Expenses, section, -amount, currency, books.RateOn(date), Now) : null;
+        var withdrawal = account == "owner" && sign < 0 ? books.Withdraw(date, amount, currency, books.RateOn(date), Now) : null;
         documents.Add(new Undoable($"voucher {voucher.Number}", date, () => admin.CancelVoucherAsync(voucher.Id, new CancelRequest("Wrong")), () =>
         {
             books.Cash(box, Now, currency, -sign * amount, account);
             if (cost is not null)
             {
                 books.Remove(cost);
+            }
+
+            if (withdrawal is not null)
+            {
+                books.TakeBack(withdrawal);
             }
         }));
         return $"{purpose} {Text(amount, currency)} on {date:MM-dd}, box {box}";
@@ -998,7 +1057,7 @@ internal sealed class LedgerSequence
         Take(1);
         documents.Add(new Undoable($"collection {collection.Number}", collection.Date, () => admin.CancelCashCollectionAsync(collection.Id, new CancelRequest("Wrong")), () =>
         {
-            made.ForEach(books.Cancel);
+            made.ForEach(count => books.Cancel(count, Today));
             Take(-1);
         }));
         return string.Join("; ", lines.Select(l => $"box {l.Box} counted {l.Counted?.ToString() ?? "-"} taken {l.Taken}"));
@@ -1061,6 +1120,11 @@ internal sealed class LedgerSequence
 
         var box = AnyBox(); // also one whose first count said what it had
         var amount = new CurrencyAmounts(random.Next(20_000, 90_000) / 100m, random.Next(100, 900) * 10_000m);
+        if (extra.Next(100) < 30)
+        {
+            amount = extra.Next(2) == 0 ? amount with { Usd = 0 } : amount with { Syp = 0 }; // nobody knows what it had in that currency
+        }
+
         await admin.SetOpeningBalanceAsync(box, new SetOpeningBalanceRequest(amount, Start));
         books.SetOpening(box, amount);
         return $"box {box} {amount}";
@@ -1153,11 +1217,23 @@ internal sealed class LedgerSequence
             return $"{Today:MM-dd}, a dollar is {books.Rate}";
         }
 
-        await PayrollAsync(before.Year, before.Month);
+        if (!payrolls.Any(p => (p.Year, p.Month) == (before.Year, before.Month)))
+        {
+            await PayMonthAsync(before.Year, before.Month);
+        }
+
+        Done[MonthEnd] = Done.GetValueOrDefault(MonthEnd) + 1;
         await admin.CloseMonthAsync(before.Year, before.Month, new MonthCloseRequest());
         closedUntil = new DateOnly(Today.Year, Today.Month, 1).AddDays(-1);
         var refused = await Assert.ThrowsAsync<GymApiException>(() => admin.CreateExpenseAsync(new SaveExpenseRequest(categories[0], closedUntil, 5_000m, CashBoxId: MainBox)));
         Assert.Equal("month_closed", refused.Code);
+        if (payrolls.FirstOrDefault(p => p.PaidOn <= closedUntil) is { } locked)
+        {
+            Assert.Equal(
+                "month_closed",
+                (await Assert.ThrowsAsync<GymApiException>(() => admin.CancelPayrollAsync(locked.Year, locked.Month, new CancelPayrollRequest("Wrong", locked.RunId)))).Code);
+        }
+
         return $"{Today:MM-dd}, a dollar is {books.Rate}; the month before is paid and closed";
     }
 
@@ -1197,11 +1273,69 @@ internal sealed class LedgerSequence
     }
 
     /// <summary>
-    /// The positions have no salary here, so each net is the typed bonus less the typed deduction (one of them below zero).
-    /// Nobody pays the gym: the cost is what was earned, the cash is that less the debts taken off.
+    /// Between the other work: a payroll that is paid and not in a closed month is taken back, or a month that is not paid (one
+    /// that was taken back, or already the one that is running) is paid.
     /// </summary>
-    private async Task PayrollAsync(int year, int month)
+    private async Task<string?> PayrollWorkAsync()
     {
+        var open = payrolls.Where(p => p.PaidOn > closedUntil).ToList();
+        if (open.Count > 0 && extra.Next(100) < 50)
+        {
+            return await CancelPayrollAsync(open[extra.Next(open.Count)]);
+        }
+
+        var months = unpaid.Where(m => !payrolls.Any(p => (p.Year, p.Month) == m)).ToList();
+        if (!payrolls.Any(p => (p.Year, p.Month) == (Today.Year, Today.Month)) && !months.Contains((Today.Year, Today.Month)))
+        {
+            months.Add((Today.Year, Today.Month));
+        }
+
+        if (months.Count == 0)
+        {
+            return null;
+        }
+
+        var (year, month) = months[extra.Next(months.Count)];
+        await PayMonthAsync(year, month);
+        Done[PaidAgain] = Done.GetValueOrDefault(PaidAgain) + 1;
+        return $"the payroll of {year}-{month} is paid";
+    }
+
+    /// <summary>
+    /// A payment is taken back: the cash comes back into the box, the debts are owed again and what was carried over is not. Who
+    /// has that taken already by a later payroll has a credit then, and the answer says so.
+    /// </summary>
+    private async Task<string?> CancelPayrollAsync(PaidMonth paid)
+    {
+        var request = new CancelPayrollRequest("Wrong", paid.RunId);
+        var result = await admin.CancelPayrollAsync(paid.Year, paid.Month, request);
+        Assert.Equal("already_cancelled", (await Assert.ThrowsAsync<GymApiException>(() => admin.CancelPayrollAsync(paid.Year, paid.Month, request))).Code);
+        paid.Undo();
+        payrolls.Remove(paid);
+        unpaid.Add((paid.Year, paid.Month));
+        Assert.Equal((PayrollStatus.Draft, (int?)null), (result.Item.Status, result.Item.RunId));
+        Assert.Contains(result.Item.Cancelled!, c => c.RunId == paid.RunId);
+        var credits = paid.Carried.Where(c => c.Value > 0)
+            .Select(c => (Staff: (long?)c.Key, Credit: -books.Balance(DebtorAccount((c.Key, null)), paid.Currency)))
+            .Where(c => c.Credit > 0).OrderBy(c => c.Staff).ToList();
+        Assert.Equal(
+            credits, result.Warnings.Where(w => w.Kind == AccountingWarningKind.CarriedDebtSettled).Select(w => (Staff: (long?)w.Id, Credit: w.Value)).OrderBy(w => w.Staff).ToList());
+        Done[TakenBack] = Done.GetValueOrDefault(TakenBack) + 1;
+        return $"the payment {paid.RunId} of the payroll {paid.Year}-{paid.Month} is cancelled, credits: {credits.Count}";
+    }
+
+    /// <summary>
+    /// The positions have no salary here, so each net is the typed bonus less the typed deduction (one of them below zero).
+    /// The cost is every net, also the one below zero: who earned less than nothing owes it to the gym (debtor against salaries),
+    /// and the next payroll takes it. The cash is what the others earned less the debts taken off.
+    /// </summary>
+    private async Task PayMonthAsync(int year, int month)
+    {
+        foreach (var old in await admin.GetPayAdjustmentsAsync(year, month))
+        {
+            await admin.DeletePayAdjustmentAsync(old.Id); // the month was paid before and is changed now
+        }
+
         var scale = InDollars ? 1m : 10_000m;
         var nets = new Dictionary<int, decimal>();
         foreach (var staff in staffSections.Keys)
@@ -1225,10 +1359,17 @@ internal sealed class LedgerSequence
         });
         var box = AnyBox();
         var paid = await admin.PayPayrollAsync(year, month, new PayPayrollRequest(CashBoxId: box));
+        var (currency, undo) = (Home, new List<ReferenceLedger.Line[]>());
+        void Book(params ReferenceLedger.Line[] lines)
+        {
+            books.Post(lines);
+            undo.Add(lines.Select(l => l with { Amount = -l.Amount }).ToArray());
+        }
+
         foreach (var (staff, net) in nets)
         {
             var line = paid.Lines.Single(l => l.StaffId == staff);
-            Assert.Equal((net, expected[staff]), (line.Net, line.DebtDeduction));
+            Assert.Equal((net, expected[staff], Math.Max(0, -net)), (line.Net, line.DebtDeduction, line.CarriedOver));
 
             // The debt in the currency of the salary first, then the other one at today's rate.
             var account = DebtorAccount((staff, null));
@@ -1242,18 +1383,37 @@ internal sealed class LedgerSequence
                 Settle(other, left == ReferenceLedger.Convert(foreign, other, Home, books.Rate) ? foreign : Math.Min(foreign, ReferenceLedger.Convert(left, Home, other, books.Rate)));
             }
 
-            books.Post(new("salaries", Home, Math.Max(0, net)), new("salaries to pay", Home, -Math.Max(0, net)));
-            books.Post(new("salaries to pay", Home, expected[staff]), new("exchange", Home, -expected[staff]));
+            if (net >= 0)
+            {
+                Book(new("salaries", Home, net), new("salaries to pay", Home, -net));
+            }
+            else
+            {
+                Book(new(account, Home, -net), new("salaries", Home, net));
+            }
 
-            void Settle(Currency currency, decimal amount) => books.Post(new(account, currency, -amount), new("exchange", currency, amount));
+            Book(new("salaries to pay", Home, expected[staff]), new("exchange", Home, -expected[staff]));
+
+            void Settle(Currency of, decimal amount) => Book(new(account, of, -amount), new("exchange", of, amount));
         }
 
-        var earned = nets.Where(n => staffSections[n.Key] is not null).GroupBy(n => staffSections[n.Key]!.Value).ToDictionary(g => g.Key, g => g.Sum(n => Math.Max(0, n.Value)));
-        books.Payroll(Today, earned, nets.Values.Sum(n => Math.Max(0, n)), Home, books.Rate, Now);
-        books.Cash(box, Now, Home, -nets.Sum(n => Math.Max(0, n.Value) - expected[n.Key]), "salaries to pay");
+        var earned = nets.Where(n => staffSections[n.Key] is not null).GroupBy(n => staffSections[n.Key]!.Value).ToDictionary(g => g.Key, g => g.Sum(n => n.Value));
+        var cost = books.Payroll(Today, earned, nets.Values.Sum(), Home, books.Rate, Now);
+        var cash = nets.Sum(n => Math.Max(0, n.Value) - expected[n.Key]);
+        Assert.Equal((nets.Values.Sum(), cash), (paid.TotalNet, paid.TotalToPay));
+        books.Cash(box, Now, Home, -cash, "salaries to pay");
         Assert.Equal(0m, books.Balance("salaries to pay", Home));
+        unpaid.Remove((year, month));
+        payrolls.Add(new PaidMonth(year, month, paid.RunId!.Value, Today, Home, nets.ToDictionary(n => n.Key, n => Math.Max(0, -n.Value)), () =>
+        {
+            undo.ForEach(lines => books.Post(lines));
+            books.Cash(box, Now, currency, cash, "salaries to pay");
+            foreach (var part in cost)
+            {
+                books.Remove(part);
+            }
+        }));
         log.Add($"   payroll {year}-{month}: nets {string.Join(", ", nets.Values)}; debts taken {string.Join(", ", expected.Values)}; box {box}");
-        Done[MonthEnd] = Done.GetValueOrDefault(MonthEnd) + 1;
     }
 
     // The comparison
@@ -1313,11 +1473,15 @@ internal sealed class LedgerSequence
         Same(name + "sales", books.Total(from, to, ReferenceLedger.Sales), profit.Cafeteria);
         Same(name + "purchases", -books.Total(from, to, ReferenceLedger.Purchases), profit.Purchases);
         Same(name + "salaries and expenses", -books.Total(from, to, ReferenceLedger.Expenses) - books.Total(from, to, ReferenceLedger.Salaries), profit.Expenses);
+        Same(name + "cash differences", books.Total(from, to, ReferenceLedger.Differences), profit.CashDifferences);
         Same(name + "profit", books.Profit(from, to), profit.Profit);
+        Same(name + "withdrawals", books.Withdrawn(from, to), profit.Withdrawals);
+        Same(name + "cash differences of the months", profit.CashDifferences, profit.ByMonth.Sum(m => m.CashDifferences));
         Same(name + "months", profit.Profit, profit.ByMonth.Sum(m => m.Profit));
 
         var sections = await admin.GetSectionProfitAsync(from, to);
         Same(name + "sections", profit.Profit, sections.Profit);
+        Same(name + "withdrawals on the sections' report", profit.Withdrawals, sections.Withdrawals);
         Same(name + "goods between sections", 0m, sections.Sections.Sum(s => s.GoodsMoved));
         foreach (var section in sections.Sections)
         {
@@ -1329,6 +1493,7 @@ internal sealed class LedgerSequence
             Same(which + "purchases", -books.TotalOf(from, to, ReferenceLedger.Purchases, section.SectionId), section.Purchases);
             Same(which + "salaries", -books.TotalOf(from, to, ReferenceLedger.Salaries, section.SectionId), section.Salaries);
             Same(which + "expenses", -books.TotalOf(from, to, ReferenceLedger.Expenses, section.SectionId), section.Expenses);
+            Same(which + "cash differences", books.TotalOf(from, to, ReferenceLedger.Differences, section.SectionId), section.CashDifferences);
         }
 
         return profit;

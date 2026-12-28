@@ -264,7 +264,7 @@ public sealed class AccountingGoodsTests(ApiFactory fx) : IClassFixture<ApiFacto
             Assert.Equal(-60m - Math.Max(0, paid.TotalToPay), await UsdAsync(admin, box));
             Assert.Equal(35m, (await admin.GetDebtorsAsync()).Single(d => d.StaffId == staff.Id).Balance.Usd);
             var expense = Assert.Single(await admin.GetExpensesAsync(fx.Today, fx.Today), x => x.Id == paid.ExpenseId);
-            Assert.Equal(Math.Max(0, paid.TotalNet), expense.Amount);
+            Assert.Equal(paid.TotalNet, expense.Amount);
             Assert.Equal("payroll_paid", await CodeAsync(() => admin.SetPayrollDebtAsync(2026, 9, staff.Id, new SetPayrollDebtRequest(0m))));
 
             // The next month proposes only what is left: nothing is taken twice.
