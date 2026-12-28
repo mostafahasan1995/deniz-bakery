@@ -15,7 +15,7 @@
             <TextBlock DockPanel.Dock="Top" Style="{DynamicResource Text.Caption}" Margin="12,0,12,8" TextWrapping="Wrap" TextTrimming="None"
                        Text="{ui:Loc {x:Static pages:UnpaidVisitsText.Hint}}" />
             <Grid>
-                <DataGrid x:Name="MemberGrid" RowHeight="54" CanUserSortColumns="False" ScrollViewer.CanContentScroll="False">
+                <DataGrid x:Name="MemberGrid" RowHeight="54" CanUserSortColumns="False" ScrollViewer.CanContentScroll="False" IsSynchronizedWithCurrentItem="False">
                     <DataGrid.CellStyle>
                         <Style TargetType="DataGridCell" BasedOn="{StaticResource {x:Type DataGridCell}}">
                             <Setter Property="Padding" Value="12,0" />
@@ -75,7 +75,7 @@
                                 </DataTemplate>
                             </DataGridTemplateColumn.CellTemplate>
                         </DataGridTemplateColumn>
-                        <DataGridTemplateColumn Header="{ui:Loc {x:Static pages:UnpaidVisitsText.ColumnDays}}" Width="0.9*" MinWidth="96">
+                        <DataGridTemplateColumn Header="{ui:Loc {x:Static pages:UnpaidVisitsText.ColumnDays}}" Width="0.9*" MinWidth="132">
                             <DataGridTemplateColumn.CellTemplate>
                                 <DataTemplate>
                                     <controls:StatusPill Tone="{Binding Tone}" Text="{Binding Days}" HorizontalAlignment="Left" />

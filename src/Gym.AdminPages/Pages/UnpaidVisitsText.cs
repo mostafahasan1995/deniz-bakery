@@ -28,11 +28,11 @@ public static class UnpaidVisitsText
 
     public static LocalText ColumnEnded { get; } = new("Ended on", "انتهى في");
 
-    public static LocalText ColumnFirst { get; } = new("First day attended", "أول يوم دوام");
+    public static LocalText ColumnFirst { get; } = new("First day", "أول يوم دوام");
 
-    public static LocalText ColumnLast { get; } = new("Last day attended", "آخر يوم دوام");
+    public static LocalText ColumnLast { get; } = new("Last day", "آخر يوم دوام");
 
-    public static LocalText ColumnDays { get; } = new("Days attended", "أيام الدوام");
+    public static LocalText ColumnDays { get; } = new("Days", "أيام الدوام");
 
     public static LocalText EmptyTitle { get; } = new("Nobody attends without renewing", "لا أحد يداوم بلا تجديد");
 
