@@ -574,6 +574,92 @@ public sealed class AccountingProofTests(ApiFactory fx) : IClassFixture<ApiFacto
     });
 
     /// <summary>
+    /// Four items on one receipt, the dollar at 13,000: 4 × 0.50 + 2 × 3.25 + 3 × 1.75 + 1 × 2.20 = 2 + 6.50 + 5.25 + 2.20 = 15.95
+    /// = 207,350 pounds. The second item given back: 6.50 = 84,500 pounds, so 9.45 = 122,850 stay. Then the rest: nothing stays.
+    /// </summary>
+    [Fact]
+    public Task A_receipt_of_four_items_given_back_one_item_first_and_then_the_rest() => InNewGymAsync(async (gym, admin) =>
+    {
+        var day = new DateOnly(2027, 11, 3);
+        gym.Time.SetToday(day);
+        await admin.SetExchangeRateAsync(new SetExchangeRateRequest(13_000m));
+        var box = await BoxAsync(admin);
+        var items = new List<int>();
+        foreach (var price in new[] { 0.50m, 3.25m, 1.75m, 2.20m })
+        {
+            items.Add((await admin.NewProductAsync(price: price, stock: 10)).Id);
+        }
+
+        async Task HoldsAsync(decimal pounds, decimal sold, decimal refunded, params decimal[] stock)
+        {
+            Assert.Equal(new CurrencyAmounts(0m, pounds), await HeldAsync(admin, box));
+            var rows = (await admin.GetWarehouseStockAsync()).Rows;
+            Assert.Equal(stock, items.Select(i => rows.Single(r => r.ProductId == i).QuantityIn(AccountingIds.CafeteriaWarehouse)));
+            var sales = await admin.GetSalesReportAsync(day, day);
+            Assert.Equal((sold, refunded, sold - refunded), (sales.Total, sales.Refunds, sales.NetTotal));
+            var profit = await admin.GetProfitReportAsync(day, day);
+            Assert.Equal((sold - refunded, sold - refunded), (profit.Cafeteria, profit.Profit));
+        }
+
+        await HoldsAsync(0m, 0m, 0m, 10m, 10m, 10m, 10m);
+        var sale = await admin.CreateSaleAsync(new CreateSaleRequest(
+            "Till", [new(items[0], 4), new(items[1], 2), new(items[2], 3), new(items[3], 1)], Payment: new PaymentRequest(Currency.Syp, CashBoxId: box)));
+        Assert.Equal((15.95m, 207_350m), (sale.Total, sale.PaidAmount));
+        await HoldsAsync(207_350m, 15.95m, 0m, 6m, 8m, 7m, 9m);
+
+        var one = (await admin.RefundSaleAsync(sale.Id, new RefundSaleRequest("Not fresh", [new(items[1], 2)]))).Item;
+        Assert.Equal(84_500m, one.Amount);
+        await HoldsAsync(122_850m, 15.95m, 6.50m, 6m, 10m, 7m, 9m);
+
+        var rest = (await admin.RefundSaleAsync(sale.Id, new RefundSaleRequest("Changed their mind"))).Item;
+        Assert.Equal(122_850m, rest.Amount);
+        await HoldsAsync(0m, 15.95m, 15.95m, 10m, 10m, 10m, 10m);
+    });
+
+    /// <summary>
+    /// 100 kg at 10 = 1,000 dollars owed. 6,500,000 pounds at 13,000 pay 500, 7,500,000 at 15,000 pay the other 500: 14,000,000 left
+    /// the box. The goods cost 1,000 all the way, also when the next bill has them at 12.
+    /// </summary>
+    [Fact]
+    public Task A_dollar_bill_paid_in_pounds_at_two_rates_costs_what_was_billed() => InNewGymAsync(async (gym, admin) =>
+    {
+        var day = new DateOnly(2027, 11, 10);
+        gym.Time.SetToday(day);
+        await admin.SetExchangeRateAsync(new SetExchangeRateRequest(13_000m));
+        var (box, item, supplier) = (await BoxAsync(admin), await ItemAsync(admin), await SupplierAsync(admin));
+        var bill = (await admin.CreatePurchaseBillAsync(new CreatePurchaseBillRequest(supplier, Currency.Usd, Main, [new(item.Id, 100m, 10m)], day))).Item.Id;
+
+        async Task StandsAsync(decimal poundsOut, decimal owed)
+        {
+            Assert.Equal(new CurrencyAmounts(0m, -poundsOut), await HeldAsync(admin, box));
+            var now = await admin.GetPurchaseAsync(bill);
+            Assert.Equal((1_000m, 1_000m - owed, owed), (now.Total, now.Paid, now.Remaining));
+            Assert.Equal((1_000m, -1_000m), ((await admin.GetProfitReportAsync(day, day)).Purchases, (await admin.GetProfitReportAsync(day, day)).Profit));
+            Assert.Equal(1_000m, (await admin.GetPurchasesReportAsync(day, day)).Total);
+        }
+
+        Task PayAsync(decimal pounds) => admin.CreateVoucherAsync(new CreateVoucherRequest(VoucherPurpose.SupplierPayment, box, Currency.Syp, pounds, BillId: bill));
+
+        await StandsAsync(0m, 1_000m);
+        await PayAsync(6_500_000m);
+        await StandsAsync(6_500_000m, 500m);
+        Assert.Equal(Usd(500m), await OwedAsync(admin, supplier));
+
+        gym.Time.SetToday(day.AddDays(5));
+        await admin.SetExchangeRateAsync(new SetExchangeRateRequest(15_000m));
+        await StandsAsync(6_500_000m, 500m); // the new rate alone changes nothing
+        await PayAsync(7_500_000m);
+        await StandsAsync(14_000_000m, 0m);
+        Assert.Equal(CurrencyAmounts.Zero, await OwedAsync(admin, supplier));
+        Assert.Equal((1_000m, -1_000m), ((await admin.GetProfitReportAsync(day, gym.Today)).Purchases, (await admin.GetProfitReportAsync(day, gym.Today)).Profit)); // paying is no cost
+
+        gym.Time.SetToday(day.AddDays(8));
+        await admin.CreatePurchaseBillAsync(new CreatePurchaseBillRequest(supplier, Currency.Usd, Main, [new(item.Id, 1m, 12m)], gym.Today));
+        await StandsAsync(14_000_000m, 0m);
+        Assert.Equal(1_012m, (await admin.GetProfitReportAsync(day, gym.Today)).Purchases);
+    });
+
+    /// <summary>
     /// One small month by hand (dollars, the pound at 10,000). Sold: 2 × 12.50 cash, 1 × 12.50 for 125,000 pounds, 1 × 12.50 on
     /// account; one of the first two given back. Membership 30. Bought: 200 less 20 discount, a tenth given back. Rent 40.
     /// Partner takes 50, an advance of 25, 100 moved to the main box, the debt paid.
