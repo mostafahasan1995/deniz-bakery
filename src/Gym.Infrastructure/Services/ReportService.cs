@@ -44,6 +44,7 @@ public sealed class ReportService(GymDbContext db, GymClock clock, SettingsServi
             })
             .ToList();
 
+        var refunds = (await RefundService.ValuesAsync(db, from, to, money, ct)).Where(r => r.Kind is not null).ToList();
         return new SubscriptionReportDto(
             from,
             to,
@@ -63,8 +64,13 @@ public sealed class ReportService(GymDbContext db, GymClock clock, SettingsServi
                 .ToList(),
             CurrencyTotals.Of(rows.Select(r => (r.Currency, r.PaidAmount, r.Value))),
             money.Target,
-            (await RefundService.ValuesAsync(db, from, to, money, ct)).Where(r => r.Kind is not null).Sum(r => r.Value));
+            refunds.Sum(r => r.Value),
+            refunds.Where(r => r.Kind == SubscriptionKind.PrivateTraining).Sum(r => r.Value),
+            ByDay(refunds));
     }
+
+    private static List<DayAmount> ByDay(IEnumerable<RefundValue> refunds) =>
+        refunds.GroupBy(r => r.Day).OrderBy(g => g.Key).Select(g => new DayAmount(g.Key, g.Count(), g.Sum(r => r.Value))).ToList();
 
     public async Task<AttendanceReportDto> AttendanceAsync(DateOnly from, DateOnly to, CancellationToken ct = default)
     {
@@ -105,11 +111,16 @@ public sealed class ReportService(GymDbContext db, GymClock clock, SettingsServi
             .ToListAsync(ct);
         var lines = await db.SaleLines.AsNoTracking()
             .Where(l => l.Sale!.At >= start && l.Sale.At < end)
-            .Select(l => new { l.SaleId, l.ProductId, l.Product!.NameEn, l.Product.NameAr, l.Quantity, l.LineTotal })
+            .Select(l => new { l.Id, l.SaleId, l.ProductId, l.Product!.NameEn, l.Product.NameAr, l.Quantity, l.LineTotal })
             .ToListAsync(ct);
         var values = sales.ToDictionary(s => s.Id, s => money.Payment(s.PriceCurrency, s.Total, s.Currency, s.PaidAmount, s.ExchangeRate, s.At));
-        var byId = sales.ToDictionary(s => s.Id);
+        var sold = lines.Where(l => values.ContainsKey(l.SaleId)).GroupBy(l => l.SaleId).SelectMany(g =>
+        {
+            var own = g.OrderBy(l => l.Id).ToList();
+            return own.Zip(PurchaseMath.LineValues(own.Select(l => l.LineTotal).ToList(), values[g.Key], money.Target), (line, value) => (Line: line, Value: value));
+        });
 
+        var refunds = (await RefundService.ValuesAsync(db, from, to, money, ct)).Where(r => r.Kind is null).ToList();
         return new SalesReportDto(
             from,
             to,
@@ -119,18 +130,8 @@ public sealed class ReportService(GymDbContext db, GymClock clock, SettingsServi
                 .OrderBy(g => g.Key)
                 .Select(g => new DayAmount(g.Key, g.Count(), g.Sum(s => values[s.Id])))
                 .ToList(),
-            lines.Where(l => byId.ContainsKey(l.SaleId))
-                .GroupBy(l => l.ProductId)
-                .Select(g => new ProductSalesDto(
-                    g.Key,
-                    g.First().NameEn,
-                    g.First().NameAr,
-                    g.Sum(l => l.Quantity),
-                    g.Sum(l =>
-                    {
-                        var sale = byId[l.SaleId];
-                        return money.Amount(sale.PriceCurrency, l.LineTotal, sale.ExchangeRate, sale.At);
-                    })))
+            sold.GroupBy(l => l.Line.ProductId)
+                .Select(g => new ProductSalesDto(g.Key, g.First().Line.NameEn, g.First().Line.NameAr, g.Sum(l => l.Line.Quantity), g.Sum(l => l.Value)))
                 .OrderByDescending(p => p.Total).ThenBy(p => p.NameEn)
                 .ToList(),
             sales.GroupBy(s => (s.CashierId, s.CashierName))
@@ -139,7 +140,8 @@ public sealed class ReportService(GymDbContext db, GymClock clock, SettingsServi
                 .ToList(),
             CurrencyTotals.Of(sales.Where(s => !s.OnAccount).Select(s => (s.Currency, s.PaidAmount, values[s.Id]))), // money taken
             money.Target,
-            (await RefundService.ValuesAsync(db, from, to, money, ct)).Where(r => r.Kind is null).Sum(r => r.Value),
-            sales.Where(s => s.OnAccount).Sum(s => values[s.Id]));
+            refunds.Sum(r => r.Value),
+            sales.Where(s => s.OnAccount).Sum(s => values[s.Id]),
+            ByDay(refunds));
     }
 }

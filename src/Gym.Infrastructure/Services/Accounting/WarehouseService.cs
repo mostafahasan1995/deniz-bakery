@@ -40,7 +40,7 @@ public sealed class WarehouseService(GymDbContext db, GymClock clock)
                     var cost = costs.GetValueOrDefault(p.Id);
                     return new WarehouseStockRowDto(
                         p.Id, p.NameEn, p.NameAr, p.CategoryId, p.Unit, p.IsForSale, QuantityRules.Trim(p.MinStock), quantities[p.Id].OrderBy(q => q.WarehouseId).ToList(),
-                        cost is null ? null : money.UnitAmount(cost.Currency, cost.UnitCost, cost.Rate, cost.At),
+                        cost is null ? null : money.UnitAmount(cost.Currency, cost.UnitCost, cost.Rate, cost.Date, cost.At),
                         cost is null ? null : ValueOf(cost, quantities[p.Id].Sum(q => q.Quantity), money));
                 })
                 .ToList());
@@ -48,7 +48,7 @@ public sealed class WarehouseService(GymDbContext db, GymClock clock)
 
     /// <summary>What a quantity cost: multiplied first, then converted and rounded once (a gram costs less than a cent).</summary>
     private static decimal ValueOf(LastCost cost, decimal quantity, MoneyConverter money) =>
-        CurrencyRules.Round(money.Amount(cost.Currency, quantity * cost.UnitCost, cost.Rate, cost.At), money.Target);
+        CurrencyRules.Round(money.Amount(cost.Currency, quantity * cost.UnitCost, cost.Rate, cost.Date, cost.At), money.Target);
 
     /// <summary>The value of all goods in stock now (items without a known cost count 0).</summary>
     internal async Task<decimal> StockValueAsync(MoneyConverter money, CancellationToken ct) => (await StockAsync(money, ct)).TotalValue;
@@ -261,19 +261,20 @@ public sealed class WarehouseService(GymDbContext db, GymClock clock)
     private async Task CarryCostAsync(StockDocument transfer, CancellationToken ct)
     {
         var to = await SectionOfAsync(transfer.ToWarehouseId!.Value, ct);
+        var money = await new CurrencyService(db, clock).ConverterAsync(Currency.Usd, ct);
         Dictionary<int, LastCost>? known = null;
         var carriers = new Dictionary<int, Carrier>();
         foreach (var line in transfer.Lines)
         {
             if (!carriers.TryGetValue(line.ProductId, out var carrier))
             {
-                carrier = await CarrierAsync(line.ProductId, transfer.FromWarehouseId, transfer.Date, transfer.At, ct);
+                carrier = await CarrierAsync(line.ProductId, transfer.FromWarehouseId, transfer.Date, transfer.At, money, ct);
                 if (carrier.UnitCost is null)
                 {
                     known ??= await CostOfAsync(db, ct);
                     if (known.GetValueOrDefault(line.ProductId) is { } last)
                     {
-                        carrier = carrier with { UnitCost = last.UnitCost, Currency = last.Currency, Rate = last.Rate };
+                        carrier = carrier with { UnitCost = last.UnitCost, Currency = last.Currency, Rate = money.RateOfPounds(last.Currency, last.Date, last.At) ?? last.Rate };
                     }
                 }
 
@@ -296,8 +297,9 @@ public sealed class WarehouseService(GymDbContext db, GymClock clock)
     /// Who has borne the cost of an item in a warehouse, and what one unit cost: the newest bill or transfer that brought it
     /// there before the given time says it; without one, the warehouse's own section. A transfer from before A2 moved no
     /// cost, so there it is who had borne it in the warehouse the goods came from.
+    /// The rate is the one the cost has in the reports, so goods bought before the prices went to dollars take their whole cost along.
     /// </summary>
-    private async Task<Carrier> CarrierAsync(int productId, int warehouseId, DateOnly date, DateTime at, CancellationToken ct)
+    private async Task<Carrier> CarrierAsync(int productId, int warehouseId, DateOnly date, DateTime at, MoneyConverter money, CancellationToken ct)
     {
         var before = int.MaxValue;
         while (true)
@@ -323,12 +325,13 @@ public sealed class WarehouseService(GymDbContext db, GymClock clock)
                     continue;
                 }
 
-                return new Carrier(transfer.ToSectionId, transfer.UnitCost, transfer.CostCurrency ?? default, transfer.CostRate);
+                var currency = transfer.CostCurrency ?? default;
+                return new Carrier(transfer.ToSectionId, transfer.UnitCost, currency, money.RateOfPounds(currency, transfer.Date, transfer.At) ?? transfer.CostRate);
             }
 
             return bill is null
                 ? new Carrier(await SectionOfAsync(warehouseId, ct), null, default, null)
-                : new Carrier(bill.SectionId, NetUnitCost(bill.UnitCost, bill.Total, bill.Discount), bill.Currency, bill.ExchangeRate);
+                : new Carrier(bill.SectionId, NetUnitCost(bill.UnitCost, bill.Total, bill.Discount), bill.Currency, money.RateOfPounds(bill.Currency, bill.Date, bill.CreatedAt) ?? bill.ExchangeRate);
         }
     }
 
@@ -347,13 +350,13 @@ public sealed class WarehouseService(GymDbContext db, GymClock clock)
     internal static async Task<List<(int? SectionId, decimal Value)>> GoodsMovedAsync(GymDbContext db, DateOnly from, DateOnly to, MoneyConverter money, CancellationToken ct) =>
         (await db.StockDocuments.AsNoTracking()
             .Where(d => d.Kind == StockDocumentKind.Transfer && d.CancelledAt == null && d.Date >= from && d.Date <= to)
-            .SelectMany(d => d.Lines, (d, l) => new { d.At, l.CostAmount, l.CostCurrency, l.CostRate, l.FromSectionId, l.ToSectionId })
+            .SelectMany(d => d.Lines, (d, l) => new { d.Date, d.At, l.CostAmount, l.CostCurrency, l.CostRate, l.FromSectionId, l.ToSectionId })
             .Where(l => l.CostAmount != null && l.CostCurrency != null)
             .ToListAsync(ct))
         .Where(l => l.FromSectionId != l.ToSectionId)
         .SelectMany(l =>
         {
-            var value = money.Amount(l.CostCurrency!.Value, l.CostAmount!.Value, l.CostRate, l.At);
+            var value = money.Amount(l.CostCurrency!.Value, l.CostAmount!.Value, l.CostRate, l.Date, l.At);
             return new[] { (l.ToSectionId, value), (l.FromSectionId, -value) };
         })
         .ToList();
@@ -406,7 +409,7 @@ public sealed class WarehouseService(GymDbContext db, GymClock clock)
             var cost = costs.GetValueOrDefault(product.Id);
             rows.Add(new GoodsMovementRowDto(
                 product.Id, product.NameEn, product.NameAr, product.CategoryId, product.Unit, product.IsForSale, amounts,
-                cost is null ? null : money.UnitAmount(cost.Currency, cost.UnitCost, cost.Rate, cost.At),
+                cost is null ? null : money.UnitAmount(cost.Currency, cost.UnitCost, cost.Rate, cost.Date, cost.At),
                 cost is null ? null : amounts.Select(q => ValueOf(cost, q, money)),
                 sources[product.Id]
                     .GroupBy(s => s.FromWarehouseId)
@@ -510,7 +513,7 @@ public sealed class WarehouseService(GymDbContext db, GymClock clock)
     private static async Task<Dictionary<int, LastCost>> CostOfAsync(GymDbContext db, CancellationToken ct)
     {
         var result = (await db.ProductCosts.AsNoTracking().ToListAsync(ct))
-            .ToDictionary(c => c.ProductId, c => new LastCost(c.Cost, c.Currency, DateOnly.FromDateTime(c.UpdatedAt), null, c.UpdatedAt));
+            .ToDictionary(c => c.ProductId, c => new LastCost(c.Cost, c.Currency, null, null, c.UpdatedAt));
         foreach (var (product, last) in await LastCostsAsync(db, ct))
         {
             result[product] = last;
@@ -544,5 +547,5 @@ public sealed class WarehouseService(GymDbContext db, GymClock clock)
     /// <summary>The section that bears an item's cost (null: General) and what one unit cost (null: unknown).</summary>
     private sealed record Carrier(int? SectionId, decimal? UnitCost, Currency Currency, decimal? Rate);
 
-    private sealed record LastCost(decimal UnitCost, Currency Currency, DateOnly Date, decimal? Rate, DateTime At);
+    private sealed record LastCost(decimal UnitCost, Currency Currency, DateOnly? Date, decimal? Rate, DateTime At);
 }

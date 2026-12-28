@@ -85,7 +85,7 @@ public static class PenaltyLadder
     public static decimal DeductionValue(decimal? amount, decimal? days, decimal hourlyRate, int shiftMinutes, Currency currency) =>
         amount is { } value && value > 0m
             ? CurrencyRules.Round(value, currency)
-            : CurrencyRules.Round((days ?? 0m) * hourlyRate * shiftMinutes / 60m, currency);
+            : CurrencyRules.Round((days ?? 0m) * DayPay(hourlyRate, shiftMinutes, currency), currency);
 
     /// <summary>"2 unjustified absences" / "غيابان غير مبررين".</summary>
     public static string AbsenceCount(int count, AppLanguage language) =>

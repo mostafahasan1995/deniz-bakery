@@ -133,7 +133,7 @@ public sealed class FinanceService(GymDbContext db, GymClock clock, SettingsServ
             .ToList();
         var categories = await db.ExpenseCategories.AsNoTracking().ToDictionaryAsync(c => c.Id, ct);
         var spent = (await db.Expenses.AsNoTracking().Where(x => x.Date >= from && x.Date <= to).ToListAsync(ct))
-            .Select(x => (x.CategoryId, x.Date, Value: money.Amount(x.Currency, x.Amount, x.ExchangeRate, x.CreatedAt)))
+            .Select(x => (x.CategoryId, x.Date, Value: money.Amount(x.Currency, x.Amount, x.ExchangeRate, x.Date, x.CreatedAt)))
             .ToList();
 
         // A1: refunds lower the revenue of the day they are made; purchases are a cost on the bill's day, paid or not.
@@ -186,7 +186,7 @@ public sealed class FinanceService(GymDbContext db, GymClock clock, SettingsServ
         }
 
         var currency = request.Currency is { } wanted ? Guard.Defined(wanted, "Currency") : await settings.GetInputCurrencyAsync(ct);
-        if (request.Amount <= 0 || request.Amount > CurrencyRules.MaxAmount(currency))
+        if (CurrencyRules.Round(request.Amount, currency) <= 0 || request.Amount > CurrencyRules.MaxAmount(currency))
         {
             throw new DomainException("invalid_amount", "The amount must be above 0.");
         }

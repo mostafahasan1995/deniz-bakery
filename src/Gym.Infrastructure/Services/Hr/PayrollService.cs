@@ -177,7 +177,7 @@ public sealed class PayrollService(GymDbContext db, GymClock clock, SettingsServ
 
         await EnsureNotPaidAsync(request.Year, request.Month, ct);
         var currency = await settings.GetInputCurrencyAsync(ct);
-        if (request.Amount <= 0 || request.Amount > CurrencyRules.MaxAmount(currency))
+        if (CurrencyRules.Round(request.Amount, currency) <= 0 || request.Amount > CurrencyRules.MaxAmount(currency))
         {
             throw new DomainException("invalid_amount", "The amount must be above 0.");
         }
@@ -295,7 +295,7 @@ public sealed class PayrollService(GymDbContext db, GymClock clock, SettingsServ
         {
             CategoryId = salaries.Id,
             Date = paidOn,
-            Amount = Math.Max(0m, draft.TotalNet),
+            Amount = draft.TotalNet,
             Currency = draft.Currency,
             Note = string.Create(System.Globalization.CultureInfo.InvariantCulture, $"Payroll {month:D2}/{year}"),
             ExchangeRate = await new CashBook(db, clock).RateOnAsync(paidOn, ct),
@@ -382,8 +382,8 @@ public sealed class PayrollService(GymDbContext db, GymClock clock, SettingsServ
         return line with { SectionId = sectionId, Debt = debt, DebtDeduction = CurrencyRules.Round(taken, currency) };
     }
 
-    /// <summary>What a paid line cost: gross less the deductions (the debt taken off does not change it).</summary>
-    internal static decimal NetOf(PayrollLine l) => LineToDto(l).Net;
+    /// <summary>What a paid line cost: gross less the deductions, never below 0 (the debt taken off does not change it).</summary>
+    internal static decimal NetOf(PayrollLine l) => Math.Max(0, LineToDto(l).Net);
 
     /// <summary>One employee's payslip: a paid month reads only what was frozen when it was paid; a draft is computed now.</summary>
     public async Task<PayslipDto> PayslipAsync(int year, int month, int staffId, CancellationToken ct = default)
@@ -404,7 +404,8 @@ public sealed class PayrollService(GymDbContext db, GymClock clock, SettingsServ
         details ??= (await DetailsAsync(year, month, payroll.Currency, [staffId], ct))[staffId];
         return new PayslipDto(
             year, month, payroll.From, payroll.To, payroll.Status, payroll.Currency, line, details.Overtime, details.Adjustments, details.Penalties,
-            details.Absences, details.Leaves, payroll.PaidAt, payroll.PaidOn);
+            details.Absences, details.Leaves, payroll.PaidAt, payroll.PaidOn,
+            await db.Expenses.AsNoTracking().Where(x => x.Id == payroll.ExpenseId).Select(x => x.ExchangeRate).FirstOrDefaultAsync(ct));
     }
 
     /// <summary>What each employee's payslip lists for a month (computed now), in <paramref name="currency"/>.</summary>

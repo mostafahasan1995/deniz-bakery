@@ -14,8 +14,7 @@ public static class FormChecks
             return (null, AdminText.Required);
         }
 
-        var digits = SearchText.NormalizeDigits(text.Trim()).Replace(",", "", StringComparison.Ordinal).Replace("٬", "", StringComparison.Ordinal);
-        if (!int.TryParse(digits, System.Globalization.NumberStyles.AllowLeadingSign, System.Globalization.CultureInfo.InvariantCulture, out var value))
+        if (!int.TryParse(NumberText.Plain(text), System.Globalization.NumberStyles.AllowLeadingSign, System.Globalization.CultureInfo.InvariantCulture, out var value))
         {
             return (null, AdminText.WholeNumber);
         }

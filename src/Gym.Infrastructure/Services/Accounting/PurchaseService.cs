@@ -232,7 +232,8 @@ public sealed class PurchaseService(GymDbContext db, GymClock clock)
             .Where(p => p.CancelledAt == null && p.Date >= from && p.Date <= to)
             .ToListAsync(ct);
         var sections = await db.Sections.AsNoTracking().ToDictionaryAsync(s => s.Id, ct);
-        decimal Total(IEnumerable<Purchase> some) => some.Sum(p => Value(p, p.Total, money));
+        var values = await ValuesAsync(db, rows, money, ct);
+        decimal Total(IEnumerable<Purchase> some) => some.Sum(p => values[p.Id]);
         return new PurchasesReportDto(
             from, to, money.Target, rows.Count(p => p.Kind == PurchaseKind.Bill), Total(rows),
             rows.GroupBy(p => p.SupplierId)
@@ -247,9 +248,17 @@ public sealed class PurchaseService(GymDbContext db, GymClock clock)
                 .ToList(),
             rows.SelectMany(p =>
                 {
-                    // Each item with its share of the discount, so the items add up to the total.
+                    // Each item with its share of the discount and of the value, so the items add up to the total.
                     var lines = p.Lines.OrderBy(l => l.Id).ToList();
-                    return lines.Zip(PurchaseMath.NetLines(lines.Select(l => l.LineTotal).ToList(), p.Discount, p.Currency), (l, net) => (Purchase: p, Line: l, Net: net));
+                    var seen = 0m;
+                    return lines
+                        .Zip(PurchaseMath.NetLines(lines.Select(l => l.LineTotal).ToList(), p.Discount, p.Currency), (l, net) =>
+                        {
+                            var value = PurchaseMath.ShareOf(values[p.Id], p.Total, seen, net, money.Target);
+                            seen += net;
+                            return (Purchase: p, Line: l, Value: value);
+                        })
+                        .ToList();
                 })
                 .GroupBy(x => x.Line.ProductId)
                 .Select(g =>
@@ -258,20 +267,41 @@ public sealed class PurchaseService(GymDbContext db, GymClock clock)
                     return new PurchaseItemTotalDto(
                         product.Id, product.NameEn, product.NameAr, product.Unit,
                         QuantityRules.Trim(g.Sum(x => x.Purchase.Kind == PurchaseKind.Return ? -x.Line.Quantity : x.Line.Quantity)),
-                        g.Sum(x => Value(x.Purchase, x.Net, money)));
+                        g.Sum(x => x.Value));
                 })
                 .OrderByDescending(t => t.Total).ThenBy(t => t.NameEn, StringComparer.Ordinal)
                 .ToList());
     }
 
     /// <summary>The purchases of the days (by bill date, paid or not, less the returns): section, day and value. For the profit.</summary>
-    internal static async Task<List<(int? SectionId, DateOnly Date, decimal Value)>> CostsAsync(GymDbContext db, DateOnly from, DateOnly to, MoneyConverter money, CancellationToken ct) =>
-        (await db.Purchases.AsNoTracking().Where(p => p.CancelledAt == null && p.Date >= from && p.Date <= to).ToListAsync(ct))
-            .Select(p => (p.SectionId, p.Date, Value(p, p.Total, money)))
-            .ToList();
+    internal static async Task<List<(int? SectionId, DateOnly Date, decimal Value)>> CostsAsync(GymDbContext db, DateOnly from, DateOnly to, MoneyConverter money, CancellationToken ct)
+    {
+        var rows = await db.Purchases.AsNoTracking().Where(p => p.CancelledAt == null && p.Date >= from && p.Date <= to).ToListAsync(ct);
+        var values = await ValuesAsync(db, rows, money, ct);
+        return rows.Select(p => (p.SectionId, p.Date, values[p.Id])).ToList();
+    }
 
-    private static decimal Value(Purchase p, decimal amount, MoneyConverter money) =>
-        money.Amount(p.Currency, p.Kind == PurchaseKind.Return ? -amount : amount, p.ExchangeRate, p.CreatedAt);
+    /// <summary>
+    /// What each bill (+) and return (−) is worth in <paramref name="money"/>'s currency. A return of a bill is worth its share of
+    /// the bill's own value, whatever the rate is when the goods go back: all of them given back cost nothing.
+    /// </summary>
+    private static async Task<Dictionary<int, decimal>> ValuesAsync(GymDbContext db, IReadOnlyList<Purchase> rows, MoneyConverter money, CancellationToken ct)
+    {
+        var billIds = rows.Where(p => p.Kind == PurchaseKind.Return).Select(p => p.ReturnOfId).OfType<int>().Distinct().ToList();
+        var bills = await db.Purchases.AsNoTracking().Where(p => billIds.Contains(p.Id)).ToDictionaryAsync(p => p.Id, ct);
+        var returns = (await db.Purchases.AsNoTracking()
+                .Where(p => p.ReturnOfId != null && billIds.Contains(p.ReturnOfId.Value) && p.CancelledAt == null)
+                .Select(p => new { p.Id, BillId = p.ReturnOfId!.Value, p.Total })
+                .ToListAsync(ct))
+            .ToLookup(p => p.BillId);
+        decimal Own(Purchase p, decimal amount) => money.Amount(p.Currency, amount, p.ExchangeRate, p.Date, p.CreatedAt);
+        decimal Value(Purchase p) =>
+            p.Kind != PurchaseKind.Return ? Own(p, p.Total)
+            : p.ReturnOfId is not { } id || !bills.TryGetValue(id, out var bill) ? -Own(p, p.Total)
+            : bill.Total == 0 ? -Own(bill, p.Total)
+            : -PurchaseMath.ShareOf(Own(bill, bill.Total), bill.Total, returns[id].Where(r => r.Id < p.Id).Sum(r => r.Total), p.Total, money.Target);
+        return rows.ToDictionary(p => p.Id, p => Value(p));
+    }
 
     // The rules
 
@@ -300,6 +330,7 @@ public sealed class PurchaseService(GymDbContext db, GymClock clock)
             throw CashBoxService.SectionNotFound(section);
         }
 
+        var earlier = returnOf is null ? [] : await ReturnsAsync(returnOf.Id, ct);
         var ids = lines.Select(l => l.ProductId).Distinct().ToList();
         var known = (await db.Products.AsNoTracking().Where(p => ids.Contains(p.Id)).Select(p => p.Id).ToListAsync(ct)).ToHashSet();
         foreach (var line in lines)
@@ -316,9 +347,14 @@ public sealed class PurchaseService(GymDbContext db, GymClock clock)
 
             var quantity = QuantityRules.CheckPositive(line.Quantity);
             var cost = Math.Round(line.UnitCost, 4, MidpointRounding.AwayFromZero);
+            bool Same(PurchaseLine l) => l.ProductId == line.ProductId && l.UnitCost == cost;
+            var bought = returnOf?.Lines.Where(Same).ToList() ?? [];
+            var before = returnOf is null ? [] : earlier.SelectMany(r => r.Lines).Concat(bill.Lines).Where(Same).ToList();
             bill.Lines.Add(new PurchaseLine
             {
-                ProductId = line.ProductId, Quantity = quantity, UnitCost = cost, LineTotal = CurrencyRules.Round(quantity * cost, bill.Currency),
+                ProductId = line.ProductId, Quantity = quantity, UnitCost = cost,
+                LineTotal = PurchaseMath.ReturnLine(
+                    bought.Sum(l => l.Quantity), bought.Sum(l => l.LineTotal), before.Sum(l => l.Quantity), before.Sum(l => l.LineTotal), quantity, cost, bill.Currency),
             });
         }
 
@@ -327,7 +363,6 @@ public sealed class PurchaseService(GymDbContext db, GymClock clock)
         {
             // Counted over all its returns, so returning everything (in parts too) takes off exactly the bill's discount. Goods
             // at another cost than the bill's go back for the cost typed: that is the agreed price, with no discount inside.
-            var earlier = await ReturnsAsync(returnOf.Id, ct);
             var costs = returnOf.Lines.Select(l => (l.ProductId, l.UnitCost)).ToHashSet();
             var atItsCost = earlier.Append(bill).SelectMany(r => r.Lines).Where(l => costs.Contains((l.ProductId, l.UnitCost))).Sum(l => l.LineTotal);
             var share = PurchaseMath.DiscountOf(atItsCost, returnOf.Lines.Sum(l => l.LineTotal), returnOf.Discount, bill.Currency);
@@ -341,7 +376,7 @@ public sealed class PurchaseService(GymDbContext db, GymClock clock)
             throw new DomainException("invalid_amount", "The discount cannot be negative or more than the bill.");
         }
 
-        bill.ExchangeRate = await book.RateOnAsync(bill.Date, ct);
+        bill.ExchangeRate = returnOf is null ? await book.RateOnAsync(bill.Date, ct) : returnOf.ExchangeRate; // what goes back is worth what it was bought for
         bill.CreatedAt = clock.UtcNow;
         bill.CreatedById = staffId;
         var kind = bill.Kind;

@@ -71,6 +71,7 @@ public static class ReportTables
             [
                 NumberTotal(ReportsText.TotalPayments, report.Count, language),
                 MoneyTotal(ReportsText.TotalRevenue, report.Total, currency, language),
+                .. RefundTotals(report.Refunds, report.NetTotal, currency, language),
                 MoneyTotal(ReportsText.TotalMemberships, memberships, currency, language),
                 MoneyTotal(ReportsText.TotalPrivateTraining, privateTraining, currency, language),
                 .. OtherCurrencyTotal(report.Paid, currency, language),
@@ -142,12 +143,17 @@ public static class ReportTables
             [
                 NumberTotal(ReportsText.TotalSales, report.SaleCount, language),
                 MoneyTotal(ReportsText.TotalRevenue, report.Total, currency, language),
+                .. RefundTotals(report.Refunds, report.NetTotal, currency, language),
                 MoneyTotal(ReportsText.TotalAverageSale, report.SaleCount > 0 ? CurrencyRules.Round(report.Total / report.SaleCount, currency) : 0, currency, language),
                 NumberTotal(ReportsText.TotalItemsSold, report.ByProduct.Sum(p => (long)p.Quantity), language),
                 .. OtherCurrencyTotal(report.Paid, currency, language),
             ],
             [byItem, byDay, byCashier, .. CurrencyTable(report.Paid, ReportsText.ColumnSales, currency, language)]);
     }
+
+    /// <summary>What was given back and what is left: the figure of the dashboard and the profit report (nothing without refunds).</summary>
+    private static ReportTotal[] RefundTotals(decimal refunds, decimal net, Currency currency, AppLanguage language) =>
+        refunds == 0m ? [] : [MoneyTotal(ReportsText.TotalRefunds, refunds, currency, language), MoneyTotal(ReportsText.TotalNet, net, currency, language)];
 
     /// <summary>"Membership · 30 days" / "اشتراك · 30 يومًا"; the private training service in months ("… · 3 months").</summary>
     public static string PlanName(SubscriptionReportRow row, AppLanguage language)

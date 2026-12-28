@@ -440,16 +440,7 @@ public static class StockForms
 
     private static decimal? Parse(string? text, bool fractions)
     {
-        if (string.IsNullOrWhiteSpace(text))
-        {
-            return null;
-        }
-
-        var cleaned = SearchText.NormalizeDigits(text.Trim())
-            .Replace("−", "-", StringComparison.Ordinal)
-            .Replace(",", "", StringComparison.Ordinal)
-            .Replace("٬", "", StringComparison.Ordinal)
-            .Replace(" ", "", StringComparison.Ordinal);
+        var cleaned = NumberText.Plain(text);
         var style = NumberStyles.AllowLeadingSign | (fractions ? NumberStyles.AllowDecimalPoint : NumberStyles.None);
         return decimal.TryParse(cleaned, style, CultureInfo.InvariantCulture, out var value) && QuantityRules.Round(value) == value ? value : null;
     }

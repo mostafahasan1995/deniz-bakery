@@ -58,6 +58,16 @@ public sealed class RefundService(GymDbContext db, GymClock clock)
         var left = sale.PaidAmount - earlier.Sum(r => r.Amount);
         var all = sold.Values.All(l => l.Left == wanted.Where(w => w.ProductId == l.Id).Sum(w => w.Quantity));
         var amount = all ? left : Math.Min(left, lines.Sum(l => l.Amount));
+
+        // The lines add up to what is given back: the last ones take the rounding.
+        var rest = amount - lines.Sum(l => l.Amount);
+        foreach (var line in lines.AsEnumerable().Reverse())
+        {
+            var part = Math.Max(rest, -line.Amount);
+            line.Amount += part;
+            rest -= part;
+        }
+
         int? box = sale.IsOnAccount ? null
             : request.AtTill || tillOnly ? await OwnShiftBoxAsync(request.CashBoxId, staffId, ct)
             : request.CashBoxId is { } chosen ? (await book.FindBoxAsync(chosen, ct)).Id
@@ -204,7 +214,8 @@ public sealed class RefundService(GymDbContext db, GymClock clock)
 
     /// <summary>
     /// The refunds of the days in <paramref name="money"/>'s currency: what they lower, the section and the day. A sale's
-    /// refund is worth its share of the sale's own value, so giving everything back takes off exactly what the sale added.
+    /// refund is worth its share of the sale's own value, so giving everything back takes off exactly what the sale added. The
+    /// same for a subscription given back in the currency it was paid in; in the other one it is worth its own day's rate.
     /// </summary>
     internal static async Task<List<RefundValue>> ValuesAsync(GymDbContext db, DateOnly from, DateOnly to, MoneyConverter money, CancellationToken ct)
     {
@@ -214,6 +225,7 @@ public sealed class RefundService(GymDbContext db, GymClock clock)
             {
                 r.Id,
                 r.SaleId,
+                r.SubscriptionId,
                 r.Kind,
                 r.Date,
                 r.Currency,
@@ -236,21 +248,36 @@ public sealed class RefundService(GymDbContext db, GymClock clock)
                 .ToListAsync(ct))
             .ToLookup(r => r.SaleId);
 
-        // Rounded on the running sum of the sale's refunds, so the parts add up to its value.
-        decimal ShareOf(int refundId, long saleId, decimal amount)
+        var paymentIds = rows.Select(r => r.SubscriptionId).OfType<int>().Distinct().ToList();
+        var payments = (await db.Subscriptions.AsNoTracking()
+                .Where(s => paymentIds.Contains(s.Id) && s.PaidAmount > 0)
+                .Select(s => new { s.Id, s.PriceCurrency, s.PricePaid, s.Currency, s.PaidAmount, s.ExchangeRate, s.CreatedAt })
+                .ToListAsync(ct))
+            .ToDictionary(s => s.Id, s => (s.Currency, s.PaidAmount, Value: money.Payment(s.PriceCurrency, s.PricePaid, s.Currency, s.PaidAmount, s.ExchangeRate, s.CreatedAt)));
+        var ofPayments = (await db.Refunds.AsNoTracking()
+                .Where(r => r.SubscriptionId != null && paymentIds.Contains(r.SubscriptionId.Value))
+                .Select(r => new { r.Id, SubscriptionId = r.SubscriptionId!.Value, r.Currency, r.Amount })
+                .ToListAsync(ct))
+            .ToLookup(r => (r.SubscriptionId, r.Currency));
+
+        // Rounded on the running sum of the refunds, so the parts add up to the value.
+        decimal OfSale(int refundId, long saleId, decimal amount)
         {
             var (paid, value) = sales[saleId];
-            var before = ofSales[saleId].Where(r => r.Id < refundId).Sum(r => r.Amount);
-            decimal Part(decimal sum) => paid == 0 ? 0 : CurrencyRules.Round(value * sum / paid, money.Target);
-            return Part(before + amount) - Part(before);
+            return PurchaseMath.ShareOf(value, paid, ofSales[saleId].Where(r => r.Id < refundId).Sum(r => r.Amount), amount, money.Target);
         }
+
+        decimal OfPayment(int refundId, int? subscriptionId, Currency currency, decimal amount, decimal? rate, DateTime at) =>
+            subscriptionId is { } id && payments.TryGetValue(id, out var payment) && payment.Currency == currency
+                ? PurchaseMath.ShareOf(payment.Value, payment.PaidAmount, ofPayments[(id, currency)].Where(r => r.Id < refundId).Sum(r => r.Amount), amount, money.Target)
+                : money.Amount(currency, amount, rate, at);
 
         return rows
             .Select(r => new RefundValue(
                 r.Kind == RefundKind.Sale ? null : r.Payment ?? SubscriptionKind.Membership,
                 r.Kind == RefundKind.Sale ? r.Section ?? AccountingIds.CafeteriaSection : AccountingIds.ReceptionSection,
                 r.Date,
-                r.SaleId is { } saleId ? ShareOf(r.Id, saleId, r.Amount) : money.Amount(r.Currency, r.Amount, r.ExchangeRate, r.At)))
+                r.SaleId is { } saleId ? OfSale(r.Id, saleId, r.Amount) : OfPayment(r.Id, r.SubscriptionId, r.Currency, r.Amount, r.ExchangeRate, r.At)))
             .ToList();
     }
 

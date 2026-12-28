@@ -45,17 +45,10 @@ public static class GoodsForms
         : (null, currency == Currency.Syp ? AdminText.AmountInvalidSyp : AdminText.AmountInvalid);
 
     /// <summary>A typed number of 0 or more, or null.</summary>
-    public static decimal? Number(string? text, int decimals)
-    {
-        if (string.IsNullOrWhiteSpace(text))
-        {
-            return null;
-        }
-
-        var plain = SearchText.NormalizeDigits(text.Trim())
-            .Replace(",", "", StringComparison.Ordinal).Replace("٬", "", StringComparison.Ordinal).Replace('٫', '.');
-        return decimal.TryParse(plain, NumberStyles.AllowDecimalPoint, CultureInfo.InvariantCulture, out var value) && decimal.Round(value, decimals) == value ? value : null;
-    }
+    public static decimal? Number(string? text, int decimals) =>
+        decimal.TryParse(NumberText.Plain(text), NumberStyles.AllowDecimalPoint, CultureInfo.InvariantCulture, out var value) && decimal.Round(value, decimals) == value
+            ? value
+            : null;
 
     /// <summary>
     /// Reads the lines. <paramref name="currency"/> null: without a cost. <paramref name="skipEmpty"/>: a line without a
@@ -95,6 +88,20 @@ public static class GoodsForms
     {
         var sum = Lines(lines, currency).Lines.Sum(l => LineTotal(l.Quantity, l.UnitCost, currency));
         return Math.Max(0, sum - (AccountingForms.OrZero(discount, currency).Value ?? 0));
+    }
+
+    /// <summary>What a return of <paramref name="bill"/> takes off: the goods less their share of the bill's discount (null: no bill).</summary>
+    public static decimal ReturnTotal(IReadOnlyList<GoodsLineInput> lines, PurchaseBillDto? bill, Currency currency)
+    {
+        var read = Lines(lines, currency, skipEmpty: true).Lines.Select(l => (Line: l, Total: LineTotal(l.Quantity, l.UnitCost, currency))).ToList();
+        var goods = read.Sum(l => l.Total);
+        if (bill is null)
+        {
+            return goods;
+        }
+
+        var atItsCost = read.Where(l => bill.Lines.Any(b => b.ProductId == l.Line.ProductId && b.UnitCost == l.Line.UnitCost)).Sum(l => l.Total);
+        return goods - PurchaseMath.DiscountOf(atItsCost, bill.Subtotal, bill.Discount, currency);
     }
 
     public sealed record BillResult(

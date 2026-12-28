@@ -288,7 +288,7 @@ public static class AccountingTables
                 ReportTables.TextCell(Name(r.NameEn, r.NameAr, language)),
                 .. parts.Select(p => MoneyOrEmpty(r.Value is { } value ? p.Of(value) : null, report.Currency, language)),
             ])
-                .Append([ReportTables.TextCell(ReportsText.ColumnTotal.For(language)), .. parts.Select(p => ReportTables.MoneyCell(p.Of(report.TotalValue), report.Currency, language))])
+                .Append([ReportTables.TextCell(ReportsText.ColumnTotal.For(language)), .. parts.Select(p => ReportTables.MoneyCell(rows.Sum(r => r.Value is { } value ? p.Of(value) : 0), report.Currency, language))])
                 .ToList(),
             Wide: 0);
         var range = ReportTables.RangeText(report.From, report.To, language);
@@ -299,7 +299,7 @@ public static class AccountingTables
             report.From,
             report.To,
             [
-                Total(WarehousesText.Consumed, report.TotalValue.Consumed, report.Currency, language),
+                Total(WarehousesText.Consumed, report.ConsumedValue, report.Currency, language),
                 Total(WarehousesText.Closing, report.TotalValue.Closing, report.Currency, language),
             ],
             [quantities, values]);
@@ -412,7 +412,7 @@ public static class AccountingTables
             ReportTables.RangeText(day, day, language),
             day,
             day,
-            [.. Totals(ReportsText.TotalRevenue, new CurrencyAmounts(rows.Sum(r => r.Balance.Usd), rows.Sum(r => r.Balance.Syp)), language)],
+            [.. Totals(ReportsText.TotalRevenue, AccountingFormat.OwedTotal(rows.Select(r => r.Balance)), language)],
             [
                 new ReportTable(
                     AccountingText.BalancesTable.For(language),

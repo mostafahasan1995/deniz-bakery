@@ -43,6 +43,15 @@ public static class AccountingForms
     public static bool HasTypedName(VoucherPurpose purpose) =>
         purpose is VoucherPurpose.ManagementWithdrawal or VoucherPurpose.ManagementDeposit or VoucherPurpose.OtherPayment or VoucherPurpose.OtherReceipt;
 
+    /// <summary>
+    /// What a payment in one currency takes off a debt in the other, to show while typing: only for today, at today's rate (the
+    /// server converts another day at its own). Null: nothing to show.
+    /// </summary>
+    public static decimal? Settles(VoucherPurpose purpose, decimal? amount, Currency paid, Currency debt, DateOnly? day, DateOnly today, decimal? sypPerUsd) =>
+        purpose is VoucherPurpose.SupplierPayment or VoucherPurpose.DebtPayment && debt != paid && day == today && amount is { } value
+            ? AccountingFormat.Convert(value, paid, debt, sypPerUsd)
+            : null;
+
     public sealed record VoucherResult(CreateVoucherRequest? Request, LocalText? WhoError, LocalText? BoxError, LocalText? AmountError, LocalText? DateError);
 
     /// <summary>A voucher: who or what it is for (by purpose), a box, an amount above 0 and a day.</summary>

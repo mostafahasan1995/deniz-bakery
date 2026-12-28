@@ -159,7 +159,7 @@ internal static class PurchaseDialog
 
         goods.Currency = Chosen();
         goods.Changed += (_, _) =>
-            total.Text = PurchasesText.TotalIs.Format(language, Money.Format(Chosen(), GoodsForms.Total(goods.Lines, null, Chosen()), language));
+            total.Text = PurchasesText.TotalIs.Format(language, Money.Format(Chosen(), GoodsForms.ReturnTotal(goods.Lines, bill, Chosen()), language));
         syp.Checked += (_, _) => SwitchCurrency();
         usd.Checked += (_, _) => SwitchCurrency();
         if (bill is not null)

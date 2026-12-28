@@ -131,8 +131,19 @@ public static class CollectionForm
         ArgumentNullException.ThrowIfNull(collection);
         var counted = collection.Lines.Count(l => l.WasCounted);
         return counted == 0 ? CollectionsText.NotCounted.For(language)
-            : counted == collection.Lines.Count ? DifferenceText(collection.Difference, language)
-            : DifferenceText(collection.Difference, language) + " · " + CollectionsText.CountedOf.Format(language, NumberText.Format(counted), NumberText.Format(collection.Lines.Count));
+            : counted == collection.Lines.Count ? DifferencesText(collection, language)
+            : DifferencesText(collection, language) + " · " + CollectionsText.CountedOf.Format(language, NumberText.Format(counted), NumberText.Format(collection.Lines.Count));
+    }
+
+    /// <summary>What is missing and what is too much, each on its own: a box that is short is not hidden by another that has more.</summary>
+    private static string DifferencesText(CashCollectionDto collection, AppLanguage language)
+    {
+        var parts = Both
+            .SelectMany(c => new[] { collection.Lines.Sum(l => Math.Min(0, l.Difference.In(c))), collection.Lines.Sum(l => Math.Max(0, l.Difference.In(c))) }
+                .Where(amount => amount != 0)
+                .Select(amount => Signed(c, amount, language)))
+            .ToList();
+        return parts.Count == 0 ? DifferenceText(CurrencyAmounts.Zero, language) : string.Join(" · ", parts);
     }
 
     /// <summary>"+5,000 SYP", "-$2.00", "0 SYP".</summary>

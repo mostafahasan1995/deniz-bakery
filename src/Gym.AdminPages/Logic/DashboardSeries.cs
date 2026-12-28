@@ -22,8 +22,8 @@ public static class DashboardSeries
     /// <summary>The days of the revenue chart.</summary>
     public const int RevenueDays = 30;
 
-    /// <summary>Every day from <paramref name="today"/> − (days − 1) to today with the subscriptions and sales of that day (0 when none).</summary>
-    public static IReadOnlyList<DayRevenue> DailyRevenue(DateOnly today, int days, IEnumerable<DayAmount> subscriptions, IEnumerable<DayAmount> sales)
+    /// <summary>Every day from <paramref name="today"/> − (days − 1) to today with the subscriptions and sales of that day less its refunds (0 when none).</summary>
+    public static IReadOnlyList<DayRevenue> DailyRevenue(DateOnly today, int days, IEnumerable<DayAmount> subscriptions, IEnumerable<DayAmount> sales, IEnumerable<DayAmount>? refunds = null)
     {
         ArgumentNullException.ThrowIfNull(subscriptions);
         ArgumentNullException.ThrowIfNull(sales);
@@ -31,6 +31,11 @@ public static class DashboardSeries
         foreach (var day in subscriptions.Concat(sales))
         {
             totals[day.Date] = totals.GetValueOrDefault(day.Date) + day.Total;
+        }
+
+        foreach (var day in refunds ?? [])
+        {
+            totals[day.Date] = totals.GetValueOrDefault(day.Date) - day.Total;
         }
 
         var first = today.AddDays(-(Math.Max(1, days) - 1));

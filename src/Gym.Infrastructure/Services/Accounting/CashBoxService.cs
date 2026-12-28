@@ -99,7 +99,10 @@ public sealed class CashBoxService(GymDbContext db, GymClock clock)
         return await GetBoxAsync(id, ct);
     }
 
-    /// <summary>What the box had before its first movement; typed again, the earlier opening balance is taken back.</summary>
+    /// <summary>
+    /// What the box had before its first movement and its first count; typed again, the earlier opening balance is taken back.
+    /// What was counted stays, also by one count only: it changes the difference that count found, not what the box holds.
+    /// </summary>
     public async Task<CashBoxDto> SetOpeningBalanceAsync(int id, SetOpeningBalanceRequest request, int staffId, CancellationToken ct = default)
     {
         ArgumentNullException.ThrowIfNull(request);
@@ -110,14 +113,12 @@ public sealed class CashBoxService(GymDbContext db, GymClock clock)
         var before = await db.CashMovements.AsNoTracking()
             .Where(m => m.CashBoxId == id && m.Type == CashMovementType.OpeningBalance && m.ReversesId == null && !db.CashMovements.Any(r => r.ReversesId == m.Id))
             .Select(m => m.Day)
-            .Distinct()
             .ToListAsync(ct);
         await MonthGuard.EnsureOpenAsync(db, ct, [day, .. before]);
         await book.ReverseAsync(db.CashMovements.Where(m => m.CashBoxId == id && m.Type == CashMovementType.OpeningBalance), staffId, "New opening balance", onItsDay: true, ct);
         foreach (var currency in CashBook.Currencies.Where(c => amounts.In(c) != 0))
         {
-            await book.AddAsync(
-                id, CashMovementType.OpeningBalance, currency, amounts.In(currency), staffId, day, note: Guard.Optional(request.Note, "Note", CashMovement.NoteMaxLength), ct: ct);
+            await book.AddOpeningAsync(id, currency, amounts.In(currency), staffId, day, Guard.Optional(request.Note, "Note", CashMovement.NoteMaxLength), ct);
         }
 
         await db.SaveChangesOrConflictAsync(ct);

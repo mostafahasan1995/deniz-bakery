@@ -307,7 +307,7 @@ public sealed class ShiftService(GymDbContext db, GymClock clock, SettingsServic
             .ToListAsync(ct);
         var lines = !hasSales ? [] : await db.SaleLines.AsNoTracking()
             .Where(l => l.Sale!.ShiftId == id && (l.Sale.Shift!.ExpectedUsd == null || l.Sale.At <= l.Sale.Shift.ClosedAt))
-            .Select(l => new ShiftSaleLine(l.SaleId, l.ProductId, l.Product!.NameEn, l.Product.NameAr, l.Quantity, l.LineTotal))
+            .Select(l => new ShiftSaleLine(l.Id, l.SaleId, l.ProductId, l.Product!.NameEn, l.Product.NameAr, l.Quantity, l.LineTotal))
             .ToListAsync(ct);
         var row = await db.Shifts.AsNoTracking().SingleAsync(s => s.Id == id, ct);
         var (openedAt, closedAt, end) = (row.OpenedAt, row.ClosedAt, row.ClosedAt ?? now);
@@ -330,17 +330,14 @@ public sealed class ShiftService(GymDbContext db, GymClock clock, SettingsServic
             s => s.Id,
             s => (Sale: s, Value: money.Payment(s.PriceCurrency, s.Total, s.Currency, s.PaidAmount, s.ExchangeRate, s.At)));
         var products = lines
-            .GroupBy(l => l.ProductId)
-            .Select(g => new ProductSalesDto(
-                g.Key,
-                g.First().NameEn,
-                g.First().NameAr,
-                g.Sum(l => l.Quantity),
-                g.Sum(l =>
-                {
-                    var sale = values[l.SaleId].Sale;
-                    return money.Amount(sale.PriceCurrency, l.LineTotal, sale.ExchangeRate, sale.At);
-                })))
+            .GroupBy(l => l.SaleId)
+            .SelectMany(g =>
+            {
+                var own = g.OrderBy(l => l.Id).ToList();
+                return own.Zip(PurchaseMath.LineValues(own.Select(l => l.LineTotal).ToList(), values[g.Key].Value, money.Target), (line, value) => (Line: line, Value: value));
+            })
+            .GroupBy(l => l.Line.ProductId)
+            .Select(g => new ProductSalesDto(g.Key, g.First().Line.NameEn, g.First().Line.NameAr, g.Sum(l => l.Line.Quantity), g.Sum(l => l.Value)))
             .OrderByDescending(p => p.Total).ThenBy(p => p.NameEn)
             .ToList();
 
@@ -420,7 +417,7 @@ public sealed class ShiftService(GymDbContext db, GymClock clock, SettingsServic
         long Id, DateTime At, decimal Total, Currency PriceCurrency, Currency Currency, decimal PaidAmount, decimal? ExchangeRate, int? CashBoxId, bool OnAccount,
         int? PaymentMethodId);
 
-    private sealed record ShiftSaleLine(long SaleId, int ProductId, string NameEn, string NameAr, int Quantity, decimal LineTotal);
+    private sealed record ShiftSaleLine(long Id, long SaleId, int ProductId, string NameEn, string NameAr, int Quantity, decimal LineTotal);
 
     private sealed record ShiftMovement(CashMovementType Type, Currency Currency, decimal Amount, decimal? Rate, DateTime At, long? SaleId, bool Reverses);
 

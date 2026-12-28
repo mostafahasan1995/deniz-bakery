@@ -27,6 +27,9 @@ public sealed record SaleListItem(SaleSummaryDto Sale, AppLanguage Language)
     /// <summary>A sale in dollars paid in pounds (a sale in pounds is just pounds).</summary>
     public bool IsSyp => Sale.Currency == Gym.Domain.Currency.Syp && Sale.PriceCurrency == Gym.Domain.Currency.Usd;
 
+    /// <summary>The pounds taken for dollar sales; nothing was taken for one on account.</summary>
+    public static decimal PoundsCollected(IEnumerable<SaleListItem> sales) => sales.Where(s => s.IsSyp && !s.Sale.IsOnAccount).Sum(s => s.Sale.PaidAmount);
+
     /// <summary>In <see cref="Currency"/>.</summary>
     public decimal Total => Sale.Total;
 
@@ -182,7 +185,7 @@ public partial class ReceiptsPage : PageView
         // A day that spans a change of the input currency has sales in both: each currency on its own ("$12.50 + 230,000 SYP").
         var totals = sales.GroupBy(s => s.Currency).OrderBy(g => g.Key).Select(g => Money.Format(g.Key, g.Sum(s => s.Total), language)).ToList();
         var total = totals.Count == 0 ? ExchangeRates.Current.Format(0m, language) : string.Join(" + ", totals);
-        var pounds = sales.Where(s => s.IsSyp).Sum(s => s.Sale.PaidAmount);
+        var pounds = SaleListItem.PoundsCollected(sales);
         var line = sales.Count == 1
             ? CafeteriaText.OneSaleTotal.Format(language, total)
             : CafeteriaText.SalesTotalLine.Format(language, NumberText.Format(sales.Count), total);

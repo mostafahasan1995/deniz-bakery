@@ -334,7 +334,11 @@ public sealed record GoodsMovementRowDto(
 
 /// <summary>The goods movement of one warehouse over local days: every item that has stock or moved. <see cref="TotalValue"/>: the rows' values added up.</summary>
 public sealed record GoodsMovementReportDto(
-    DateOnly From, DateOnly To, Currency Currency, WarehouseDto Warehouse, IReadOnlyList<GoodsMovementRowDto> Rows, GoodsAmountsDto TotalValue);
+    DateOnly From, DateOnly To, Currency Currency, WarehouseDto Warehouse, IReadOnlyList<GoodsMovementRowDto> Rows, GoodsAmountsDto TotalValue)
+{
+    /// <summary>What was used up in all: the sum of the items (one item found again does not hide another one missing).</summary>
+    public decimal ConsumedValue => Rows.Sum(r => r.Value?.Consumed ?? 0);
+}
 
 /// <summary>Where each kind of stock movement belongs in the goods movement report (shared by the server and the sample).</summary>
 public static class GoodsMovementRules
