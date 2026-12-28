@@ -14,36 +14,41 @@ public sealed class LedgerSequenceTests(ITestOutputHelper output)
 {
     private const int Steps = 130;
 
-    public static TheoryData<int, Currency, int> Hunt
+    public static TheoryData<int, Currency, int, int> Hunt
     {
         get
         {
-            var data = new TheoryData<int, Currency, int>();
-            for (var seed = 101; seed <= 142; seed++)
+            var data = new TheoryData<int, Currency, int, int>();
+            for (var seed = 201; seed <= 236; seed++)
             {
-                data.Add(seed, seed % 3 == 0 ? Currency.Syp : Currency.Usd, seed % 4 == 0 ? 500 : 1);
+                data.Add(seed, seed % 2 == 0 ? Currency.Syp : Currency.Usd, seed % 5 == 0 ? 500 : 1, seed % 3);
             }
 
             return data;
         }
     }
 
-    /// <summary>Prices in dollars (pounds rounded to 1 or to 500) and prices in pounds.</summary>
+    /// <summary>
+    /// Prices in dollars (pounds rounded to 1 or to 500) or in pounds; <paramref name="switches"/>: how often they go to the other
+    /// currency on the way.
+    /// </summary>
     [Theory]
-    [InlineData(1, Currency.Usd, 1)]
-    [InlineData(2, Currency.Usd, 500)]
-    [InlineData(3, Currency.Usd, 1)]
-    [InlineData(4, Currency.Usd, 1)]
-    [InlineData(5, Currency.Syp, 1)]
-    [InlineData(6, Currency.Syp, 1)]
+    [InlineData(1, Currency.Usd, 1, 0)]
+    [InlineData(2, Currency.Usd, 500, 0)]
+    [InlineData(3, Currency.Syp, 1, 0)]
+    [InlineData(4, Currency.Usd, 1, 1)]
+    [InlineData(5, Currency.Syp, 1, 1)]
+    [InlineData(6, Currency.Usd, 500, 2)]
+    [InlineData(7, Currency.Syp, 500, 2)]
+    [InlineData(8, Currency.Usd, 1, 2)]
     [MemberData(nameof(Hunt))]
-    public async Task Random_work_always_agrees_with_an_independent_ledger(int seed, Currency prices, int sypStep)
+    public async Task Random_work_always_agrees_with_an_independent_ledger(int seed, Currency prices, int sypStep, int switches)
     {
         var gym = new ApiFactory();
         try
         {
             await gym.InitializeAsync();
-            var run = new LedgerSequence(gym, seed, prices, sypStep);
+            var run = new LedgerSequence(gym, seed, prices, sypStep, switches);
             await run.RunAsync(Steps);
             output.WriteLine($"Seed {seed}: " + string.Join(", ", run.Done.OrderBy(d => d.Key, StringComparer.Ordinal).Select(d => $"{d.Key} {d.Value}")));
         }
@@ -67,11 +72,14 @@ internal sealed class LedgerSequence
     private readonly Random random;
     private readonly int seed;
     private readonly int sypStep;
+    private readonly int switches;
     private readonly ReferenceLedger books;
     private readonly List<string> log = [];
     private readonly List<(string Name, int Weight, Func<Task<string?>> Do)> operations;
 
     private readonly Dictionary<int, decimal> prices = [];
+    private readonly List<(DateTime At, Currency Home, IReadOnlyDictionary<int, decimal> Prices)> priceLists = [];
+    private readonly List<Arrival> arrivals = [];
     private readonly List<(DateTime At, int Id, decimal Rate)> rateIds = [];
     private readonly List<int> suppliers = [];
     private readonly List<(int? Staff, int? Person)> debtors = [];
@@ -82,18 +90,19 @@ internal sealed class LedgerSequence
     private readonly List<Spending> spendings = [];
     private readonly Dictionary<int, int?> staffSections = [];
     private readonly Dictionary<int, (GymApiClient Client, int StaffId, int Section, int Warehouse)> tills = [];
-    private readonly List<int> openingBoxes = [];
 
     private GymApiClient admin = null!;
     private int planId;
     private decimal planPrice;
+    private Guid trainer;
+    private decimal trainingFee;
     private int cardMethod;
     private int[] categories = [];
     private DateOnly closedUntil = Start.AddDays(-1);
 
-    public LedgerSequence(ApiFactory gym, int seed, Currency home, int sypStep)
+    public LedgerSequence(ApiFactory gym, int seed, Currency home, int sypStep, int switches)
     {
-        (this.gym, this.seed, this.sypStep) = (gym, seed, sypStep);
+        (this.gym, this.seed, this.sypStep, this.switches) = (gym, seed, sypStep, switches);
         random = new Random(seed);
         books = new ReferenceLedger(home);
         operations =
@@ -103,6 +112,7 @@ internal sealed class LedgerSequence
             ("late offline sale", 7, SellLateAsync),
             ("sale refund", 8, RefundSaleAsync),
             ("membership", 7, SubscribeAsync),
+            ("private training", 4, TrainAsync),
             ("membership refund", 4, RefundMembershipAsync),
             ("purchase bill", 9, BuyAsync),
             ("purchase return", 7, ReturnAsync),
@@ -158,6 +168,8 @@ internal sealed class LedgerSequence
 
         public required int Warehouse { get; init; }
 
+        public required ReferenceLedger.Entry Income { get; init; }
+
         public Dictionary<int, int> Back { get; } = [];
 
         public decimal GivenBack { get; set; }
@@ -167,7 +179,7 @@ internal sealed class LedgerSequence
     {
         public required int Id { get; init; }
 
-        public required decimal Price { get; init; }
+        public required ReferenceLedger.Entry Income { get; init; }
 
         public required Currency Currency { get; init; }
 
@@ -198,6 +210,8 @@ internal sealed class LedgerSequence
 
         public required decimal Rate { get; init; }
 
+        public required DateTime At { get; init; }
+
         public required ReferenceLedger.Entry Cost { get; init; }
 
         public Dictionary<int, decimal> Back { get; } = [];
@@ -212,6 +226,9 @@ internal sealed class LedgerSequence
 
         public decimal Remaining => Total - Paid - Returned;
     }
+
+    /// <summary>Goods that came into a warehouse with a bill or a transfer: which section bears them and what one unit cost.</summary>
+    private sealed record Arrival(int Product, int Warehouse, DateOnly Day, DateTime At, int? Section, decimal? UnitCost, Currency Currency, decimal? Rate, object Owner);
 
     /// <summary>A document that can be cancelled: the call, and what it means in the reference.</summary>
     private sealed record Undoable(string Name, DateOnly Date, Func<Task> CancelAsync, Action Undo);
@@ -229,6 +246,11 @@ internal sealed class LedgerSequence
         public int? Box { get; set; }
 
         public int? Section { get; set; }
+
+        /// <summary>When it was entered and the rate of its day then: kept while the day stays.</summary>
+        public required DateTime At { get; init; }
+
+        public required decimal Rate { get; set; }
 
         public required ReferenceLedger.Entry Cost { get; set; }
     }
@@ -252,6 +274,12 @@ internal sealed class LedgerSequence
                 {
                     name = "next month"; // every run has a payroll and a closed month
                     act = () => NextDayAsync(new DateOnly(Today.Year, Today.Month, 1).AddMonths(1));
+                }
+
+                if ((step == steps * 35 / 100 && switches > 0) || (step == steps * 65 / 100 && switches > 1))
+                {
+                    name = "prices in the other currency";
+                    act = SwitchAsync;
                 }
 
                 var note = await act();
@@ -284,6 +312,8 @@ internal sealed class LedgerSequence
         await admin.UpdateSettingsAsync(await admin.GetSettingsAsync() with { SypRoundingStep = sypStep });
         planPrice = InDollars ? 23.35m : 275_000m;
         planId = (await admin.CreatePlanAsync(new SavePlanRequest(17, planPrice))).Id;
+        trainingFee = InDollars ? 24.99m : 265_500m;
+        await admin.UpdateSettingsAsync(await admin.GetSettingsAsync() with { PrivateTrainingMonthlyFee = trainingFee });
         cardMethod = (await admin.GetPaymentMethodsAsync()).Single(m => m.Code == PaymentMethodCodes.Card).Id;
         categories = (await admin.GetExpenseCategoriesAsync()).Where(c => !c.IsSalaries).Select(c => c.Id).ToArray();
 
@@ -299,6 +329,7 @@ internal sealed class LedgerSequence
             }
         }
 
+        priceLists.Add((Now, Home, new Dictionary<int, decimal>(prices)));
         foreach (var (box, section, warehouse, role) in new[]
         {
             (AccountingIds.ReceptionBox, AccountingIds.ReceptionSection, 3, StaffRole.Reception),
@@ -313,6 +344,8 @@ internal sealed class LedgerSequence
             await admin.SetStaffSectionAsync(staff.Id, new SetStaffSectionRequest(staffSections[staff.Id]));
         }
 
+        trainer = (await tills[AccountingIds.ReceptionBox].Client.CreateMemberAsync(
+            new CreateMemberRequest("Coach", "Fadi", NationalNo: TestData.NationalNo(), Type: MemberType.PrivateTrainer))).Id;
         foreach (var name in new[] { "Neighbour", "Trainer's friend" })
         {
             debtors.Add((null, (await admin.CreatePersonAsync(new SavePersonRequest(name))).Id));
@@ -334,7 +367,6 @@ internal sealed class LedgerSequence
             var amount = new CurrencyAmounts(random.Next(20_000, 90_000) / 100m, random.Next(100, 900) * 10_000m);
             await admin.SetOpeningBalanceAsync(box, new SetOpeningBalanceRequest(amount));
             books.SetOpening(box, amount);
-            openingBoxes.Add(box);
         }
     }
 
@@ -369,8 +401,10 @@ internal sealed class LedgerSequence
     }
 
     /// <summary>What a price costs a customer who pays in the currency.</summary>
-    private decimal Due(decimal price, Currency currency, decimal rate) =>
-        !InDollars || currency == Currency.Usd ? price : Math.Round(price * rate / sypStep, 0, MidpointRounding.AwayFromZero) * sypStep;
+    private decimal Due(decimal price, Currency currency, decimal rate) => Due(price, Home, currency, rate);
+
+    private decimal Due(decimal price, Currency priceCurrency, Currency currency, decimal rate) =>
+        priceCurrency == Currency.Syp || currency == Currency.Usd ? price : Math.Round(price * rate / sypStep, 0, MidpointRounding.AwayFromZero) * sypStep;
 
     private static string Text(decimal amount, Currency currency) => string.Create(CultureInfo.InvariantCulture, $"{amount} {currency}");
 
@@ -395,15 +429,16 @@ internal sealed class LedgerSequence
 
     // Selling
 
-    private IReadOnlyList<SoldLine> Basket() =>
-        prices.Keys.OrderBy(_ => random.Next()).Take(random.Next(1, 4)).Select(p => new SoldLine(p, random.Next(1, 5), prices[p])).ToList();
+    private IReadOnlyList<SoldLine> Basket(IReadOnlyDictionary<int, decimal>? of = null) =>
+        prices.Keys.OrderBy(_ => random.Next()).Take(random.Next(1, 4)).Select(p => new SoldLine(p, random.Next(1, 5), (of ?? prices)[p])).ToList();
 
     private static IReadOnlyList<SaleLineRequest> Lines(IEnumerable<SoldLine> lines) => lines.Select(l => new SaleLineRequest(l.Product, l.Quantity)).ToList();
 
-    private Sale Record(ReceiptDto receipt, IReadOnlyList<SoldLine> lines, Currency currency, decimal rate, DateTime at, int section, int warehouse, int? box, string? debtor)
+    private Sale Record(ReceiptDto receipt, IReadOnlyList<SoldLine> lines, Currency currency, decimal rate, DateTime at, int section, int warehouse, int? box, string? debtor, Currency? pricedIn = null)
     {
+        var priceCurrency = pricedIn ?? Home;
         var total = lines.Sum(l => l.Price * l.Quantity);
-        var paid = Due(total, currency, rate);
+        var paid = Due(total, priceCurrency, currency, rate);
         Assert.Equal((total, currency, paid), (receipt.Total, receipt.Currency, receipt.PaidAmount));
         if (box is { } into)
         {
@@ -414,7 +449,8 @@ internal sealed class LedgerSequence
             books.Post(new(debtor!, currency, paid), new("income", currency, -paid));
         }
 
-        books.Result(DateOnly.FromDateTime(at), ReferenceLedger.Sales, section, total);
+        var income = books.Sold(
+            DateOnly.FromDateTime(at), ReferenceLedger.Sales, section, total, priceCurrency, paid, currency, priceCurrency == Currency.Usd ? rate : null, at);
         foreach (var line in lines)
         {
             books.Move(line.Product, warehouse, -line.Quantity);
@@ -423,6 +459,7 @@ internal sealed class LedgerSequence
         var sale = new Sale
         {
             Id = receipt.Id, Lines = lines, Total = total, Currency = currency, Paid = paid, Box = box, Debtor = debtor, Section = section, Warehouse = warehouse,
+            Income = income,
         };
         sales.Add(sale);
         return sale;
@@ -460,11 +497,15 @@ internal sealed class LedgerSequence
             return null;
         }
 
-        var (lines, currency) = (Basket(), CustomerCurrency());
+        // The till charged the prices it had then, maybe still in the other currency.
+        var (_, priceCurrency, list) = priceLists.Last(p => p.At <= at);
+        var (lines, currency) = (Basket(list), priceCurrency == Currency.Usd ? AnyCurrency() : Currency.Syp);
         var rate = rateIds.Last(r => r.At <= at);
         var payload = new SaleCreateOp(
-            new CreateSaleRequest("Till " + box, Lines(lines), Payment: new PaymentRequest(currency, InDollars ? rate.Id : null, CashBoxId: box), SectionId: till.Section),
-            "L-" + log.Count.ToString(CultureInfo.InvariantCulture));
+            new CreateSaleRequest(
+                "Till " + box, Lines(lines), Payment: new PaymentRequest(currency, priceCurrency == Currency.Usd ? rate.Id : null, CashBoxId: box), SectionId: till.Section),
+            "L-" + log.Count.ToString(CultureInfo.InvariantCulture),
+            lines.Select(l => new SaleLinePrice(l.Product, l.Price, priceCurrency)).ToList());
         var operation = new SyncOperationDto(Guid.NewGuid(), SyncOpKinds.SaleCreate, at, till.StaffId, true, JsonSerializer.SerializeToElement(payload, GymJson.Options));
         var request = new SyncPushRequest("till-" + box, "Till " + box, SyncScopeNames.Cafeteria, [operation]);
         var result = Assert.Single((await till.Client.PushSyncAsync(request)).Results);
@@ -475,7 +516,7 @@ internal sealed class LedgerSequence
         }
 
         var receipt = await admin.GetSaleAsync(result.Outcome!.SaleId!.Value);
-        var sale = Record(receipt, lines, currency, rate.Rate, at, till.Section, till.Warehouse, box, null);
+        var sale = Record(receipt, lines, currency, rate.Rate, at, till.Section, till.Warehouse, box, null, priceCurrency);
         return $"sale {receipt.Number} of {Text(sale.Paid, currency)} made {at:MM-dd HH:mm:ss} into box {box}";
     }
 
@@ -524,7 +565,7 @@ internal sealed class LedgerSequence
             books.Post(new(sale.Debtor!, sale.Currency, -refund.Amount), new("income", sale.Currency, refund.Amount));
         }
 
-        books.Result(Today, ReferenceLedger.Sales, sale.Section, -books.Share(sale.Total, sale.Paid, sale.GivenBack, refund.Amount));
+        books.Back(Today, ReferenceLedger.Sales, sale.Section, sale.Income, sale.Paid, sale.GivenBack, refund.Amount);
         sale.GivenBack += refund.Amount;
         foreach (var line in some)
         {
@@ -547,10 +588,26 @@ internal sealed class LedgerSequence
         var paid = Due(planPrice, currency, books.Rate);
         Assert.Equal((planPrice, currency, paid), (payment.PricePaid, payment.Currency, payment.PaidAmount));
         var box = card ? BankBox : AccountingIds.ReceptionBox;
+        return Joined(payment.Id, ReferenceLedger.Memberships, planPrice, currency, paid, box);
+    }
+
+    private string Joined(int id, string kind, decimal price, Currency currency, decimal paid, int box)
+    {
         books.Cash(box, Now, currency, paid, "income");
-        books.Result(Today, ReferenceLedger.Memberships, AccountingIds.ReceptionSection, planPrice);
-        memberships.Add(new Membership { Id = payment.Id, Price = planPrice, Currency = currency, Paid = paid });
-        return $"payment {payment.Id} of {Text(paid, currency)} into box {box}";
+        var income = books.Sold(Today, kind, AccountingIds.ReceptionSection, price, Home, paid, currency, InDollars ? books.Rate : null, Now);
+        memberships.Add(new Membership { Id = id, Income = income, Currency = currency, Paid = paid });
+        return $"payment {id} of {Text(paid, currency)} into box {box}";
+    }
+
+    /// <summary>The trainer pays the gym for some months of private training.</summary>
+    private async Task<string?> TrainAsync()
+    {
+        var (months, currency, card) = (random.Next(1, 4), CustomerCurrency(), Chance(15));
+        var payment = await tills[AccountingIds.ReceptionBox].Client.AddPrivateServiceAsync(
+            trainer, months, new PaymentRequest(currency, PaymentMethodId: card ? cardMethod : null, CashBoxId: AccountingIds.ReceptionBox));
+        var (price, paid) = (months * trainingFee, Due(months * trainingFee, currency, books.Rate));
+        Assert.Equal((price, currency, paid), (payment.PricePaid, payment.Currency, payment.PaidAmount));
+        return Joined(payment.Id, ReferenceLedger.Training, price, currency, paid, card ? BankBox : AccountingIds.ReceptionBox);
     }
 
     private async Task<string?> RefundMembershipAsync()
@@ -571,10 +628,18 @@ internal sealed class LedgerSequence
         var request = new RefundSubscriptionRequest("Travelling", amount, currency, box, RequestId: Guid.NewGuid());
         await SendAsync(() => admin.RefundSubscriptionAsync(payment.Id, request), r => r.Item.Id);
         books.Cash(box, Now, currency, -amount, "income");
-        var value = same ? books.Share(payment.Price, payment.Paid, payment.GivenBack, amount) : books.Worth(amount, currency, books.Rate);
-        books.Result(Today, ReferenceLedger.Memberships, AccountingIds.ReceptionSection, -value);
-        payment.GivenBack += same ? amount : 0;
-        return $"{Text(amount, currency)} of payment {payment.Id} from box {box}";
+        var kind = payment.Income.Kind;
+        if (same)
+        {
+            books.Back(Today, kind, AccountingIds.ReceptionSection, payment.Income, payment.Paid, payment.GivenBack, amount);
+            payment.GivenBack += amount;
+        }
+        else
+        {
+            books.Result(Today, kind, AccountingIds.ReceptionSection, -amount, currency, books.Rate, Now);
+        }
+
+        return $"{Text(amount, currency)} of payment {payment.Id} ({kind}) from box {box}";
     }
 
     // Buying
@@ -605,9 +670,10 @@ internal sealed class LedgerSequence
         var bill = new Bill
         {
             Id = item.Id, Supplier = supplier, Currency = currency, Lines = lines, Goods = goods, Total = total, Date = date, Warehouse = warehouse, Section = section, Rate = rate,
-            Cost = books.Result(date, ReferenceLedger.Purchases, section, -books.Worth(total, currency, rate)),
+            Cost = books.Result(date, ReferenceLedger.Purchases, section, -total, currency, rate, Now), At = Now,
         };
         bills.Add(bill);
+        lines.ForEach(l => arrivals.Add(new Arrival(l.Product, warehouse, date, Now, section, discount == 0 ? l.Cost : l.Cost * total / goods, currency, rate, bill)));
         lines.ForEach(l => books.Move(l.Product, warehouse, l.Quantity));
         if (pay is not null)
         {
@@ -660,7 +726,7 @@ internal sealed class LedgerSequence
         }
 
         books.Post(new(SupplierAccount(bill.Supplier), bill.Currency, item.Total), new("purchases", bill.Currency, -item.Total));
-        var cost = books.Result(date, ReferenceLedger.Purchases, bill.Section, books.Share(books.Worth(bill.Total, bill.Currency, bill.Rate), bill.Total, bill.Returned, item.Total));
+        var cost = books.Back(date, ReferenceLedger.Purchases, bill.Section, bill.Cost, bill.Total, bill.Returned, item.Total);
         bill.Returns.Add((date, warehouse, item.Total, lines.Select(l => (l.Product, l.Quantity)).ToList(), cost));
         lines.ForEach(l => books.Move(l.Product, warehouse, -l.Quantity));
         return $"{Text(item.Total, bill.Currency)} of bill id {bill.Id}";
@@ -680,6 +746,7 @@ internal sealed class LedgerSequence
         var left = bill.Total - bill.Returned;
         books.Post(new(SupplierAccount(bill.Supplier), bill.Currency, left), new("purchases", bill.Currency, -left));
         books.Remove(bill.Cost);
+        arrivals.RemoveAll(a => a.Owner == bill);
         foreach (var line in bill.Lines)
         {
             books.Move(line.Product, bill.Warehouse, -line.Quantity);
@@ -805,7 +872,7 @@ internal sealed class LedgerSequence
         var sign = purpose is VoucherPurpose.ManagementDeposit or VoucherPurpose.OtherReceipt ? 1 : -1;
         var account = isExpense ? "expenses" : purpose is VoucherPurpose.OtherPayment or VoucherPurpose.OtherReceipt ? "others" : "owner";
         books.Cash(box, Now, currency, sign * amount, account);
-        var cost = isExpense ? books.Result(date, ReferenceLedger.Expenses, section, -books.Worth(amount, currency, books.RateOn(date))) : null;
+        var cost = isExpense ? books.Result(date, ReferenceLedger.Expenses, section, -amount, currency, books.RateOn(date), Now) : null;
         documents.Add(new Undoable($"voucher {voucher.Number}", date, () => admin.CancelVoucherAsync(voucher.Id, new CancelRequest("Wrong")), () =>
         {
             books.Cash(box, Now, currency, -sign * amount, account);
@@ -826,8 +893,8 @@ internal sealed class LedgerSequence
         var expense = await admin.CreateExpenseAsync(new SaveExpenseRequest(Pick(categories), date, amount, "Something", SectionId: section, CashBoxId: box, Currency: currency));
         spendings.Add(new Spending
         {
-            Id = expense.Id, Date = date, Amount = amount, Currency = currency, Box = box, Section = section,
-            Cost = books.Result(date, ReferenceLedger.Expenses, section, -books.Worth(amount, currency, books.RateOn(date))),
+            Id = expense.Id, Date = date, Amount = amount, Currency = currency, Box = box, Section = section, At = Now, Rate = books.RateOn(date),
+            Cost = books.Result(date, ReferenceLedger.Expenses, section, -amount, currency, books.RateOn(date), Now),
         });
         PayFor(box, currency, amount);
         return $"id {expense.Id} {Text(amount, currency)} on {date:MM-dd}, box {box}, section {section}";
@@ -860,8 +927,9 @@ internal sealed class LedgerSequence
         PayFor(spending.Box, spending.Currency, -spending.Amount);
         PayFor(box, currency, amount);
         books.Remove(spending.Cost);
+        spending.Rate = date == spending.Date ? spending.Rate : books.RateOn(date);
         (spending.Date, spending.Currency, spending.Box, spending.Section, spending.Amount) = (date, currency, box, section, amount);
-        spending.Cost = books.Result(date, ReferenceLedger.Expenses, section, -books.Worth(amount, currency, books.RateOn(date)));
+        spending.Cost = books.Result(date, ReferenceLedger.Expenses, section, -amount, currency, spending.Rate, spending.At);
         return $"id {spending.Id} is {Text(amount, currency)} on {date:MM-dd}, box {box}, section {section}";
     }
 
@@ -985,6 +1053,7 @@ internal sealed class LedgerSequence
             var closed = await client.CloseShiftAsync(open.Id, new CloseShiftRequest(Counted: counted));
             Assert.Equal((held, counted, counted.Minus(held)), (closed.Cash!.Expected, closed.Cash.Counted!, closed.Cash.Difference!));
             books.Count(box, Now, counted);
+            Same($"items sold in the shift of box {box}", closed.SalesTotal, closed.Products.Sum(p => p.Total));
             return $"box {box} closed with {counted}, it held {held}";
         }
 
@@ -1001,7 +1070,7 @@ internal sealed class LedgerSequence
             return null; // the month of the opening balances is closed
         }
 
-        var box = Pick(openingBoxes);
+        var box = AnyBox(); // also one whose first count said what it had
         var amount = new CurrencyAmounts(random.Next(20_000, 90_000) / 100m, random.Next(100, 900) * 10_000m);
         await admin.SetOpeningBalanceAsync(box, new SetOpeningBalanceRequest(amount, Start));
         books.SetOpening(box, amount);
@@ -1023,7 +1092,13 @@ internal sealed class LedgerSequence
                 : admin.CreateStockIssueAsync(new CreateStockIssueRequest(kind, from, lines, "Kitchen", date, requestId)),
             r => r.Item.Id)).Item;
         Move(1);
-        documents.Add(new Undoable($"{kind} {document.Number}", date, () => admin.CancelStockDocumentAsync(document.Id, new CancelRequest("Wrong")), () => Move(-1)));
+        var cost = to is { } into ? lines.SelectMany(l => CarryCost(l.ProductId, l.Quantity, from, into, date, document)).ToList() : [];
+        documents.Add(new Undoable($"{kind} {document.Number}", date, () => admin.CancelStockDocumentAsync(document.Id, new CancelRequest("Wrong")), () =>
+        {
+            Move(-1);
+            books.TakeBack(cost);
+            arrivals.RemoveAll(a => a.Owner == (object)document);
+        }));
         return $"{kind} from warehouse {from} to {to}: " + string.Join(", ", lines.Select(l => $"{l.Quantity} of {l.ProductId}"));
 
         void Move(int sign)
@@ -1037,6 +1112,30 @@ internal sealed class LedgerSequence
                 }
             }
         }
+    }
+
+    /// <summary>
+    /// Who bore the goods in the warehouse they leave gives their cost to the section of the warehouse they go to: the newest bill
+    /// or transfer that brought the item there says who, and what one unit cost; without one, the warehouse's own section, at the
+    /// cost of the newest bill anywhere (no bill at all: no cost is known).
+    /// </summary>
+    private IReadOnlyList<ReferenceLedger.Entry> CarryCost(int product, decimal quantity, int from, int to, DateOnly day, object document)
+    {
+        static int? SectionOf(int warehouse) => warehouse switch { 2 => AccountingIds.BarSection, 3 => AccountingIds.CafeteriaSection, _ => null };
+        var last = arrivals.Where(a => a.Product == product && a.Warehouse == from && a.Day <= day).OrderBy(a => a.Day).ThenBy(a => a.At).LastOrDefault();
+        var section = last is null ? SectionOf(from) : last.Section;
+        var source = last?.UnitCost is not null ? last
+            : arrivals.Where(a => a.Product == product && a.Owner is Bill).OrderBy(a => a.Day).ThenBy(a => ((Bill)a.Owner).Id).LastOrDefault();
+        if (source is null)
+        {
+            arrivals.Add(new Arrival(product, to, day, Now, SectionOf(to), null, default, null, document));
+            return [];
+        }
+
+        var (unit, currency) = (source.UnitCost!.Value, source.Currency);
+        var rate = books.RateOf(currency, source.Rate, source.Day, source.At);
+        arrivals.Add(new Arrival(product, to, day, Now, SectionOf(to), Math.Round(unit, 8, MidpointRounding.AwayFromZero), currency, rate, document));
+        return books.MoveCost(day, section, SectionOf(to), ReferenceLedger.Round(quantity * unit, currency), currency, rate, Now);
     }
 
     private async Task<string?> AdjustStockAsync()
@@ -1071,6 +1170,41 @@ internal sealed class LedgerSequence
         var refused = await Assert.ThrowsAsync<GymApiException>(() => admin.CreateExpenseAsync(new SaveExpenseRequest(categories[0], closedUntil, 5_000m, CashBoxId: MainBox)));
         Assert.Equal("month_closed", refused.Code);
         return $"{Today:MM-dd}, a dollar is {books.Rate}; the month before is paid and closed";
+    }
+
+    /// <summary>All prices go to the other currency: to dollars always with a new rate, to pounds sometimes with one.</summary>
+    private async Task<string?> SwitchAsync()
+    {
+        var to = InDollars ? Currency.Syp : Currency.Usd;
+        decimal? typed = to == Currency.Usd || Chance(50) ? Math.Round(books.Rate * random.Next(85, 121) / 100m, 2) : null;
+        var changed = await admin.ChangeInputCurrencyAsync(new ChangeCurrencyRequest(to, typed));
+        if (typed is { } entered)
+        {
+            rateIds.Add((Now, (await admin.GetExchangeRateAsync()).Rate!.Id, entered));
+            books.SetRate(Today, entered);
+        }
+
+        var rate = books.Rate;
+        foreach (var product in prices.Keys.ToList())
+        {
+            prices[product] = Converted(prices[product]);
+        }
+
+        (planPrice, trainingFee) = (Converted(planPrice), Converted(trainingFee));
+        books.Switch(Today, Now, to, rate);
+        priceLists.Add((Now, to, new Dictionary<int, decimal>(prices)));
+        Assert.Equal((to, rate, trainingFee), (changed.Settings.InputCurrency, changed.Change.SypPerUsd, changed.Settings.PrivateTrainingMonthlyFee));
+        Assert.Equal((planPrice, to), (await admin.GetPlansAsync()).Where(p => p.Id == planId).Select(p => (p.Price, p.PriceCurrency)).Single());
+        foreach (var product in (await admin.GetProductsAsync()).Where(p => prices.ContainsKey(p.Id)))
+        {
+            Assert.Equal((prices[product.Id], to), (product.Price, product.PriceCurrency));
+        }
+
+        return $"{to} at {rate}";
+
+        decimal Converted(decimal price) => to == Currency.Usd
+            ? ReferenceLedger.Round(price / rate, Currency.Usd)
+            : Math.Round(price * rate / sypStep, 0, MidpointRounding.AwayFromZero) * sypStep;
     }
 
     /// <summary>
@@ -1121,11 +1255,12 @@ internal sealed class LedgerSequence
 
             books.Post(new("salaries", Home, Math.Max(0, net)), new("salaries to pay", Home, -Math.Max(0, net)));
             books.Post(new("salaries to pay", Home, expected[staff]), new("exchange", Home, -expected[staff]));
-            books.Result(Today, ReferenceLedger.Salaries, staffSections[staff], -Math.Max(0, net));
 
             void Settle(Currency currency, decimal amount) => books.Post(new(account, currency, -amount), new("exchange", currency, amount));
         }
 
+        var earned = nets.Where(n => staffSections[n.Key] is not null).GroupBy(n => staffSections[n.Key]!.Value).ToDictionary(g => g.Key, g => g.Sum(n => Math.Max(0, n.Value)));
+        books.Payroll(Today, earned, nets.Values.Sum(n => Math.Max(0, n)), Home, books.Rate, Now);
         books.Cash(box, Now, Home, -nets.Sum(n => Math.Max(0, n.Value) - expected[n.Key]), "salaries to pay");
         Assert.Equal(0m, books.Balance("salaries to pay", Home));
         log.Add($"   payroll {year}-{month}: nets {string.Join(", ", nets.Values)}; debts taken {string.Join(", ", expected.Values)}; box {box}");
@@ -1172,6 +1307,7 @@ internal sealed class LedgerSequence
         await CompareProfitAsync(Start.AddDays(-1), Today);
         var dashboard = await admin.GetDashboardAsync();
         Same("today's memberships", books.Total(Today, Today, ReferenceLedger.Memberships), dashboard.RevenueSubscriptions);
+        Same("today's private training", books.Total(Today, Today, ReferenceLedger.Training), dashboard.RevenuePrivateTraining);
         Same("today's sales", books.Total(Today, Today, ReferenceLedger.Sales), dashboard.RevenueCafeteria);
         if (everything)
         {
@@ -1184,6 +1320,7 @@ internal sealed class LedgerSequence
         var name = $"{from:MM-dd} to {to:MM-dd}: ";
         var profit = await admin.GetProfitReportAsync(from, to);
         Same(name + "memberships", books.Total(from, to, ReferenceLedger.Memberships), profit.Subscriptions);
+        Same(name + "private training", books.Total(from, to, ReferenceLedger.Training), profit.PrivateTraining);
         Same(name + "sales", books.Total(from, to, ReferenceLedger.Sales), profit.Cafeteria);
         Same(name + "purchases", -books.Total(from, to, ReferenceLedger.Purchases), profit.Purchases);
         Same(name + "salaries and expenses", -books.Total(from, to, ReferenceLedger.Expenses) - books.Total(from, to, ReferenceLedger.Salaries), profit.Expenses);
@@ -1197,6 +1334,8 @@ internal sealed class LedgerSequence
         {
             var which = $"{name}section {section.SectionId?.ToString(CultureInfo.InvariantCulture) ?? "general"} ";
             Same(which + "memberships", books.TotalOf(from, to, ReferenceLedger.Memberships, section.SectionId), section.Subscriptions);
+            Same(which + "private training", books.TotalOf(from, to, ReferenceLedger.Training, section.SectionId), section.PrivateTraining);
+            Same(which + "goods from other sections", books.MovedTo(from, to, section.SectionId), section.GoodsMoved);
             Same(which + "sales", books.TotalOf(from, to, ReferenceLedger.Sales, section.SectionId), section.Sales);
             Same(which + "purchases", -books.TotalOf(from, to, ReferenceLedger.Purchases, section.SectionId), section.Purchases);
             Same(which + "salaries", -books.TotalOf(from, to, ReferenceLedger.Salaries, section.SectionId), section.Salaries);
@@ -1265,11 +1404,12 @@ internal sealed class LedgerSequence
         Same("sales by item", sold.Total, sold.ByProduct.Sum(p => p.Total));
         Same("sales by cashier", sold.Total, sold.ByCashier.Sum(c => c.Total));
         var joined = await admin.GetSubscriptionReportAsync(from, Today);
-        Same("memberships report", whole.Subscriptions, joined.NetTotal);
+        Same("memberships report", whole.Subscriptions + whole.PrivateTraining, joined.NetTotal);
+        Same("memberships by kind", joined.Total, joined.ByPlan.Sum(r => r.Total));
         for (var day = from; day <= Today; day = day.AddDays(1))
         {
             Same($"sales of {day:MM-dd}", books.Total(day, day, ReferenceLedger.Sales), OfDay(sold.ByDay, day) - OfDay(sold.RefundsByDay, day));
-            Same($"memberships of {day:MM-dd}", books.Total(day, day, ReferenceLedger.Memberships), OfDay(joined.ByDay, day) - OfDay(joined.RefundsByDay, day));
+            Same($"memberships of {day:MM-dd}", books.Total(day, day, ReferenceLedger.Memberships) + books.Total(day, day, ReferenceLedger.Training), OfDay(joined.ByDay, day) - OfDay(joined.RefundsByDay, day));
         }
 
         static decimal OfDay(IReadOnlyList<DayAmount>? days, DateOnly day) => days?.Where(d => d.Date == day).Sum(d => d.Total) ?? 0m;
@@ -1290,7 +1430,7 @@ internal sealed class LedgerSequence
         {
             var bill = bills.Where(b => !b.Cancelled && b.Lines.Any(l => l.Product == row.ProductId)).OrderBy(b => b.Date).ThenBy(b => b.Id).LastOrDefault();
             var quantity = Warehouses.Sum(w => books.Quantity(row.ProductId, w));
-            var value = bill is null ? 0 : books.Worth(quantity * bill.Lines.Single(l => l.Product == row.ProductId).Cost * bill.Total / bill.Goods, bill.Currency, bill.Rate);
+            var value = bill is null ? 0 : books.Worth(quantity * bill.Lines.Single(l => l.Product == row.ProductId).Cost * bill.Total / bill.Goods, bill.Currency, bill.Rate, bill.Date, bill.At);
             Assert.InRange(row.Value ?? 0m, value - unit, value + unit);
         }
     }

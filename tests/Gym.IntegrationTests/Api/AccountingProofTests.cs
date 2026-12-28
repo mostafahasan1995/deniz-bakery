@@ -265,6 +265,67 @@ public sealed class AccountingProofTests(ApiFactory fx) : IClassFixture<ApiFacto
         Assert.Equal(CurrencyAmounts.Zero, (await admin.GetShiftSummaryAsync(shift.Id)).Cash!.Difference); // the closed shift's figures stay
     }
 
+    /// <summary>
+    /// The first count of a box finds 100 dollars and no pounds. Only then somebody types what it had before: 150 dollars and
+    /// 5,000 pounds. The box still holds the 100 that were counted (50 and 5,000 were missing), after one count or after two.
+    /// </summary>
+    [Theory]
+    [InlineData(1, false)]
+    [InlineData(2, false)]
+    [InlineData(1, true)]
+    [InlineData(2, true)]
+    public async Task An_opening_balance_typed_after_the_first_count_leaves_what_was_counted(int times, bool whenEmptied)
+    {
+        var day = new DateOnly(2027, 5, 10 + (times * 2) + (whenEmptied ? 1 : 0));
+        On(day);
+        var admin = await fx.AdminAsync();
+        var cashier = await fx.CashierAsync();
+        var (box, target) = (await BoxAsync(admin), await BoxAsync(admin));
+        CashCollectionDto? collection = null;
+        ShiftDto? shift = null;
+        for (var i = 0; i < times; i++)
+        {
+            if (whenEmptied)
+            {
+                var made = (await admin.CreateCashCollectionAsync(new CreateCashCollectionRequest([new(box, Usd(100m), CurrencyAmounts.Zero)], target))).Item;
+                collection ??= made;
+            }
+            else if (shift is null)
+            {
+                shift = await cashier.OpenShiftAsync(new OpenShiftRequest("Till", Opening: Usd(100m), CashBoxId: box));
+            }
+            else
+            {
+                await cashier.CloseShiftAsync(shift.Id, new CloseShiftRequest(Counted: Usd(100m)));
+            }
+
+            Later();
+        }
+
+        foreach (var typed in new[] { new CurrencyAmounts(150m, 5_000m), new CurrencyAmounts(0m, 7_000m), new CurrencyAmounts(150m, 5_000m) })
+        {
+            await admin.SetOpeningBalanceAsync(box, new SetOpeningBalanceRequest(typed));
+            Assert.Equal(Usd(100m), await HeldAsync(admin, box));
+            var statement = await admin.GetCashBoxStatementAsync(box, day, day);
+            CurrencyAmounts Of(CashMovementType type) => CurrencyAmounts.Sum(statement.Movements.Where(m => m.Type == type).Select(m => (m.Currency, m.Amount)));
+            Assert.Equal((Usd(100m), typed, Usd(100m).Minus(typed)), (statement.Closing, Of(CashMovementType.OpeningBalance), Of(CashMovementType.CountDifference)));
+            Later();
+        }
+
+        if (shift is not null)
+        {
+            var cash = (await admin.GetShiftSummaryAsync(shift.Id)).Cash!;
+            Assert.Equal((Usd(100m), Usd(100m)), (cash.Opening, cash.Expected));
+        }
+
+        if (times == 1 && collection is not null)
+        {
+            // The only count is cancelled: nobody counted, so the box holds what was typed.
+            await admin.CancelCashCollectionAsync(collection.Id, new CancelRequest("Another box"));
+            Assert.Equal(new CurrencyAmounts(150m, 5_000m), await HeldAsync(admin, box));
+        }
+    }
+
     // Amounts
 
     [Fact]
@@ -370,6 +431,146 @@ public sealed class AccountingProofTests(ApiFactory fx) : IClassFixture<ApiFacto
         gym.Time.Advance(TimeSpan.FromMinutes(5));
         await admin.CreatePurchaseReturnAsync(new CreatePurchaseReturnRequest(supplier, Currency.Syp, Main, [new(item.Id, 10m, 150_000m)], bill.Id));
         Assert.Equal(0m, (await admin.GetProfitReportAsync(day, gym.Today)).Purchases);
+    });
+
+    /// <summary>
+    /// Prices in pounds from the 1st to the 20th, the last rate is 11,500, then dollars at 15,000. 1,500,000 pounds of the 5th are
+    /// 100 dollars, whether they were entered on the 5th or on the 21st; 1,500,000 of the 21st are at that day's rate.
+    /// </summary>
+    [Fact]
+    public Task An_amount_entered_later_for_a_day_with_prices_in_pounds_is_worth_the_same() => InNewGymAsync(async (gym, admin) =>
+    {
+        var (first, fifth) = (new DateOnly(2027, 9, 1), new DateOnly(2027, 9, 5));
+        gym.Time.SetToday(first);
+        await admin.ChangeInputCurrencyAsync(new ChangeCurrencyRequest(Currency.Syp, 11_500m));
+        var (item, supplier) = (await ItemAsync(admin, 150_000m), await SupplierAsync(admin));
+        var rent = (await admin.GetExpenseCategoriesAsync()).First(c => c.Code == ExpenseCategoryCodes.Rent).Id;
+        async Task EnterAsync(DateOnly day)
+        {
+            await admin.CreateExpenseAsync(new SaveExpenseRequest(rent, day, 1_500_000m, Currency: Currency.Syp));
+            await admin.CreatePurchaseBillAsync(new CreatePurchaseBillRequest(supplier, Currency.Syp, Main, [new(item.Id, 10m, 150_000m)], day));
+        }
+
+        gym.Time.SetToday(fifth);
+        await EnterAsync(fifth);
+        gym.Time.SetToday(first.AddDays(19));
+        await admin.ChangeInputCurrencyAsync(new ChangeCurrencyRequest(Currency.Usd, 15_000m));
+        gym.Time.SetToday(first.AddDays(20));
+        await admin.SetExchangeRateAsync(new SetExchangeRateRequest(20_000m));
+        await EnterAsync(fifth);
+        await EnterAsync(gym.Today);
+
+        var (then, now) = (await admin.GetProfitReportAsync(fifth, fifth), await admin.GetProfitReportAsync(gym.Today, gym.Today));
+        Assert.Equal((200m, 200m, 75m, 75m), (then.Expenses, then.Purchases, now.Expenses, now.Purchases));
+        Assert.Equal((200m, 200m), ((await admin.GetPurchasesReportAsync(fifth, fifth)).Total, (await admin.GetSectionProfitAsync(fifth, fifth)).Sections.Single(s => s.SectionId is null).Expenses));
+    });
+
+    /// <summary>
+    /// Goods for 1,500,000 pounds, bought while the prices were in pounds, cost 100 dollars once the prices are in dollars at
+    /// 15,000. Moved to the bar after that, they take exactly these 100 along: nothing is left on General.
+    /// </summary>
+    [Fact]
+    public Task Goods_bought_before_the_prices_went_to_dollars_take_their_whole_cost_along() => InNewGymAsync(async (gym, admin) =>
+    {
+        var day = new DateOnly(2027, 9, 1);
+        gym.Time.SetToday(day);
+        await admin.ChangeInputCurrencyAsync(new ChangeCurrencyRequest(Currency.Syp, 11_500m));
+        var item = await ItemAsync(admin, 150_000m);
+        gym.Time.SetToday(day.AddDays(4));
+        await admin.CreatePurchaseBillAsync(new CreatePurchaseBillRequest(await SupplierAsync(admin), Currency.Syp, Main, [new(item.Id, 10m, 150_000m)]));
+        gym.Time.SetToday(day.AddDays(19));
+        await admin.ChangeInputCurrencyAsync(new ChangeCurrencyRequest(Currency.Usd, 15_000m));
+        gym.Time.Advance(TimeSpan.FromMinutes(5));
+        await admin.CreateStockTransferAsync(new CreateStockTransferRequest(Main, AccountingIds.BarWarehouse, [new(item.Id, 6m)]));
+        gym.Time.SetToday(day.AddDays(25));
+        await admin.SetExchangeRateAsync(new SetExchangeRateRequest(30_000m));
+        await admin.CreateStockTransferAsync(new CreateStockTransferRequest(Main, AccountingIds.BarWarehouse, [new(item.Id, 4m)]));
+
+        var report = await admin.GetSectionProfitAsync(day, gym.Today);
+        var (general, bar) = (report.Sections.Single(s => s.SectionId is null), report.Sections.Single(s => s.SectionId == AccountingIds.BarSection));
+        Assert.Equal((100m, -100m, 0m, 100m, -100m), (general.Purchases, general.GoodsMoved, general.Profit, bar.GoodsMoved, bar.Profit));
+    });
+
+    /// <summary>
+    /// 1.25 + 1.25 dollars at 11,777 were paid with 29,443 pounds. Then the prices go to pounds: the sale is worth those 29,443,
+    /// so its two items are too (14,721.5 each: 14,722 and 14,721), on the sales report and in the shift.
+    /// </summary>
+    [Fact]
+    public Task The_items_sold_add_up_to_the_sales_after_the_prices_went_to_pounds() => InNewGymAsync(async (gym, admin) =>
+    {
+        gym.Time.SetToday(new DateOnly(2027, 9, 1));
+        await admin.SetExchangeRateAsync(new SetExchangeRateRequest(11_777m));
+        var (one, two) = (await admin.NewProductAsync(price: 1.25m, stock: 9), await admin.NewProductAsync(price: 1.25m, stock: 9));
+        var sale = await admin.CreateSaleAsync(new CreateSaleRequest("Till", [new(one.Id, 1), new(two.Id, 1)], Payment: new PaymentRequest(Currency.Syp)));
+        Assert.Equal(29_443m, sale.PaidAmount);
+        gym.Time.Advance(TimeSpan.FromMinutes(5));
+        await admin.ChangeInputCurrencyAsync(new ChangeCurrencyRequest(Currency.Syp));
+
+        var report = await admin.GetSalesReportAsync(gym.Today, gym.Today);
+        Assert.Equal((29_443m, 29_443m), (report.Total, report.ByProduct.Sum(p => p.Total)));
+        var shift = await admin.GetShiftSummaryAsync(sale.ShiftId!.Value);
+        Assert.Equal((29_443m, 29_443m), (shift.SalesTotal, shift.Products.Sum(p => p.Total)));
+    });
+
+    /// <summary>
+    /// The trainer pays 3 months at 30 dollars with 900,000 pounds (10,000). A third is given back when the dollar is at 20,000: 30 of
+    /// the 90 dollars, not 15. It is private training on every report, no membership.
+    /// </summary>
+    [Fact]
+    public Task Private_training_given_back_lowers_the_private_training() => InNewGymAsync(async (gym, admin) =>
+    {
+        var day = new DateOnly(2027, 9, 1);
+        gym.Time.SetToday(day);
+        await admin.SetExchangeRateAsync(new SetExchangeRateRequest(10_000m));
+        await admin.UpdateSettingsAsync(await admin.GetSettingsAsync() with { PrivateTrainingMonthlyFee = 30m });
+        var trainer = await admin.NewMemberAsync(planMonths: null, type: MemberType.PrivateTrainer);
+        var payment = await admin.AddPrivateServiceAsync(trainer.Id, 3, new PaymentRequest(Currency.Syp, CashBoxId: AccountingIds.ReceptionBox));
+        Assert.Equal((90m, 900_000m), (payment.PricePaid, payment.PaidAmount));
+        gym.Time.SetToday(day.AddDays(1));
+        await admin.SetExchangeRateAsync(new SetExchangeRateRequest(20_000m));
+        await admin.RefundSubscriptionAsync(payment.Id, new RefundSubscriptionRequest("Ill", 300_000m, Currency.Syp, AccountingIds.ReceptionBox));
+
+        var profit = await admin.GetProfitReportAsync(day, gym.Today);
+        Assert.Equal((0m, 60m, 60m), (profit.Subscriptions, profit.PrivateTraining, profit.Profit));
+        Assert.Equal((0m, -30m), ((await admin.GetDashboardAsync()).RevenueSubscriptions, (await admin.GetDashboardAsync()).RevenuePrivateTraining));
+        var report = await admin.GetSubscriptionReportAsync(day, gym.Today);
+        Assert.Equal((90m, 30m, 30m, 60m), (report.Total, report.Refunds, report.PrivateTrainingRefunds, report.NetTotal));
+        Assert.Equal((gym.Today, 30m), report.RefundsByDay!.Select(d => (d.Date, d.Total)).Single());
+        var reception = (await admin.GetSectionProfitAsync(day, gym.Today)).Sections.Single(s => s.SectionId == AccountingIds.ReceptionSection);
+        Assert.Equal((0m, 60m), (reception.Subscriptions, reception.PrivateTraining));
+    });
+
+    /// <summary>
+    /// Prices in pounds: earned 1,000,000 and 400,000, the second one with 500,000 to deduct. One owes 20 dollars (200,000 at 10,000).
+    /// The month costs 1,000,000; 800,000 leave the box. The month is closed, and the payslip keeps 10,000 when the rate is 20,000.
+    /// </summary>
+    [Fact]
+    public Task A_payroll_and_a_closed_month_with_prices_in_pounds() => InNewGymAsync(async (gym, admin) =>
+    {
+        gym.Time.SetToday(new DateOnly(2027, 9, 20));
+        await admin.ChangeInputCurrencyAsync(new ChangeCurrencyRequest(Currency.Syp, 10_000m));
+        var ((_, one), (_, two)) = (await gym.StaffAsync(StaffRole.Reception), await gym.StaffAsync(StaffRole.Cashier));
+        var box = await BoxAsync(admin);
+        await admin.CreateVoucherAsync(new CreateVoucherRequest(VoucherPurpose.StaffAdvance, box, Currency.Usd, 20m, StaffId: one.Id));
+        await admin.CreatePayAdjustmentAsync(new SavePayAdjustmentRequest(one.Id, 2027, 9, PayAdjustmentKind.Bonus, 1_000_000m, "Worked"));
+        await admin.CreatePayAdjustmentAsync(new SavePayAdjustmentRequest(two.Id, 2027, 9, PayAdjustmentKind.Bonus, 400_000m, "Worked"));
+        await admin.CreatePayAdjustmentAsync(new SavePayAdjustmentRequest(two.Id, 2027, 9, PayAdjustmentKind.Deduction, 500_000m, "Broken"));
+
+        var payDay = new DateOnly(2027, 10, 1);
+        gym.Time.SetToday(payDay);
+        await admin.PayPayrollAsync(2027, 9, new PayPayrollRequest(CashBoxId: box));
+        await admin.CloseMonthAsync(2027, 9, new MonthCloseRequest());
+        gym.Time.SetToday(payDay.AddDays(5));
+        await admin.SetExchangeRateAsync(new SetExchangeRateRequest(20_000m));
+
+        Assert.Equal(new CurrencyAmounts(-20m, -800_000m), await HeldAsync(admin, box));
+        Assert.Empty(await admin.GetDebtorsAsync());
+        Assert.Equal((Currency.Syp, -1_000_000m), ((await admin.GetProfitReportAsync(payDay, payDay)).Currency, (await admin.GetProfitReportAsync(payDay, payDay)).Profit));
+        var rent = (await admin.GetExpenseCategoriesAsync()).First(c => c.Code == ExpenseCategoryCodes.Rent).Id;
+        Assert.Equal("month_closed", await CodeAsync(() => admin.CreateExpenseAsync(new SaveExpenseRequest(rent, new DateOnly(2027, 9, 30), 5_000m))));
+        var slip = await admin.GetPayslipAsync(2027, 9, one.Id);
+        Assert.Equal((PayrollStatus.Paid, Currency.Syp, 1_000_000m, 200_000m, 10_000m), (slip.Status, slip.Currency, slip.Line.Net, slip.Line.DebtDeduction, slip.ExchangeRate));
+        Assert.Null((await admin.GetPayslipAsync(2027, 10, one.Id)).ExchangeRate); // not paid yet
     });
 
     /// <summary>

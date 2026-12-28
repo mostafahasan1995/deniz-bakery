@@ -47,6 +47,7 @@ public sealed record PayslipDocument(
 /// </summary>
 public static class PayslipLayout
 {
+    /// <param name="sypPerUsd">Today's rate: for a month that is not paid yet (a paid one has the rate it was paid at).</param>
     public static PayslipDocument Build(PayslipDto slip, AppLanguage language, decimal? sypPerUsd = null, int roundingStep = CurrencyRules.DefaultSypRoundingStep)
     {
         ArgumentNullException.ThrowIfNull(slip);
@@ -118,7 +119,7 @@ public static class PayslipLayout
         }
 
         string? netSyp = null;
-        if (currency == Currency.Usd && sypPerUsd is { } rate && rate > 0m)
+        if (currency == Currency.Usd && (slip.ExchangeRate ?? sypPerUsd) is { } rate && rate > 0m)
         {
             netSyp = PayslipText.NetSyp.Format(
                 language,

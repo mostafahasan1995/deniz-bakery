@@ -51,6 +51,40 @@ public sealed class AccountingAuditTests
         Assert.Equal(100m, toPounds.Amount(Currency.Syp, 1_200_000m, 12_000m, At.AddDays(-1)));
     }
 
+    /// <summary>A net of 100 dollars paid when the dollar was at 10,000 says 1,000,000 pounds, also printed again at 20,000. A draft: today's.</summary>
+    [Fact]
+    public void A_paid_payslip_keeps_the_rate_it_was_paid_at()
+    {
+        var line = new PayrollLineDto(1, "Rana", null, null, null, 100m, 200, 1.5m, 30, 30, 100m, 0m, 0, 0m, 0m, 0m, 0m, 0, 0m, 0, 0m, 12_000, 12_000, []);
+        var paid = new PayslipDto(2026, 11, new DateOnly(2026, 11, 1), new DateOnly(2026, 11, 30), PayrollStatus.Paid, Currency.Usd, line, [], [], [], [], [], At, Today, 10_000m);
+        Assert.Contains("1,000,000", PayslipLayout.Build(paid, AppLanguage.English, 20_000m).NetSyp, StringComparison.Ordinal);
+        Assert.Contains("2,000,000", PayslipLayout.Build(paid with { Status = PayrollStatus.Draft, ExchangeRate = null }, AppLanguage.English, 20_000m).NetSyp, StringComparison.Ordinal);
+    }
+
+    /// <summary>1,000,000 pounds at 10,000 take 100 dollars off a debt; for another day the form does not know the rate and says nothing.</summary>
+    [Fact]
+    public void The_hint_of_a_voucher_is_only_for_today()
+    {
+        decimal? Hint(DateOnly? day, VoucherPurpose purpose = VoucherPurpose.DebtPayment, Currency debt = Currency.Usd) =>
+            AccountingForms.Settles(purpose, 1_000_000m, Currency.Syp, debt, day, Today, 10_000m);
+        Assert.Equal(100m, Hint(Today));
+        Assert.Equal(100m, Hint(Today, VoucherPurpose.SupplierPayment));
+        Assert.Null(Hint(Today.AddDays(-1)));
+        Assert.Null(Hint(null));
+        Assert.Null(Hint(Today, VoucherPurpose.ManagementWithdrawal));
+        Assert.Null(Hint(Today, debt: Currency.Syp));
+    }
+
+    /// <summary>Taken 115,000 pounds for one sale; the one on account of 230,000 brought nothing, the ones in dollars or priced in pounds are not "for dollars".</summary>
+    [Fact]
+    public void Pounds_collected_do_not_count_sales_on_account()
+    {
+        static Gym.Cafeteria.Pages.SaleListItem Sale(Currency paidIn, decimal paid, Currency price = Currency.Usd, string? debtor = null) =>
+            new(new SaleSummaryDto(1, 1, At, "Till", 1, "Rana", 10m, 1, paidIn, paid, price, DebtorName: debtor), AppLanguage.English);
+        Assert.Equal(115_000m, Gym.Cafeteria.Pages.SaleListItem.PoundsCollected(
+            [Sale(Currency.Syp, 115_000m), Sale(Currency.Syp, 230_000m, debtor: "Neighbour"), Sale(Currency.Usd, 10m), Sale(Currency.Syp, 50_000m, Currency.Syp)]));
+    }
+
     [Fact]
     public void A_return_shows_its_total_after_its_share_of_the_bills_discount()
     {

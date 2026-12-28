@@ -104,11 +104,8 @@ internal static class VoucherDialog
             supplier.Field.Hint = lists.Suppliers.FirstOrDefault(s => s.Id == SupplierId()) is { } s ? AccountingFormat.Supplier(s.Balance, language) : null;
             debtor.Field.Hint = Debtor() is { } d ? AccountingFormat.Debtor(d.Balance, language) : null;
             var target = Bill()?.Currency ?? AccountingFormat.SettleCurrency(Owed(), money.Currency) ?? money.Currency;
-
-            // At today's rate: another day is converted at its own by the server.
-            money.Field.Hint = Purpose() is VoucherPurpose.SupplierPayment or VoucherPurpose.DebtPayment && target != money.Currency
-                && FinanceUi.SelectedDay(date.Box) == FinanceUi.Today
-                && money.Peek() is { } amount && AccountingFormat.Convert(amount, money.Currency, target, ExchangeRates.Current.SypPerUsd) is { } value
+            money.Field.Hint = AccountingForms.Settles(
+                    Purpose(), money.Peek(), money.Currency, target, FinanceUi.SelectedDay(date.Box), FinanceUi.Today, ExchangeRates.Current.SypPerUsd) is { } value
                 ? VouchersText.SettlesOther.Format(language, Money.Format(target, value, language))
                 : null;
         }
