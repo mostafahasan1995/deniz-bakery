@@ -373,10 +373,10 @@ foreach (`$path in '$serverUpdates\job.json', '$serverUpdates\hold', '$serverUpd
 try { New-Item -ItemType Directory '$dataRoot\update-answers\folder' -ErrorAction Stop | Out-Null; 'WRITTEN folder' } catch { 'denied' }
 schtasks.exe /Create /F /RU SYSTEM /SC ONSTART /TN '$($product.name) Update (Server)' /TR notepad.exe 2>&1 | Out-Null
 "schtasks `$LASTEXITCODE"
-"admin: `$(([Security.Principal.WindowsPrincipal][Security.Principal.WindowsIdentity]::GetCurrent()).IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)) user `$env:USERNAME"
+"admin: `$(([Security.Principal.WindowsPrincipal][Security.Principal.WindowsIdentity]::GetCurrent()).IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)) user `$([Security.Principal.WindowsIdentity]::GetCurrent().Name)"
 "@
     Write-Host ($out -split "`n" | ForEach-Object { "    | $($_.Trim())`n" })
-    Assert-True ($out -match "admin: False user $standardUser") 'the script ran as a standard user'
+    Assert-True ($out -match "admin: False user \S+\\$standardUser") 'the script ran as a standard user'
     Assert-True ($out -notmatch 'WRITTEN' -and [regex]::Matches($out, 'denied').Count -eq 9) 'every write into the updater''s files is denied'
     Assert-True ($out -match 'schtasks [1-9]' -and -not (Test-UpdateTask 'Server')) 'no SYSTEM task can be made'
 
