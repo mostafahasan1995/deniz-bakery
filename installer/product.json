@@ -1,0 +1,26 @@
+{
+  "id": "titanfit",
+  "name": "TitanFit",
+  "appFolder": "TitanFit",
+  "dataFolder": "TitanFit",
+  "server": {
+    "appId": "{F9725C28-3C15-4C8C-99BA-B5D5F7DE8F2C}",
+    "setupName": "TitanFit-Server-Setup",
+    "service": "TitanFitServer",
+    "databaseService": "TitanFitDatabase",
+    "database": "titanfit",
+    "databaseOwner": "titanfit",
+    "healthUrl": "http://localhost:5080/health",
+    "apps": [ "Admin\\Gym.Admin.exe" ]
+  },
+  "station": {
+    "appId": "{5891D355-E549-4044-8A8D-82BD75ADCEEA}",
+    "setupName": "TitanFit-Station-Setup",
+    "service": "TitanFitUpdater",
+    "apps": [ "Reception\\Gym.Reception.exe", "Cafeteria\\Gym.Cafeteria.exe", "Admin\\Gym.Admin.exe" ]
+  },
+  "updateAddresses": [
+    "https://github.com/mostafahasan1995/titanfit-gym/releases/latest/download/"
+  ],
+  "publicKeys": []
+}

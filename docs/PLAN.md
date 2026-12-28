@@ -26,6 +26,7 @@ The single source of truth for this project. Any session that continues the work
 | A1 | Accounting (owner, 2026-12-27): cash boxes, vouchers, suppliers and bills, debts, warehouses, handover, section profit, refunds, month close | 🔨 On branch `accounting` (see "Accounting (A1)"): backend, stations, sample data and CSV tables done; the pages of the three apps to do. Not merged: waits for the owner's "انشر" |
 | A2 | Accounting, second round (owner, 2026-12-27): goods carry their cost, emptying the boxes, the full log of the boxes, refund at the till, difference at the opening, goods movement | 🔨 On branch `accounting-a2` (see "Accounting (A2)"): server, stations, sample data done; the screens on `accounting-a2-ui`. Not merged |
 | LV | Late payment (owner, 2026-12-27): a renewal starts on the first day attended after the end; who attends without renewing | 🔨 On branch `late-visits` (see "Attending without renewing"), no migration. Not merged |
+| UP | One-press update (owner, 2026-12-28): signed releases, the button, automatic way back, stations over the LAN | 🔨 On branch `auto-update` (see "One-press update"), migration `UpdatePermission`; open: the owner's key and approval step |
 
 **Next action:** the on-site test at the gym (follow "First install at the gym"; hardware in open items 2, 4, 13 and 14), and the owner's inputs: an ID card scan sample (open item 1), the receipt printer model (2), the fingerprint reader model (10), the position salaries (Admin > Positions, seeded at 0), the backup drive (8), plan names and member deactivation (15). The owner said on 2026-11-26 to execute all steps without stopping; report at milestones.
 
@@ -98,6 +99,8 @@ src/
   Gym.Station         local-first stations: the encrypted station database, outbox, sync engine, LocalFirstGymApi
   Gym.UI              shared app foundation: theme, styles, controls, fonts, logo, station settings,
                       login, page shell, localization, smoke screenshots; the fingerprint reader (ZKTeco SDK)
+  Gym.Updates         the one-press update: signed list, download, update steps (no UI)
+  Gym.Updater         the program that runs the setups as SYSTEM; the stations' updater service
   Gym.Camera          webcam (OpenCV), QR reader, photo dialog: Reception and Admin (v0.8)
   Gym.AdminPages      the Admin pages, their logic and strings (v0.8 part 4): shared by Gym.Admin and the
                       Reception app's Management group
@@ -1057,6 +1060,9 @@ Roles: **A** = Admin, **R** = Reception, **C** = Cashier. Admin can call everyth
 | `GET/POST /api/accounting/refunds/sales/{saleId}` | `accounting.refunds`, `cafeteria.refund` (only from the box of the own open shift: 409 `no_open_shift`, 403 `not_own_box`) | A2: the refunds of a sale, refund at the till |
 | `GET /api/accounting/refunds`, `POST …/refunds/sales/{saleId}`, `POST …/refunds/subscriptions/{id}` | `accounting.refunds` | A1: refunds |
 | `GET /api/accounting/reports/sections?from=&to=`, `GET …/months`, `POST …/months/{year}/{month}/close`, `/reopen` | `accounting.sections`; `accounting.month-close` | A1: section profit, month close |
+| `GET /api/updates/status`, `POST …/check`, `POST …/start` | `system.update` (status and check: also `settings`) | One-press update: the release that waits, look now, the button (409 `update_changed`, `update_running`) |
+| `GET/PUT /api/updates/settings` | `settings` | The hour and the addresses (400 `update_address_invalid`) |
+| `GET /api/updates/station/{name}` | anyone on the LAN | The signed list and the Station setup of the running version |
 | UDP 5081 `TITANFIT-DISCOVER 1` | anyone on the LAN | H2: discovery answer (server id, PC name, gym name, HTTP port, addresses, version); `/health` also gives `serverId` |
 | `/hubs/gym` (SignalR) | any login | live updates (H1 adds `StaffPunched`, H2 `PermissionsChanged`) |
 
@@ -1075,7 +1081,8 @@ The workflow file is `.github/workflows/build.yml`. It is added in step 2.1.
   - The Visual C++ redistributable for the Station setup (`vc_redist.x64.exe`) comes from Microsoft's permalink `https://aka.ms/vc14/vc_redist.x64.exe` (in `downloads.json`), cached per month (`vcredist-x64-<yyyy-MM>`). Microsoft publishes no fixed hash for it, so `build-installers.ps1` accepts it only with a valid Authenticode signature whose signer is Microsoft Corporation, the product name of the x64 Visual C++ redistributable and a 14.x version (checked on every build, cached or not); otherwise the build fails. Its version goes into the Station setup (`/DVCRedistVersion`).
   - Version: `<Version>` in `Directory.Build.props`. On a tag, the tag must be `v<Version>` (or `v<Version>-suffix`, a pre-release), otherwise the job fails.
 - **Job `install-smoke`** (fresh `windows-latest`): `installer/tests/install-smoke.ps1` installs the Server setup silently, checks both services, the ports, the ACLs, the firewall rule, `/health`, the first admin (`POST /api/setup/admin`), login, the rate reminder (its HKLM Run start, the status without a login, Keep same rate, `Gym.Admin.exe --rate-reminder --check` before and after), a `pg_dump` backup, "Back up now" through the API (file, ACL, `pg_restore --list`) and `restore-backup.ps1`; runs the setup again (upgrade with the attendance kiosk and the rate reminder running: both closed by the setup; the reminder start is kept); runs the installed Admin app's `--self-test`; installs the Station setup with `/SERVERURL` (and checks that a bad URL is refused), checks the Visual C++ runtime step in its log (vc_redist ran with exit code 0, 1638 or 3010, or was skipped because the installed runtime is at least the bundled version) and the runtime in the registry, and checks the locked `%ProgramData%\TitanFit\local` folder (protected; only SYSTEM, Administrators, Interactive), runs the installed Reception and Cafeteria apps' `--self-test` (also the encrypted local database) and checks that `reception.db` and `cafeteria.db` exist without a plain SQLite header, with the folder's permissions, and the DPAPI key file; runs the Station setup again over it (upgrade, with the Cafeteria app running: the setup closes it); checks `station.json` after every setup that touches it (Interactive Modify on the file only, owner Administrators, no `station.json.tmp`, the data folder's permissions unchanged; the Server and Station upgrades fix a file set back to the v0.5.0 permissions) and, as a temporary standard local user signed in interactively (deleted at the end), saves it in place (denied on the v0.5.0 permissions) and cannot read `server.json`; uninstalls both (the Station uninstall with the Cafeteria app running closes it and leaves the server's kiosk running, the Server uninstall closes the kiosk; services, rule and the reminder start gone, `%ProgramData%\TitanFit` kept); reinstalls the server only on the kept data (no reminder start without the Admin app). Then **"Also delete all gym data"**: reinstalls the station in Arabic; drives the Server uninstall dialog in English through Win32 messages (the option unchecked, ticked it shows the one warning, No goes back, Cancel removes nothing); uninstalls the server with `/WIPEDATA` (services gone; `pgdata`, photos, keys, `server.json`, `database-admin.json`, the backup settings and state and the server's logs deleted; the `backups` folder, a backup folder chosen outside the data folder, `station.json` and the station's `local\` kept); installs the server again (a new cluster, the first admin needed again and created, the old login refused, a new database epoch, the default backup settings) and restores the backup taken before the wipe (the old login works again); then the Station uninstall dialog in Arabic: tick, Uninstall, the warning, Yes, the silent second run and its result message; `local\` deleted, `station.json` kept, the server untouched. Screenshots of the dialogs go to `install-logs/uninstall-dialog/`. At the end: no setup or uninstall log mentions Restart Manager (see "Installers", closing our running apps). A watchdog (`smoke-watchdog.ps1`) ends a hung step after 18 minutes with `hang-diagnostics.txt`.
-- **Job `release`** (tags `v*` only, after both): creates the GitHub Release (or updates its files) with the two setups and `SHA256SUMS.txt`, using the workflow's own token (`contents: write` on this job only).
+- **Jobs `update-key`, `update-build`, `update-test`** and **`sign`** (tags only, waits for the owner's approval): see "One-press update".
+- **Job `release`** (tags `v*` only, after all of them): creates the GitHub Release (or updates its files) with the two setups and `SHA256SUMS.txt`, using the workflow's own token (`contents: write` on this job only).
 - **Outputs:**
   - Every run uploads the artifacts `titanfit-exes` (the 4 exes), `screenshots` (EN + AR PNG of every screen per app at the 4 test screens in both themes, with the manifests), `test-results` and `integration-test-results` (trx), `titanfit-installers` (the 2 setups + `SHA256SUMS.txt`) and `install-logs` (setup logs, server-setup.log, PostgreSQL log, events).
   - A `v*` tag also attaches the setups to a GitHub Release.
@@ -1129,7 +1136,85 @@ Two Inno Setup 6 setups, built in CI (job `installers`), x64, admin rights, Engl
 **Cutting a release:**
 1. Set `<Version>` in `Directory.Build.props` (e.g. `0.2.0`), commit and push to `master`.
 2. Tag that commit and push the tag: `git tag v0.2.0 && git push origin v0.2.0` (`v0.2.0-rc1` gives a pre-release).
-3. The `build` workflow builds, tests, runs the install smoke test and creates the GitHub Release with both setups and `SHA256SUMS.txt`. Download: `gh release download v0.2.0 -R mostafahasan1995/titanfit-gym`.
+3. The `build` workflow builds, tests, runs the install and update tests, waits for the owner's approval (see "One-press update") and creates the GitHub Release with both setups and `SHA256SUMS.txt`. Download: `gh release download v0.2.0 -R mostafahasan1995/titanfit-gym`.
+
+## One-press update
+
+The gym's PCs take a new release with one press, nothing is lost, and a failed update puts the old version back by itself (owner, 2026-12-28).
+
+**In short:** the server PC looks for a signed release every day (06:00, editable; at its start when it was off then), downloads and checks both setups, and only then the three apps show the gold **Update to x.y.z** button (permission `system.update`, given to everybody by default). One press: the server updates itself, then every station takes its setup from the server over the LAN.
+
+### Parts
+
+| Part | What it does |
+| --- | --- |
+| `installer/product.json` | **The one place that names the product**: id, names, services, folders, AppIds, update addresses, public keys. Installed as `{app}\Setup\product.json`. `build-installers.ps1` fails when the `.iss` files or `server-setup.ps1` say something else. Another product built from this code changes this file (and those scripts' `#define`s) and gets its own id: a setup of another product is refused even when the same key signed it |
+| `src/Gym.Updates` | The rules, without Windows UI: signed list, versions, addresses, download with resume, the update steps (`UpdateWorker`), the station's two minutes |
+| `src/Gym.Updater` | `Gym.Updater.exe` (Native AOT): the program that runs the setups as SYSTEM; the service `TitanFitUpdater` on the stations |
+| `src/Gym.Api/Updates` | The daily look, the button's API, the setup for the stations, the hold |
+| `src/Gym.UI/Updates`, `Shell/StationWindow.Updates.cs` | Button, question, the notice with **Now / Later** |
+| Admin → Settings → System → Updates | Version, last look, Check now, the hour, the addresses |
+| `installer/sign-update.ps1` | Makes `update.json` + `update.json.sig` of a release |
+
+### Trust
+
+- `update.json` lists version, product id and the name, size and SHA-256 of both setups; `update.json.sig` is an ECDSA P-256 signature over its exact bytes. The public key is in the installed `product.json`; the private key exists only with the owner and in the GitHub environment.
+- The **address is never trusted**, only the signature: addresses are plain http(s) folders, tried in order, no login or token in them. No secret is inside the apps or setups.
+- Checked by the server before the button shows, and **again by the SYSTEM process that runs the setup**, on the very file it runs, held open so nobody can change it in between. The folder is `C:\Program Files\TitanFit\Updates` (SYSTEM and Administrators only; the updater refuses to work when others may write there).
+- Only a higher version is accepted. A press carries the version the button showed. Another PC on the LAN can only ask the server to start the release that is already checked, with a login that has `system.update`.
+- On a station the apps only answer "now / later / busy" in `%ProgramData%\TitanFit\update-answers`: that decides when the checked setup runs, never what runs.
+
+### The server's update, step by step
+
+The service cannot survive its own setup, so it writes `Updates\server\job.json` and hands over to a scheduled task (SYSTEM; at every start of the PC and every 5 minutes until the update is over). The updater runs from its own copy and writes each step down first:
+
+1. **Prepared:** check the setup, keep the installed version's setup for the way back (every setup stores a copy of itself), stop the server, copy the database to `backups\titanfit-before-update-<time>-<from>-to-<to>.dump` (the last 3 are kept, apart from the normal backups' retention). A problem here: the old version simply starts again.
+2. **Installing:** the new setup runs silently; the server must answer `/health` with the new version.
+3. **Committed:** it works and stays. Or **RollingBack:** the kept setup is installed again (`/NOSTART=1`), the database copy restored next to the current one and swapped in, the old version started.
+
+From the stop until step 3 the **hold** is on: the server answers only `/health`, everything else gets 503 `update_running`, which the stations treat as "server away" (their work waits in the outbox). So nothing the server confirmed can be lost by going back. After "Committed" there is no way back by itself.
+
+Power cut: before step 2 nothing was changed; in step 2 the setup runs once more (a second cut: rollback); in step 3 it goes on. When the updater is gone for an hour the server lets itself go, and a later rollback then keeps the database as it is.
+
+### The stations
+
+The service asks the server every 30 seconds which release the gym runs (`/api/updates/station/…`, no login: the same public files as on the release page) and takes a newer one from there: no internet, no Windows password. Open apps show "updates in 2:00" with **Now / Later** (Later: 30 minutes) and wait for an open sale, dialog, member form or unsaved template. After the setup the apps open again. A station that was off catches up at its start. A version that failed on a station is tried again after 6 hours. Stations of the previous version work against the new server until then.
+
+### The key and the approval (owner, once)
+
+Without these steps a build works, but updates are off (no public key), and a `v*` tag publishes nothing.
+
+1. Make the key on your own PC:
+   ```
+   openssl genpkey -algorithm EC -pkeyopt ec_paramgen_curve:P-256 -out update-key.pem
+   openssl pkey -in update-key.pem -pubout -outform DER | base64 -w0
+   ```
+   (or `./installer/sign-update.ps1 -NewKey -OutFile update-key.pem` in PowerShell 7: it prints the public key). Keep `update-key.pem` in two safe places that are not the repository. Lost: the gyms need one more setup by hand. Stolen: make a new one at once.
+2. Put the printed public key into `installer/product.json`: `"publicKeys": [ "MFkw…" ]`, commit.
+3. GitHub → the repository → Settings → Environments → **New environment** `release`: tick **Required reviewers** and add yourself; under *Deployment branches and tags* allow only tags `v*`.
+4. In that environment (not in the repository's secrets) → **Add environment secret** `UPDATE_SIGNING_KEY`: the whole text of `update-key.pem`.
+
+**Every release:** tag as before. When all tests are green the run waits at "Sign the update (owner's approval)": Review deployments → `release` → Approve. Only then the setups are signed and the release is published. The job stops with a clear message when the reviewer, the secret or the public key is missing. Prerelease tags (`v0.9.0-rc1`) get no update list: no gym takes them.
+
+**New key:** add the new public key next to the old one, release that signed with the old key, and when every gym has it use the new key and remove the old one.
+
+**First time:** the first version with this feature is installed by hand over the old one, on the server PC and on every station.
+
+**Second address:** any web folder with the files of the release (`update.json`, `update.json.sig`, both setups). Add it in Settings → System → Updates, one address per line.
+
+### Logs
+
+`C:\Program Files\TitanFit\Updates\server\logs` and `…\station\logs`: `update.log` (the steps), `station.log`, and the setups' own logs. `result.json` next to them: how the last update ended.
+
+### Tests
+
+`tests/Gym.Tests/Updates` (trust, download, a power cut at every step, one and two at a time, the two minutes), `tests/Gym.IntegrationTests/Updates` (API, permission, hold with an offline sale), and on a Windows runner `installer/tests/update-smoke.ps1` with real setups: the jobs `update-key`, `update-build` (0.8.101 to 0.8.103 of the same code; `installer/tests/migrations` adds a migration that works and one that damages the data and fails) and `update-test`. The station part uses the installed Cafeteria app itself (`installer/tests/cafeteria-ui.ps1`, Windows UI Automation): a sale made while the server is off, a station setup that fails half way (the way back leaves the station's data byte for byte as it was), the old station version sending that sale to the updated server, then the station update; the sale is on the server exactly once.
+
+### Known limits
+
+- Going back restores the program and the database, not photo or key files a failed version changed.
+- An app that does not answer for 3 minutes (it hangs, or is older than this feature) does not stop a station's update.
+- The updater needs about 1.5 GB free on the disk.
 
 ## First install at the gym
 

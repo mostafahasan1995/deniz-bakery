@@ -311,6 +311,8 @@
                                        Text="{ui:Loc {x:Static pages:SettingsText.BackupHint}}" />
                         </StackPanel>
                     </Border>
+
+                    <pages:UpdatesCard x:Name="UpdatesPart" />
                 </controls:ResponsiveColumns>
             </ScrollViewer>
         </Grid>

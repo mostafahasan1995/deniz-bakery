@@ -48,6 +48,29 @@ begin
     Log('Some program files are still in use by another program.');
 end;
 
+{ Every setup keeps a copy of itself: what the updater goes back to when the next version does not work. }
+function IsNotTheKeptSetup: Boolean;
+begin
+  Result := CompareText(ExtractFileName(ExpandConstant('{srcexe}')), 'setup.exe') <> 0;
+  if not Result then
+    Result := CompareText(ExtractFileName(RemoveBackslash(ExtractFilePath(ExpandConstant('{srcexe}')))), 'installed') <> 0;
+end;
+
+{ The station's updater service on this PC, if there is one (updater-service.ps1): stopped before the shared updater is
+  replaced, started again after it. }
+procedure StopUpdater;
+begin
+  ExtractTemporaryFile('updater-service.ps1');
+  ExtractTemporaryFile('product.json');
+  if RunPowerShellScript(ExpandConstant('{tmp}\updater-service.ps1'), '-Action stop') <> 0 then
+    Log('The updater service did not stop.');
+end;
+
+procedure StartUpdater;
+begin
+  RunPowerShellScript(ExpandConstant('{tmp}\updater-service.ps1'), '-Action start');
+end;
+
 { Uninstall: True unless the other TitanFit setup on this PC also installed the Admin app (Gym.Admin.exe is a shared file
   of both setups: it stays, and so may its kiosk and reminder). OtherAppId: that setup's AppId. }
 function UninstallRemovesAdminApp(const OtherAppId: String): Boolean;

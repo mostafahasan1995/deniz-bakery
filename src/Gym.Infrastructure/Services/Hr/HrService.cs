@@ -49,6 +49,9 @@ public sealed class HrService(GymDbContext db, GymClock clock, SettingsService s
         Apply(position, request);
         db.Positions.Add(position);
         await db.SaveChangesOrConflictAsync(ct);
+        db.PositionPermissions.AddRange(PermissionService.NewPosition.Select(name =>
+            new PositionPermission { PositionId = position.Id, Name = name, GrantedAt = clock.UtcNow }));
+        await db.SaveChangesAsync(ct);
         return await PositionAsync(position.Id, ct);
     }
 

@@ -16,6 +16,7 @@ using Gym.Domain;
 using Gym.UI;
 using Gym.UI.Shell;
 using Gym.UI.Station;
+using Gym.UI.Updates;
 
 namespace Gym.Cafeteria.Pages;
 
@@ -29,7 +30,7 @@ public sealed record SaleLineView(string Text, string Amount);
 /// The cashier (POS) screen. The logic is in <see cref="CashierViewModel"/>; this class wires the controls, the
 /// barcode scanner (keyboard wedge on the window), live stock updates and the receipt printer.
 /// </summary>
-public partial class CashierPage : PageView
+public partial class CashierPage : PageView, IUnfinishedWork
 {
     public static readonly DependencyProperty TileColumnsProperty = DependencyProperty.Register(
         nameof(TileColumns), typeof(int), typeof(CashierPage), new FrameworkPropertyMetadata(4));
@@ -51,6 +52,9 @@ public partial class CashierPage : PageView
     private LocalText? printStatus;
     private string? printError;
     private decimal? shownShiftTotal;
+
+    /// <summary>A sale is open: an update of this PC waits until it is paid or cleared.</summary>
+    public bool HasUnfinishedWork => !model.Cart.IsEmpty;
 
     public CashierPage(PageContext context)
         : base(context)

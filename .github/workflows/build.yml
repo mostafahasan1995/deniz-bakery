@@ -24,7 +24,7 @@ jobs:
   windows:
     name: Build, test, publish (Windows)
     runs-on: windows-latest
-    timeout-minutes: 40
+    timeout-minutes: 60
     defaults:
       run:
         shell: pwsh
@@ -72,8 +72,11 @@ jobs:
             dotnet publish "src/$app/$app.csproj" @common -p:IncludeNativeLibrariesForSelfExtract=true --output "publish/$app"
             if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           }
+          # The updater: Native AOT, one small exe.
+          dotnet publish src/Gym.Updater/Gym.Updater.csproj --configuration Release --runtime win-x64 --output publish/Gym.Updater
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           New-Item -ItemType Directory -Force dist | Out-Null
-          foreach ($app in 'Gym.Api', 'Gym.Admin', 'Gym.Reception', 'Gym.Cafeteria') {
+          foreach ($app in 'Gym.Api', 'Gym.Admin', 'Gym.Reception', 'Gym.Cafeteria', 'Gym.Updater') {
             Copy-Item "publish/$app/$app.exe" dist/
           }
           Get-ChildItem dist | Format-Table Name, @{ Name = 'Size (MB)'; Expression = { [math]::Round($_.Length / 1MB, 1) } } -AutoSize
@@ -86,7 +89,7 @@ jobs:
           DOTNET_BUNDLE_EXTRACT_BASE_DIR: ${{ github.workspace }}\bundle-extract
         run: |
           $failures = @()
-          foreach ($app in 'Gym.Reception', 'Gym.Admin', 'Gym.Cafeteria') {
+          foreach ($app in 'Gym.Updater', 'Gym.Reception', 'Gym.Admin', 'Gym.Cafeteria') {
             $out = Join-Path $env:RUNNER_TEMP "$app-self-test.txt"
             $proc = Start-Process -FilePath (Resolve-Path "dist/$app.exe").Path -ArgumentList '--self-test' `
               -NoNewWindow -PassThru -RedirectStandardOutput $out -RedirectStandardError "$out.err"
@@ -118,7 +121,7 @@ jobs:
           $vcRuntime = '^(msvcp140(_\d+|_atomic_wait|_codecvt_ids)?|vcruntime140(_1|_threads)?|concrt140|vcomp140|vccorlib140|mfc140u?)\.dll$'
           $setupInstallsIt = @('Gym.Reception')
           $failures = @()
-          foreach ($app in 'Gym.Admin', 'Gym.Reception', 'Gym.Cafeteria') {
+          foreach ($app in 'Gym.Admin', 'Gym.Reception', 'Gym.Cafeteria', 'Gym.Updater') {
             $files = @(Get-Item "dist/$app.exe") + @(Get-ChildItem "bundle-extract/$app" -Recurse -File -Include *.dll, *.exe -ErrorAction SilentlyContinue)
             $needs = @()
             $lines = @()
@@ -413,10 +416,270 @@ jobs:
           if-no-files-found: warn
           retention-days: 14
 
+  # The one-press update (docs/PLAN.md "One-press update"), tested with real setups: three builds of this code with other
+  # version numbers, signed with a key that is made here and thrown away.
+  update-key:
+    name: Update test - throwaway key
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    defaults:
+      run:
+        shell: pwsh
+
+    steps:
+      - name: Check out
+        uses: actions/checkout@v7
+
+      - name: Make the key and the product file of the test builds
+        run: |
+          New-Item -ItemType Directory key | Out-Null
+          $product = Get-Content -Raw installer/product.json | ConvertFrom-Json
+          $product.publicKeys = @(./installer/sign-update.ps1 -NewKey -OutFile key/update-key.pem)
+          # Nobody answers at the first address: the second one has to do.
+          $product.updateAddresses = @('http://localhost:8091/updates/', 'http://localhost:8092/updates/')
+          $product | ConvertTo-Json -Depth 8 | Set-Content key/product.json
+          Get-Content key/product.json
+
+      - name: An update list is never made without the key
+        run: |
+          $ErrorActionPreference = 'Stop'
+          New-Item -ItemType Directory setups | Out-Null
+          'x' | Set-Content setups/TitanFit-Server-Setup-9.9.9.exe
+          'x' | Set-Content setups/TitanFit-Station-Setup-9.9.9.exe
+          $noPublicKey = Get-Content -Raw key/product.json | ConvertFrom-Json
+          $noPublicKey.publicKeys = @()
+          $noPublicKey | ConvertTo-Json -Depth 8 | Set-Content no-public-key.json
+          $key = Get-Content -Raw key/update-key.pem
+          ./installer/sign-update.ps1 -NewKey -OutFile other.pem | Out-Null
+          $cases = @(
+            @{ Name = 'no secret'; Product = 'key/product.json'; Key = ''; Expect = 'UPDATE_SIGNING_KEY is missing' }
+            @{ Name = 'no public key'; Product = 'no-public-key.json'; Key = $key; Expect = 'has no public key yet' }
+            @{ Name = 'another key'; Product = 'key/product.json'; Key = (Get-Content -Raw other.pem); Expect = 'does not belong to a public key' }
+            @{ Name = 'not a key'; Product = 'key/product.json'; Key = 'hello'; Expect = 'is not an ECDSA P-256 private key' }
+          )
+          foreach ($case in $cases) {
+            $env:UPDATE_SIGNING_KEY = $case.Key
+            $message = ''
+            try { ./installer/sign-update.ps1 -SetupsDir setups -Version 9.9.9 -ProductFile $case.Product } catch { $message = $_.Exception.Message }
+            Write-Host "$($case.Name): $message"
+            if ($message -notlike "*$($case.Expect)*" -or (Test-Path setups/update.json)) { throw "$($case.Name): not refused as expected" }
+          }
+          $env:UPDATE_SIGNING_KEY = $key
+          ./installer/sign-update.ps1 -SetupsDir setups -Version 9.9.9 -ProductFile key/product.json
+          if (-not (Test-Path setups/update.json.sig)) { throw 'no signature' }
+
+      - name: Upload (only for the test builds of this run)
+        uses: actions/upload-artifact@v7
+        with:
+          name: update-test-key
+          path: key
+          if-no-files-found: error
+          retention-days: 3
+
+  update-build:
+    name: Update test - build ${{ matrix.version }}
+    needs: update-key
+    runs-on: windows-latest
+    timeout-minutes: 40
+    strategy:
+      matrix:
+        include:
+          # installer/tests/migrations: none; one that works; that one, one that damages the data and one that fails
+          - version: 0.8.101
+            migrations: ''
+          - version: 0.8.102
+            migrations: UpdateTest1
+          - version: 0.8.103
+            migrations: UpdateTest
+    defaults:
+      run:
+        shell: pwsh
+
+    steps:
+      - name: Check out
+        uses: actions/checkout@v7
+
+      - name: Set up .NET 10
+        uses: actions/setup-dotnet@v6
+        with:
+          dotnet-version: 10.0.x
+
+      - name: Download the key
+        uses: actions/download-artifact@v8
+        with:
+          name: update-test-key
+          path: key
+
+      - name: Publish
+        run: |
+          $version = @('--configuration', 'Release', '--runtime', 'win-x64', '-p:Version=${{ matrix.version }}', '-p:TestMigrations=${{ matrix.migrations }}')
+          $single = @('--self-contained', '-p:PublishSingleFile=true', '-p:IncludeNativeLibrariesForSelfExtract=true')
+          New-Item -ItemType Directory -Force dist | Out-Null
+          foreach ($app in 'Gym.Api', 'Gym.Admin', 'Gym.Reception', 'Gym.Cafeteria', 'Gym.Updater') {
+            $how = switch ($app) { 'Gym.Updater' { @() } 'Gym.Api' { $single[0..1] } default { $single } }
+            dotnet publish "src/$app/$app.csproj" @version @how --output "publish/$app"
+            if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+            Copy-Item "publish/$app/$app.exe" dist/
+          }
+
+      - name: Cache downloads
+        uses: actions/cache@v6
+        with:
+          path: artifacts/downloads
+          key: installer-downloads-${{ hashFiles('installer/downloads.json') }}
+
+      - name: Month (cache key of the Visual C++ redistributable)
+        id: month
+        run: '"month=$(Get-Date -Format yyyy-MM)" | Add-Content $env:GITHUB_OUTPUT'
+
+      - name: Cache the Visual C++ redistributable
+        uses: actions/cache@v6
+        with:
+          path: artifacts/vcredist
+          key: vcredist-x64-${{ steps.month.outputs.month }}
+
+      - name: Build the setups
+        run: >
+          ./installer/build-installers.ps1 -ExesDir dist -OutDir artifacts/installers
+          -Version ${{ matrix.version }} -ProductFile key/product.json -FastCompression
+
+      - name: Upload setups
+        uses: actions/upload-artifact@v7
+        with:
+          name: update-test-${{ matrix.version }}
+          path: artifacts/installers/*.exe
+          compression-level: 0
+          if-no-files-found: error
+          retention-days: 3
+
+  update-test:
+    name: Update test (Windows)
+    needs: [update-key, update-build]
+    runs-on: windows-latest
+    timeout-minutes: 80
+    defaults:
+      run:
+        shell: pwsh
+
+    steps:
+      - name: Check out
+        uses: actions/checkout@v7
+
+      - name: Download the key
+        uses: actions/download-artifact@v8
+        with:
+          name: update-test-key
+          path: artifacts/update
+
+      - name: Download 0.8.101
+        uses: actions/download-artifact@v8
+        with:
+          name: update-test-0.8.101
+          path: artifacts/update/0.8.101
+
+      - name: Download 0.8.102
+        uses: actions/download-artifact@v8
+        with:
+          name: update-test-0.8.102
+          path: artifacts/update/0.8.102
+
+      - name: Download 0.8.103
+        uses: actions/download-artifact@v8
+        with:
+          name: update-test-0.8.103
+          path: artifacts/update/0.8.103
+
+      - name: Download the released v0.8.0
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release download v0.8.0 --repo $env:GITHUB_REPOSITORY --dir artifacts/v0.8.0
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          foreach ($line in Get-Content artifacts/v0.8.0/SHA256SUMS.txt | Where-Object { $_.Trim() }) {
+            $hash, $name = $line -split '\s+', 2
+            if ((Get-FileHash "artifacts/v0.8.0/$name").Hash -ne $hash) { throw "$name does not match SHA256SUMS.txt" }
+            Write-Host "$name OK"
+          }
+
+      - name: Update by hand, by the button, killed, refused, failed and back
+        timeout-minutes: 70
+        run: |
+          $logs = Join-Path $PWD 'artifacts/update-logs'
+          New-Item -ItemType Directory -Force -Path $logs | Out-Null
+          $watchdog = Start-Process pwsh -WindowStyle Hidden -PassThru -ArgumentList @('-NoProfile', '-File',
+              (Join-Path $PWD 'installer/tests/smoke-watchdog.ps1'), '-WatchPid', $PID, '-LogDir', "`"$logs`"", '-Minutes', '62')
+          try {
+              ./installer/tests/update-smoke.ps1 -SetupsDir artifacts/update -OldDir artifacts/v0.8.0 -Key artifacts/update/update-key.pem -LogDir $logs
+          } finally {
+              Stop-Process -Id $watchdog.Id -Force -ErrorAction SilentlyContinue
+          }
+
+      - name: Upload update logs
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: update-logs
+          path: artifacts/update-logs
+          if-no-files-found: warn
+          retention-days: 14
+
+  # The owner's step: it waits for an approval (environment "release" with the owner as required reviewer; it also holds
+  # the signing key). Without both nothing is published. Prerelease tags (v0.9.0-rc1) get no update list: no gym takes them.
+  sign:
+    name: Sign the update (owner's approval)
+    if: startsWith(github.ref, 'refs/tags/v') && !contains(github.ref_name, '-')
+    needs: [installers, install-smoke, integration, update-test]
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    environment: release
+    permissions:
+      contents: read
+      actions: read
+    defaults:
+      run:
+        shell: pwsh
+
+    steps:
+      - name: The approval step is switched on
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          $rules = gh api "repos/$env:GITHUB_REPOSITORY/environments/release" --jq '[.protection_rules[]?.type] | join(" ")'
+          if ($LASTEXITCODE -ne 0 -or "$rules" -notmatch 'required_reviewers') {
+            throw 'Not published: the environment "release" has no required reviewer, so nobody approved this release. See docs/PLAN.md "One-press update", "The key and the approval".'
+          }
+
+      - name: Check out
+        uses: actions/checkout@v7
+
+      - name: Download setups
+        uses: actions/download-artifact@v8
+        with:
+          name: titanfit-installers
+          path: release
+
+      - name: Sign
+        env:
+          UPDATE_SIGNING_KEY: ${{ secrets.UPDATE_SIGNING_KEY }}
+          TAG: ${{ github.ref_name }}
+        run: ./installer/sign-update.ps1 -SetupsDir release -Version ($env:TAG -replace '^v', '')
+
+      - name: Upload the update list
+        uses: actions/upload-artifact@v7
+        with:
+          name: titanfit-update-list
+          path: release/update.json*
+          if-no-files-found: error
+          retention-days: 14
+
   release:
     name: GitHub Release
-    if: startsWith(github.ref, 'refs/tags/v')
-    needs: [installers, install-smoke]
+    if: >-
+      always() && startsWith(github.ref, 'refs/tags/v')
+      && needs.installers.result == 'success' && needs.install-smoke.result == 'success'
+      && needs.integration.result == 'success' && needs.update-test.result == 'success'
+      && (needs.sign.result == 'success' || (needs.sign.result == 'skipped' && contains(github.ref_name, '-')))
+    needs: [installers, install-smoke, integration, update-test, sign]
     runs-on: ubuntu-latest
     timeout-minutes: 10
     permissions:
@@ -429,12 +692,25 @@ jobs:
           name: titanfit-installers
           path: release
 
+      - name: Download the signed update list
+        if: ${{ !contains(github.ref_name, '-') }}
+        uses: actions/download-artifact@v8
+        with:
+          name: titanfit-update-list
+          path: release
+
       - name: Create or update the release
         env:
           GH_TOKEN: ${{ github.token }}
           TAG: ${{ github.ref_name }}
         run: |
           ls -l release
+          case "$TAG" in
+            *-*) ;;
+            *) if [ ! -s release/update.json ] || [ ! -s release/update.json.sig ]; then
+                 echo "::error::Not published: the release has no signed update list (docs/PLAN.md, One-press update)."; exit 1
+               fi ;;
+          esac
           if gh release view "$TAG" --repo "$GITHUB_REPOSITORY" > /dev/null 2>&1; then
             gh release upload "$TAG" release/* --repo "$GITHUB_REPOSITORY" --clobber
           else

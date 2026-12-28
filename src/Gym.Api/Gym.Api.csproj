@@ -16,6 +16,7 @@
     <ProjectReference Include="..\Gym.Domain\Gym.Domain.csproj" />
     <ProjectReference Include="..\Gym.Contracts\Gym.Contracts.csproj" />
     <ProjectReference Include="..\Gym.Infrastructure\Gym.Infrastructure.csproj" />
+    <ProjectReference Include="..\Gym.Updates\Gym.Updates.csproj" />
   </ItemGroup>
 
   <ItemGroup>

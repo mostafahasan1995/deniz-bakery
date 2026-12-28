@@ -36,7 +36,7 @@ public sealed class AuthTests(ApiFactory fx) : IClassFixture<ApiFactory>
     [
         "/health", "/api/auth/login", "/api/setup/status", "/api/setup/admin", "/api/exchange-rates/reminder",
         "/api/attendance/kiosk/punch", "/api/attendance/kiosk/today", "/api/attendance/kiosk/fingerprints",
-        "/api/attendance/kiosk/staff/{id:int}/photo",
+        "/api/attendance/kiosk/staff/{id:int}/photo", "/api/updates/station/{name}",
     ];
 
     [Fact]
@@ -158,14 +158,14 @@ public sealed class AuthTests(ApiFactory fx) : IClassFixture<ApiFactory>
         Assert.False(trainer.CanLogIn);
         Assert.Null(trainer.Username);
         Assert.Equal("0933111222", trainer.Phone);
-        // H2: a login needs no role; what it may do comes from his position (the Trainer: nothing) and his overrides.
+        // H2: a login needs no role; what it may do comes from his position (the Trainer: only the update button) and his overrides.
         var withLogin = await admin.UpdateStaffAsync(trainer.Id, new UpdateStaffRequest(trainer.FullName, StaffType.ClubTrainer, Username: "coach.rami"));
         Assert.False(withLogin.CanLogIn); // no password yet
         Assert.Null(withLogin.Role);
         await admin.ResetStaffPasswordAsync(trainer.Id, "coach-test-pass");
         var coach = fx.Anonymous();
         var login = await coach.LoginAsync("coach.rami", "coach-test-pass");
-        Assert.Equal(AccessDto.None.Permissions, login.Access!.Permissions);
+        Assert.Equal([PermissionNames.SystemUpdate], login.Access!.Permissions);
         await AssertForbiddenAsync(() => coach.SearchMembersAsync());
 
         // The role of the old Staff screen is a label only now: Reception gives him nothing by itself.

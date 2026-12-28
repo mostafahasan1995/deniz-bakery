@@ -125,6 +125,14 @@ internal sealed class StationLive : ILiveConnection
             }
         };
         source.PermissionsChanged += e => HoldIf(Current(), () => PermissionsChanged?.Invoke(e));
+        source.UpdateStarting += e =>
+        {
+            // Nothing to pull first: the server goes away in a moment.
+            if (Current())
+            {
+                UpdateStarting?.Invoke(e);
+            }
+        };
         source.SyncChanged += e =>
         {
             if (!Current())
@@ -175,6 +183,8 @@ internal sealed class StationLive : ILiveConnection
     public event Action<PunchDto>? StaffPunched;
 
     public event Action<PermissionsChangedEvent>? PermissionsChanged;
+
+    public event Action<UpdateStartingEvent>? UpdateStarting;
 
     public event Action<LiveStatus>? StatusChanged;
 

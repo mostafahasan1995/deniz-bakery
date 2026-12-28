@@ -15,6 +15,7 @@ using Gym.UI.Controls;
 using Gym.UI.Hardware;
 using Gym.UI.Shell;
 using Gym.UI.Station;
+using Gym.UI.Updates;
 
 namespace Gym.Reception.Pages;
 
@@ -23,7 +24,7 @@ namespace Gym.Reception.Pages;
 /// member type and plan, then Save creates the member with the first payment (and the private training service for a
 /// private trainer) and shows the member QR. The raw scan text stays in the scan box only; nothing of it is stored.
 /// </summary>
-public partial class NewMemberPage : PageView
+public partial class NewMemberPage : PageView, IUnfinishedWork
 {
     /// <summary>A made-up scan for the smoke screenshots (no real person).</summary>
     internal const string SampleScan = "نور|خالد|المصري|هالة|14/03/1999|دمشق|01234567890";
@@ -73,6 +74,11 @@ public partial class NewMemberPage : PageView
         ShowScanStatus();
         ShowFingerprint();
     }
+
+    /// <summary>Something was typed, scanned or photographed, and the member is not saved yet.</summary>
+    public bool HasUnfinishedWork =>
+        saved is null && (photo is not null || pendingFinger is not null
+            || new[] { ScanBox, FirstBox, FatherBox, LastBox, MotherBox, BirthDateBox, BirthPlaceBox, NationalNoBox, phone.Box }.Any(box => box.Text.Length > 0));
 
     public override async Task OnShownAsync(CancellationToken cancellationToken)
     {

@@ -3,7 +3,8 @@
 ; Silent: TitanFit-Station-Setup-x.y.z.exe /VERYSILENT /SUPPRESSMSGBOXES /NORESTART /COMPONENTS="reception,cafeteria"
 ;         /SERVERURL=http://SERVER-PC:5080 [/LOG=file]
 ; Exit code 1 = invalid /SERVERURL, 7 = no app chosen, 21 = station.json could not be written,
-; 22 = the Visual C++ runtime for the Reception camera could not be installed (the apps are installed).
+; 22 = the Visual C++ runtime for the Reception camera could not be installed (the apps are installed),
+; 23 = the updater service could not be registered (the apps are installed, but this PC would not update by itself).
 ; With the Reception app it installs the bundled Visual C++ v14 x64 runtime (vc_redist.x64.exe /install /quiet /norestart)
 ; when it is missing or older, for OpenCV (the camera). The setup log says what it did ("VC++ runtime x64: ...").
 ; Uninstall: the dialog (common.iss) offers "Also delete all gym data", unchecked. Silent: unins00N.exe /VERYSILENT
@@ -21,6 +22,9 @@
 #endif
 #ifndef BrandDir
   #error Define BrandDir: the folder with the wizard images and titanfit.ico
+#endif
+#ifndef SetupCompression
+  #define SetupCompression "lzma2/max"
 #endif
 #ifndef VCRedistVersion
   #error Define VCRedistVersion: the file version of PayloadDir\vc_redist.x64.exe, e.g. 14.44.35211.0
@@ -46,7 +50,7 @@ ArchitecturesAllowed=x64compatible
 ArchitecturesInstallIn64BitMode=x64compatible
 MinVersion=10.0
 OutputBaseFilename=TitanFit-Station-Setup-{#AppVersion}
-Compression=lzma2/max
+Compression={#SetupCompression}
 SolidCompression=yes
 LZMAUseSeparateProcess=yes
 WizardStyle=modern dark
@@ -113,6 +117,8 @@ en.InvalidServerUrl=The server address "%1" is not valid.%n%nUse the form http:/
 ar.InvalidServerUrl=عنوان الخادم "%1" غير صالح.%n%nاستخدم الشكل http://SERVER-PC:5080: http أو https، ثم اسم الجهاز أو عنوان IP، ثم منفذ اختياري، بدون مسار.
 en.ServerUnreachable=The server %1 does not answer right now.%n%nInstall anyway? The apps connect as soon as the server runs and this PC can reach it.
 ar.ServerUnreachable=الخادم %1 لا يستجيب الآن.%n%nهل تريد التثبيت على أي حال؟ تتصل التطبيقات عندما يعمل الخادم ويستطيع هذا الجهاز الوصول إليه.
+en.UpdaterFailed=The updater service could not be registered, so this PC will not update by itself. The apps work. Run this setup again.
+ar.UpdaterFailed=تعذر تسجيل خدمة التحديث، لذلك لن يُحدَّث هذا الجهاز تلقائيًا. التطبيقات تعمل. شغّل هذا الإعداد مرة أخرى.
 en.ConfigFailed=The station settings %1 could not be written (error %2).
 ar.ConfigFailed=تعذرت كتابة إعدادات المحطة %1 (الخطأ %2).
 en.StatusVCRuntime=Installing the Microsoft Visual C++ runtime for the camera...
@@ -147,8 +153,19 @@ Source: "scripts\station-config.ps1"; DestDir: "{app}\Setup"; Flags: ignoreversi
 Source: "scripts\station-wipe.ps1"; DestDir: "{app}\Setup"; Flags: ignoreversion
 Source: "scripts\close-apps.ps1"; DestDir: "{app}\Setup"; Flags: ignoreversion sharedfile uninsnosharedfileprompt
 Source: "{#BrandDir}\titanfit.ico"; DestDir: "{app}\Setup"; Flags: ignoreversion sharedfile uninsnosharedfileprompt
+Source: "scripts\updater-service.ps1"; DestDir: "{app}\Setup"; Flags: ignoreversion sharedfile uninsnosharedfileprompt
+Source: "{#PayloadDir}\product.json"; DestDir: "{app}\Setup"; Flags: ignoreversion sharedfile uninsnosharedfileprompt
+Source: "{#PayloadDir}\Gym.Updater.exe"; DestDir: "{app}\Updater"; Flags: ignoreversion sharedfile uninsnosharedfileprompt
+; This setup itself: a later update that does not work goes back to it (docs/PLAN.md "One-press update").
+Source: "{srcexe}"; DestDir: "{app}\Updates\station\installed"; DestName: "setup.exe"; Flags: external ignoreversion; Check: IsNotTheKeptSetup
 ; Microsoft Visual C++ v14 x64 runtime installer (signature checked in CI): only unpacked when it must run.
 Source: "{#PayloadDir}\vc_redist.x64.exe"; DestDir: "{tmp}"; Flags: dontcopy
+
+[UninstallDelete]
+; The updater's downloads, logs and kept setup.
+Type: filesandordirs; Name: "{app}\Updates\station"
+Type: files; Name: "{app}\Updates\lock"
+Type: dirifempty; Name: "{app}\Updates"
 
 [Icons]
 Name: "{group}\TitanFit Reception"; Filename: "{app}\Reception\Gym.Reception.exe"; IconFilename: "{app}\Setup\titanfit.ico"; Components: reception
@@ -175,6 +192,8 @@ var
   ServerPage: TInputQueryWizardPage;
   ConfigureRan: Boolean;
   ConfigOk: Boolean;
+  UpdaterStopped: Boolean;
+  UpdaterFailed: Boolean;
   VCRuntimeFailed: Boolean;
   VCRuntimeRestart: Boolean;
 
@@ -353,6 +372,8 @@ begin
   if WizardIsComponentSelected('cafeteria') then
     Files := Files + ',Cafeteria\Gym.Cafeteria.exe';
   ExtractTemporaryFile('close-apps.ps1');
+  UpdaterStopped := True;
+  StopUpdater;
   CloseOwnApps(Files);
 end;
 
@@ -487,6 +508,17 @@ begin
   ConfigOk := (Code = 0);
   if not ConfigOk then
     SuppressibleMsgBox(FmtMessage(CustomMessage('ConfigFailed'), [StationConfigPath, IntToStr(Code)]), mbError, MB_OK, IDOK);
+  UpdaterStopped := False;
+  UpdaterFailed := RunPowerShellScript(ExpandConstant('{app}\Setup\updater-service.ps1'), '-Action install') <> 0;
+  if UpdaterFailed then
+    SuppressibleMsgBox(CustomMessage('UpdaterFailed'), mbError, MB_OK, IDOK);
+end;
+
+{ Cancelled or failed after the updater was stopped: start it again. }
+procedure DeinitializeSetup;
+begin
+  if UpdaterStopped then
+    StartUpdater;
 end;
 
 { vc_redist.x64.exe answered 3010: the finished page asks to restart Windows (a silent /NORESTART install does not). }
@@ -503,7 +535,9 @@ begin
   if ConfigureRan and not ConfigOk then
     Result := 21
   else if VCRuntimeFailed then
-    Result := 22;
+    Result := 22
+  else if UpdaterFailed then
+    Result := 23;
 end;
 
 { Uninstall: the dialog with "Also delete all gym data" (unchecked), or the silent switches (common.iss). }
@@ -523,6 +557,7 @@ begin
       CloseOwnApps('Reception\Gym.Reception.exe,Cafeteria\Gym.Cafeteria.exe,Admin\Gym.Admin.exe')
     else
       CloseOwnApps('Reception\Gym.Reception.exe,Cafeteria\Gym.Cafeteria.exe');
+    RunPowerShellScript(ExpandConstant('{app}\Setup\updater-service.ps1'), '-Action remove -Role station');
     if UninstallWipeData then
       UninstallWipeCode := RunPowerShellScript(ExpandConstant('{app}\Setup\station-wipe.ps1'), '');
   end

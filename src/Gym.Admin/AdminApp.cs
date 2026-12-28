@@ -58,6 +58,7 @@ internal static class AdminApp
             new("backups-failed", "backups", _ => Task.CompletedTask),
             new("settings-rules", "settings", view => Open(() => ((SettingsPage)view).ShowSectionForSmoke(SettingsSection.Rules))),
             new("settings-system", "settings", view => Open(() => ((SettingsPage)view).ShowSectionForSmoke(SettingsSection.System))),
+            new("settings-updates", "settings", view => ((SettingsPage)view).ShowUpdatesForSmokeAsync()),
 
             // HR (H1): the HR pages' dialogs and states.
             .. AdminHr.SmokeStates,

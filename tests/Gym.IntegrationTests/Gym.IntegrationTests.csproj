@@ -29,6 +29,12 @@
     <ProjectReference Include="..\..\src\Gym.Client\Gym.Client.csproj" />
     <ProjectReference Include="..\..\src\Gym.Infrastructure\Gym.Infrastructure.csproj" />
     <ProjectReference Include="..\..\src\Gym.Station\Gym.Station.csproj" />
+    <ProjectReference Include="..\..\src\Gym.Updates\Gym.Updates.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <!-- Made-up releases signed with a throwaway key. -->
+    <Compile Include="..\Gym.Tests\Updates\TestRelease.cs" Link="Updates\TestRelease.cs" />
   </ItemGroup>
 
 </Project>

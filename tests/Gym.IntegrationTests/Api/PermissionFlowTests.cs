@@ -69,7 +69,7 @@ public sealed class PermissionFlowTests(ApiFactory fx) : IClassFixture<ApiFactor
         var administrator = sets.Single(p => p.Code == PositionCodes.Administrator);
         Assert.True(administrator.IsAdministrator);
         Assert.Equal(PermissionCatalog.Names, administrator.Permissions);
-        Assert.Empty(sets.Single(p => p.Code == PositionCodes.Trainer).Permissions);
+        Assert.Equal([PermissionNames.SystemUpdate], sets.Single(p => p.Code == PositionCodes.Trainer).Permissions);
         Assert.Equal(PermissionCatalog.All.Count, (await admin.GetPermissionCatalogAsync()).Count);
 
         var refused = await Assert.ThrowsAsync<GymApiException>(() =>
@@ -98,7 +98,7 @@ public sealed class PermissionFlowTests(ApiFactory fx) : IClassFixture<ApiFactor
         Assert.Null(staff.Role);
         var client = fx.Anonymous();
         var login = await client.LoginAsync(username, ApiFactory.StaffPassword);
-        Assert.Empty(login.Access!.Permissions);
+        Assert.Equal([PermissionNames.SystemUpdate], login.Access!.Permissions);
         await AssertForbiddenAsync(() => client.GetPayrollsAsync());
 
         try
@@ -165,7 +165,7 @@ public sealed class PermissionFlowTests(ApiFactory fx) : IClassFixture<ApiFactor
         Assert.Equal(HttpStatusCode.Unauthorized, (await Assert.ThrowsAsync<GymApiException>(() => boss.GetMeAsync())).StatusCode);
         var again = await fx.Anonymous().LoginAsync(username, ApiFactory.StaffPassword);
         Assert.Null(again.Staff.Role);
-        Assert.Empty(again.Access!.Permissions);
+        Assert.Equal([PermissionNames.SystemUpdate], again.Access!.Permissions);
 
         // The owner is the last administrator: he cannot leave the Administrator position.
         var me = await admin.GetMeAsync();

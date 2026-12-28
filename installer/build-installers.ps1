@@ -12,6 +12,9 @@
     - The Station setup bundles Microsoft's vc_redist.x64.exe (for OpenCV, the Reception camera), downloaded from the
       permalink in downloads.json into -VCRedistDir (cached by the workflow). Microsoft publishes no stable hash for it,
       so it is accepted only with a valid Authenticode signature by Microsoft Corporation and an x64 14.x version.
+    - installer/product.json (docs/PLAN.md "One-press update") is what the updater knows about the product; -ProductFile
+      takes another one (CI: the update tests put a throwaway key in it). The ids and names in the setup scripts must match it.
+    - -Version and -FastCompression are for the update tests (other version numbers of the same code, built quickly).
     - The wizard images and the icon are rendered from src/Gym.UI (logo + font) by branding/make-branding.ps1.
 #>
 param(
@@ -20,7 +23,10 @@ param(
     [string]$Tag = '',
     [string]$DownloadDir = 'artifacts/downloads',
     [string]$VCRedistDir = 'artifacts/vcredist',
-    [string]$WorkDir = 'artifacts/installer-build'
+    [string]$WorkDir = 'artifacts/installer-build',
+    [string]$ProductFile = 'installer/product.json',
+    [string]$Version = '',
+    [switch]$FastCompression
 )
 
 $ErrorActionPreference = 'Stop'
@@ -35,6 +41,8 @@ $VCRedistDir = (Resolve-Path $VCRedistDir).Path
 $WorkDir = (Resolve-Path $WorkDir).Path
 $OutDir = (Resolve-Path $OutDir).Path
 $ExesDir = (Resolve-Path $ExesDir).Path
+$ProductFile = (Resolve-Path $ProductFile).Path
+$product = Get-Content -Raw $ProductFile | ConvertFrom-Json
 $pins = Get-Content -Raw (Join-Path $PSScriptRoot 'downloads.json') | ConvertFrom-Json
 
 function Write-Step([string]$Text) { Write-Host "`n=== $Text" }
@@ -117,6 +125,7 @@ function Get-SignedVCRedist($Pin) {
 Write-Step 'Version'
 [xml]$props = Get-Content -Raw (Join-Path $repo 'Directory.Build.props')
 $version = @($props.Project.PropertyGroup | ForEach-Object { $_.Version } | Where-Object { $_ })[0]
+if ($PSBoundParameters.ContainsKey('Version')) { $version = $PSBoundParameters.Version }
 if ($version -notmatch '^\d+\.\d+\.\d+$') { throw "Directory.Build.props: <Version> must be x.y.z, found '$version'." }
 $setupVersion = $version
 if ($Tag) {
@@ -129,6 +138,29 @@ if ($Tag) {
 $fileVersion = "$version.0"
 Write-Host "Setup version $setupVersion (file version $fileVersion)"
 if ($env:GITHUB_OUTPUT) { "version=$setupVersion" | Add-Content $env:GITHUB_OUTPUT }
+
+# --- product.json is the one place for the updater: the setups must carry the same ids and names ----------------
+Write-Step "Product file: $($product.name) ($($product.id)), $(@($product.publicKeys).Count) public key(s)"
+$texts = @{
+    server = (Get-Content -Raw (Join-Path $PSScriptRoot 'server.iss')) + (Get-Content -Raw (Join-Path $PSScriptRoot 'scripts\server-setup.ps1'))
+    station = Get-Content -Raw (Join-Path $PSScriptRoot 'station.iss')
+}
+$expected = @{
+    server = @("AppId={$($product.server.appId)", "OutputBaseFilename=$($product.server.setupName)-", "'$($product.server.service)'", "'$($product.server.databaseService)'",
+        "CREATE DATABASE $($product.server.database) OWNER $($product.server.databaseOwner)", "DefaultDirName={autopf}\$($product.appFolder)", "{commonappdata}\$($product.dataFolder)")
+    station = @("AppId={$($product.station.appId)", "OutputBaseFilename=$($product.station.setupName)-", "DefaultDirName={autopf}\$($product.appFolder)", "{commonappdata}\$($product.dataFolder)")
+}
+foreach ($role in 'server', 'station') {
+    foreach ($text in $expected[$role]) {
+        if (-not $texts[$role].Contains($text)) { throw "installer/product.json and the $role setup differ: '$text' is not in its scripts." }
+    }
+    foreach ($app in $product.$role.apps) {
+        if (-not $texts[$role].Contains($app)) { throw "installer/product.json: the $role setup does not install $app." }
+    }
+}
+if (@($product.publicKeys).Count -eq 0) {
+    Write-Host '::warning::installer/product.json has no public key: this build cannot take updates (docs/PLAN.md "One-press update").'
+}
 
 # --- Setup scripts: they run on Windows PowerShell 5.1 on the gym PCs, so parse them with it ---------------------
 Write-Step 'Check the setup scripts (Windows PowerShell 5.1 parser)'
@@ -153,11 +185,12 @@ Write-Step 'Payload'
 $payload = Join-Path $WorkDir 'payload'
 if (Test-Path $payload) { Remove-Item $payload -Recurse -Force }
 New-Item -ItemType Directory -Path $payload | Out-Null
-foreach ($app in 'Gym.Api', 'Gym.Admin', 'Gym.Reception', 'Gym.Cafeteria') {
+foreach ($app in 'Gym.Api', 'Gym.Admin', 'Gym.Reception', 'Gym.Cafeteria', 'Gym.Updater') {
     $exe = Join-Path $ExesDir "$app.exe"
     if (-not (Test-Path $exe)) { throw "Missing $exe (from the titanfit-exes artifact)" }
     Copy-Item $exe $payload
 }
+Copy-Item $ProductFile (Join-Path $payload 'product.json')
 
 $zip = Get-VerifiedDownload $pins.postgresql
 $tar = Join-Path $env:SystemRoot 'System32\tar.exe'   # bsdtar reads zip files (Git's GNU tar does not)
@@ -225,13 +258,14 @@ Write-Host "Using $iscc ($((Get-Item $iscc).VersionInfo.ProductVersion))"
 Get-ChildItem $OutDir -File | Remove-Item -Force
 $defines = @("/DAppVersion=$setupVersion", "/DFileVersion=$fileVersion", "/DPayloadDir=$payload", "/DBrandDir=$brand",
     "/DRepoDir=$repo", "/DVCRedistVersion=$($vcRedist.Version)", "/O$OutDir")
+if ($FastCompression) { $defines += '/DSetupCompression=lzma2/fast' }
 foreach ($script in 'server', 'station') {
     Write-Step "Compile $script.iss"
     Invoke-Checked $iscc (@('/Qp') + $defines + @((Join-Path $PSScriptRoot "$script.iss")))
 }
 
 Write-Step 'Output'
-$setups = Get-ChildItem $OutDir -Filter 'TitanFit-*-Setup-*.exe'
+$setups = @(foreach ($role in 'server', 'station') { Get-Item (Join-Path $OutDir "$($product.$role.setupName)-$setupVersion.exe") })
 if ($setups.Count -ne 2) { throw "Expected 2 setups in $OutDir, found $($setups.Count)" }
 $setups | ForEach-Object { '{0}  {1}' -f (Get-FileHash $_.FullName -Algorithm SHA256).Hash.ToLowerInvariant(), $_.Name } |
     Set-Content (Join-Path $OutDir 'SHA256SUMS.txt') -Encoding ascii

@@ -4,8 +4,10 @@ using Gym.Api.Backups;
 using Gym.Api.Discovery;
 using Gym.Api.Endpoints;
 using Gym.Api.Live;
+using Gym.Api.Updates;
 using Gym.Infrastructure.Backups;
 using Gym.Infrastructure.Storage;
+using Gym.Updates;
 using Microsoft.Extensions.Hosting.WindowsServices;
 
 // Configuration (appsettings.json, then environment variables such as ConnectionStrings__Gym):
@@ -16,6 +18,8 @@ using Microsoft.Extensions.Hosting.WindowsServices;
 //   Jwt:LifetimeHours            login lifetime (default 12)
 //   Backup:ScheduleEnabled       the daily database backup (default true); the admin's backup settings are in
 //                                Storage:DataPath/backup-settings.json. Backup:PgDumpPath overrides where pg_dump is.
+//   Updates:ScheduleEnabled      the daily look for a new release (default true); the gym's choices are in
+//                                Storage:DataPath/update-settings.json
 // The server installer writes the machine values (connection string, data path) to %ProgramData%\TitanFit\server.json.
 var builder = WebApplication.CreateBuilder(new WebApplicationOptions
 {
@@ -39,6 +43,14 @@ builder.Services.AddSingleton<LiveUpdates>();
 builder.Services.AddSingleton<WriteGate>();
 builder.Services.AddOpenApi();
 
+// The one-press update: looks for signed releases, starts the updater, gives the stations their setup.
+builder.Services.Configure<UpdateOptions>(builder.Configuration.GetSection(UpdateOptions.SectionName));
+builder.Services.AddSingleton(TimeProvider.System);
+builder.Services.AddSingleton<IUpdateTask, WindowsUpdateTask>();
+builder.Services.AddSingleton<UpdateHold>();
+builder.Services.AddSingleton<UpdateCenter>();
+builder.Services.AddHostedService<UpdateScheduler>();
+
 // H2: the server's stable id and the LAN discovery answer on UDP 5081.
 builder.Services.AddSingleton<ServerIdentity>();
 builder.Services.AddSingleton<DiscoveryResponder>();
@@ -52,6 +64,10 @@ if (app.Environment.IsDevelopment())
     app.MapOpenApi().AllowAnonymous();
     app.UseSwaggerUI(options => options.SwaggerEndpoint("/openapi/v1.json", "TitanFit API"));
 }
+
+// First of all: while a new version is tried, only /health answers.
+var hold = app.Services.GetRequiredService<UpdateHold>();
+app.Use((context, next) => hold.InvokeAsync(context, () => next(context)));
 
 app.UseAuthentication();
 app.UseAuthorization();

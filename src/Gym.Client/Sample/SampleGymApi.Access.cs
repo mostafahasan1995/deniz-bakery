@@ -222,9 +222,9 @@ public sealed partial class SampleGymApi
                 PositionCodes.Supervisor =>
                 [
                     PermissionNames.AppAdmin, PermissionNames.Dashboard, PermissionNames.Reports, PermissionNames.ReportsWeekly,
-                    PermissionNames.Attendance, PermissionNames.Schedule, PermissionNames.Leave,
+                    PermissionNames.Attendance, PermissionNames.Schedule, PermissionNames.Leave, PermissionNames.SystemUpdate,
                 ],
-                _ => [],
+                _ => [PermissionNames.SystemUpdate],
             };
         }
 

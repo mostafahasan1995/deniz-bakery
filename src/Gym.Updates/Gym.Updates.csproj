@@ -1,0 +1,18 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <!-- One-press updates: the signed manifest, the download, the update steps and the rollback. No gym code in here:
+         everything that names this product comes from installer/product.json. Shared by Gym.Api, Gym.Updater and the apps. -->
+    <IsAotCompatible>true</IsAotCompatible>
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <InternalsVisibleTo Include="Gym.Api" />
+    <InternalsVisibleTo Include="Gym.Updater" />
+    <InternalsVisibleTo Include="Gym.IntegrationTests" />
+    <InternalsVisibleTo Include="Gym.Tests" />
+  </ItemGroup>
+
+</Project>

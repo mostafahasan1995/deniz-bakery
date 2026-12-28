@@ -25,4 +25,9 @@
     <InternalsVisibleTo Include="Gym.Tests" />
   </ItemGroup>
 
+  <!-- Only the update test builds of build.yml set this (e.g. "UpdateTestGood"): extra migrations from installer/tests/migrations. -->
+  <ItemGroup Condition="'$(TestMigrations)' != ''">
+    <Compile Include="..\..\installer\tests\migrations\$(TestMigrations)*.cs" />
+  </ItemGroup>
+
 </Project>

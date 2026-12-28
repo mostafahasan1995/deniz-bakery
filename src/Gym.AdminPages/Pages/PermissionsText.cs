@@ -185,6 +185,10 @@ public static class PermissionHelp
     public static LocalText Permissions { get; } = new(
         "This page: the positions' permissions and each person's own changes.", "هذه الصفحة: صلاحيات الوظائف والتعديلات الخاصة بكل شخص.");
 
+    public static LocalText SystemUpdate { get; } = new(
+        "The update button in all apps: moves the server and every PC to the new version.",
+        "زر التحديث في كل البرامج: ينقل الخادم وكل الأجهزة إلى النسخة الجديدة.");
+
     public static LocalText Staff { get; } = new(
         "Staff, logins, passwords, ratings, HR data, cards, fingerprints and extra fields.", "الموظفون وحسابات الدخول وكلمات المرور والتقييمات وبيانات الموارد البشرية والبطاقات والبصمات والحقول الإضافية.");
 
@@ -284,6 +288,7 @@ public static class PermissionHelp
         [PermissionNames.Backups] = Backups,
         [PermissionNames.Lists] = Lists,
         [PermissionNames.Permissions] = Permissions,
+        [PermissionNames.SystemUpdate] = SystemUpdate,
         [PermissionNames.Staff] = Staff,
         [PermissionNames.StaffDelete] = StaffDelete,
         [PermissionNames.Positions] = Positions,

@@ -95,6 +95,9 @@ public static class ErrorText
         ["shift_close_pending"] = SyncText.ShiftClosePendingShort,
         ["member_not_found"] = MemberNotFound,
         ["product_inactive"] = ProductInactive,
+        ["update_running"] = Updates.UpdateText.Running,
+        ["update_changed"] = Updates.UpdateText.Changed,
+        ["update_address_invalid"] = Updates.UpdateText.AddressInvalid,
     };
 
     /// <summary>The message for <paramref name="error"/> in <paramref name="language"/>.</summary>

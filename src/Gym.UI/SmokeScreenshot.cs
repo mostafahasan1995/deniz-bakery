@@ -313,6 +313,19 @@ public static class SmokeScreenshot
             host.Child = root;
         }
 
+        // The one-press update: the button, its question, and the notice on a station PC (first screen and login).
+        sample.SimulateUpdate("0.9.0");
+        await window.RefreshUpdateAsync().ConfigureAwait(true);
+        var updateError = await shell.ShowPageAsync(definition.Pages[0]).ConfigureAwait(true);
+        await CaptureAsync("update-button", updateError).ConfigureAwait(true);
+        _ = window.PressUpdateAsync();
+        await CaptureAsync("update-confirm", updateError).ConfigureAwait(true);
+        sample.SimulateUpdate(null);
+        await window.RefreshUpdateAsync().ConfigureAwait(true);
+        window.ShowStationNoticeForSmoke("0.9.0");
+        await CaptureAsync("update-notice", updateError).ConfigureAwait(true);
+        window.ShowStationNoticeForSmoke(null);
+
         // The control gallery and a dialog over the first page.
         var galleryError = await shell.ShowExtraAsync(GalleryText.Title, new ControlsGalleryPage(shell.Context)).ConfigureAwait(true);
         await CaptureAsync("controls", galleryError).ConfigureAwait(true);

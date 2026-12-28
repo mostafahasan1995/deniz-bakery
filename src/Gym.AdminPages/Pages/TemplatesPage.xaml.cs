@@ -9,6 +9,7 @@ using Gym.Domain;
 using Gym.UI;
 using Gym.UI.Controls;
 using Gym.UI.Shell;
+using Gym.UI.Updates;
 
 namespace Gym.Admin.Pages;
 
@@ -17,7 +18,7 @@ namespace Gym.Admin.Pages;
 /// per language (sections, bold, bullets, placeholders) with a live preview, save as a new version, the version
 /// history (view, restore one, restore the ready text), the document settings and the A4 print / PDF.
 /// </summary>
-public partial class TemplatesPage : PageView
+public partial class TemplatesPage : PageView, IUnfinishedWork
 {
     private readonly DispatcherTimer previewSoon = new() { Interval = TimeSpan.FromMilliseconds(300) };
     private IReadOnlyList<DocumentTemplateDto> templates = [];
@@ -57,6 +58,8 @@ public partial class TemplatesPage : PageView
         detail is { } d
         && (!TemplateEditing.Same(Editor.SectionsAr, d.SectionsAr) || !TemplateEditing.Same(Editor.SectionsEn, d.SectionsEn)
             || nameEn.Trim() != d.Template.NameEn || nameAr.Trim() != d.Template.NameAr);
+
+    public bool HasUnfinishedWork => IsDirty;
 
     public override async Task OnShownAsync(CancellationToken cancellationToken)
     {

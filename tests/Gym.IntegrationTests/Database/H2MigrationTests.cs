@@ -60,7 +60,9 @@ public sealed class H2MigrationTests : IAsyncLifetime
         Assert.Equal(receptionSet.Order(), (await NamesAsync(check, 2)).Order());
         Assert.Equal(PermissionNames.CashierDefaults.Order(), (await NamesAsync(check, 3)).Order());
         Assert.Empty(await NamesAsync(check, 1));
-        Assert.Empty(await NamesAsync(check, 4));
+        // The update button came later, for every position (UpdatePermission).
+        Assert.Equal([PermissionNames.SystemUpdate], await NamesAsync(check, 4));
+        Assert.Equal([PermissionNames.SystemUpdate], await NamesAsync(check, 5));
         // Every moved row has a change version (the trigger ran), so the stations download it.
         Assert.Equal(0, await check.Database.SqlQueryRaw<int>(
             "SELECT count(*)::int AS \"Value\" FROM position_permissions WHERE row_version = 0").SingleAsync());
@@ -71,9 +73,9 @@ public sealed class H2MigrationTests : IAsyncLifetime
         Assert.Empty(await OverridesAsync(check, 1));
         Assert.Empty(await OverridesAsync(check, 2));
         Assert.Empty(await OverridesAsync(check, 3));
-        Assert.Equal(receptionSet.Select(n => "+" + n).Order(), (await OverridesAsync(check, 4)).Order());
+        Assert.Equal(receptionSet.Where(IsH2).Select(n => "+" + n).Order(), (await OverridesAsync(check, 4)).Order());
         Assert.Equal(
-            PermissionNames.CashierDefaults.Select(n => "+" + n).Concat(receptionSet.Select(n => "-" + n)).Order(),
+            PermissionNames.CashierDefaults.Where(IsH2).Select(n => "+" + n).Concat(receptionSet.Where(IsH2).Select(n => "-" + n)).Order(),
             (await OverridesAsync(check, 5)).Order());
         Assert.Empty(await OverridesAsync(check, 6));
         Assert.Empty(await OverridesAsync(check, 7));
@@ -87,12 +89,14 @@ public sealed class H2MigrationTests : IAsyncLifetime
         Assert.Equal(receptionSet, (await permissions.AccessAsync(4)).Permissions.ToList());
         Assert.Equal(PermissionNames.CashierDefaults, (await permissions.AccessAsync(5)).Permissions);
         Assert.Equal(receptionSet, (await permissions.AccessAsync(2)).Permissions.ToList());
-        Assert.Empty((await permissions.AccessAsync(7)).Permissions);
+        Assert.Equal([PermissionNames.SystemUpdate], (await permissions.AccessAsync(7)).Permissions);
 
         // The old table is gone, and the initializer added nothing more (the positions existed).
         Assert.Equal(0, await check.Database.SqlQueryRaw<int>("SELECT count(*)::int AS \"Value\" FROM information_schema.tables WHERE table_name = 'role_permissions'").SingleAsync());
-        Assert.Equal(receptionSet.Count + PermissionNames.CashierDefaults.Count, await check.PositionPermissions.CountAsync());
+        Assert.Equal(receptionSet.Count + PermissionNames.CashierDefaults.Count + 2, await check.PositionPermissions.CountAsync());
     }
+
+    private static bool IsH2(string name) => name != PermissionNames.SystemUpdate;
 
     [Fact]
     public async Task A_new_database_gets_the_same_sets_from_the_initializer()
@@ -107,7 +111,8 @@ public sealed class H2MigrationTests : IAsyncLifetime
         var cashier = await check.Positions.SingleAsync(p => p.Code == PositionCodes.Cashier);
         Assert.Equal(PermissionNames.ReceptionistDefaults.Order(), (await NamesAsync(check, receptionist.Id)).Order());
         Assert.Equal(PermissionNames.CashierDefaults.Order(), (await NamesAsync(check, cashier.Id)).Order());
-        Assert.Equal(PermissionNames.ReceptionistDefaults.Count + PermissionNames.CashierDefaults.Count, await check.PositionPermissions.CountAsync());
+        var others = await check.Positions.CountAsync() - 3; // not the administrator, the receptionist and the cashier
+        Assert.Equal(PermissionNames.ReceptionistDefaults.Count + PermissionNames.CashierDefaults.Count + others, await check.PositionPermissions.CountAsync());
     }
 
     private static Task<List<string>> NamesAsync(GymDbContext db, int positionId) =>

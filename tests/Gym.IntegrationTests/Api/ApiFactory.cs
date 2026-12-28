@@ -1,5 +1,6 @@
 using System.Net;
 using Gym.Client;
+using Gym.Updates;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Mvc.Testing;
@@ -52,6 +53,13 @@ public sealed class ApiFactory : WebApplicationFactory<Program>, IAsyncLifetime
 
     public DateOnly Today => Time.Today;
 
+    /// <summary>The program folder of the updates (none in most tests: updates are off) and the version this server says it is.</summary>
+    internal string? UpdateAppPath { get; init; }
+
+    internal string? UpdateVersion { get; init; }
+
+    internal RecordedUpdateTask UpdateTask { get; } = new();
+
     protected override void ConfigureWebHost(IWebHostBuilder builder)
     {
         builder.UseEnvironment("Testing");
@@ -63,6 +71,10 @@ public sealed class ApiFactory : WebApplicationFactory<Program>, IAsyncLifetime
             ["Backup:ScheduleEnabled"] = "false",
             ["Backup:PgDumpPath"] = PgDump,
             ["Discovery:Enabled"] = "false", // H2: no UDP listener per test database
+            ["Updates:ScheduleEnabled"] = "false",
+            ["Updates:AppPath"] = UpdateAppPath,
+            ["Updates:Version"] = UpdateVersion,
+            ["Updates:StartDelaySeconds"] = "0",
         }));
         builder.ConfigureLogging(logging => logging.SetMinimumLevel(LogLevel.Warning));
         builder.ConfigureTestServices(services =>
@@ -70,6 +82,8 @@ public sealed class ApiFactory : WebApplicationFactory<Program>, IAsyncLifetime
             services.RemoveAll<GymClock>();
             services.AddSingleton(new GymClock(Time));
             services.AddSingleton<IStartupFilter, TestClientAddress>();
+            services.RemoveAll<IUpdateTask>();
+            services.AddSingleton<IUpdateTask>(UpdateTask);
         });
     }
 

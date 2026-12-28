@@ -48,6 +48,9 @@ public interface ILiveConnection : IAsyncDisposable
     /// <summary>Permissions changed (H2): reload the login's access (<c>GetMyAccessAsync</c>).</summary>
     event Action<PermissionsChangedEvent>? PermissionsChanged;
 
+    /// <summary>The server restarts with a new version in a moment (the update button was pressed).</summary>
+    event Action<UpdateStartingEvent>? UpdateStarting;
+
     /// <summary>Raised when <see cref="Status"/> changes.</summary>
     event Action<LiveStatus>? StatusChanged;
 
