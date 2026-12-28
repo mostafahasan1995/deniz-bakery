@@ -24,9 +24,9 @@ public static class CollectionLists
             CollectionsText.ByInto.Format(language, c.TakenBy, HrFormat.Name(c.ToBoxNameEn, c.ToBoxNameAr, language)),
             AccountingFormat.Pair(c.Taken, language).Replace(" · ", "\n", StringComparison.Ordinal),
             CollectionForm.DifferenceText(c, language).Replace(" · ", "\n", StringComparison.Ordinal),
-            AccountingFormat.IsBelowZero(c.Difference),
-            !c.Difference.IsZero,
-            c.Difference.IsZero && c.Lines.All(l => l.WasCounted),
+            c.Lines.Any(l => AccountingFormat.IsBelowZero(l.Difference)),
+            c.Lines.Any(l => !l.Difference.IsZero),
+            c.Lines.All(l => l.WasCounted && l.Difference.IsZero),
             c.Cancelled is not null)).ToList();
     }
 

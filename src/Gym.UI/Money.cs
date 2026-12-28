@@ -115,13 +115,8 @@ public static class Money
             return null;
         }
 
-        var cleaned = Gym.Domain.SearchText.NormalizeDigits(text.Trim())
-            .Replace(UsdSign, "", StringComparison.Ordinal)
-            .Replace(",", "", StringComparison.Ordinal)
-            .Replace("٬", "", StringComparison.Ordinal)
-            .Replace(" ", "", StringComparison.Ordinal)
-            .Replace("٫", ".", StringComparison.Ordinal);
-        return allowDecimals || !cleaned.Contains('.', StringComparison.Ordinal) ? cleaned : null;
+        var cleaned = NumberText.Plain(text.Replace(UsdSign, "", StringComparison.Ordinal));
+        return allowDecimals || cleaned?.Contains('.', StringComparison.Ordinal) != true ? cleaned : null;
     }
 }
 
@@ -129,6 +124,36 @@ public static class Money
 public static class NumberText
 {
     public static string Format(long value) => value.ToString("N0", CultureInfo.InvariantCulture);
+
+    /// <summary>
+    /// A typed number with Western digits and a dot for the decimals, ready to parse, or null when it is not clear which number
+    /// is meant. A comma separates thousands only where thousands are ("1,250", "1,250.50"); one other comma is the decimal sign
+    /// ("12,50" is 12.50, never 1250).
+    /// </summary>
+    public static string? Plain(string? text)
+    {
+        if (string.IsNullOrWhiteSpace(text))
+        {
+            return null;
+        }
+
+        var plain = Gym.Domain.SearchText.NormalizeDigits(text.Trim())
+            .Replace(" ", "", StringComparison.Ordinal)
+            .Replace('−', '-').Replace('٬', ',').Replace('٫', '.');
+        if (!plain.Contains(',', StringComparison.Ordinal))
+        {
+            return plain;
+        }
+
+        var dot = plain.IndexOf('.', StringComparison.Ordinal);
+        var groups = (dot < 0 ? plain : plain[..dot]).TrimStart('-', '+').Split(',');
+        if (groups[0].Length is >= 1 and <= 3 && groups[0][0] != '0' && groups.Skip(1).All(g => g.Length == 3) && (dot < 0 || !plain[dot..].Contains(',', StringComparison.Ordinal)))
+        {
+            return plain.Replace(",", "", StringComparison.Ordinal);
+        }
+
+        return groups.Length == 2 && dot < 0 ? plain.Replace(',', '.') : null;
+    }
 
     /// <summary>A stock quantity: up to 3 decimals, only when it has them ("1,250", "0.75").</summary>
     public static string Format(decimal quantity) => quantity.ToString("#,##0.###", CultureInfo.InvariantCulture);

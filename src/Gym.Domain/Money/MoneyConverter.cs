@@ -11,33 +11,44 @@ namespace Gym.Domain;
 /// <item>Otherwise: converted at the row's own rate (the day's rate stored with a dollar payment), else at the rate of
 /// the currency change that ended the row's period (pounds to dollars, or dollars without a day's rate), else at
 /// <c>fallbackRate</c>. Pounds are whole, dollars have cents.</item>
+/// <item>While the prices were in pounds nobody had to enter a rate, so the one stored with a bill or an expense of that time
+/// can be old: pounds of such a period are all worth the rate of the change to dollars that ended it.</item>
 /// </list>
 /// </summary>
 public sealed class MoneyConverter
 {
-    private readonly List<(DateTime At, decimal SypPerUsd)> changes;
+    private readonly List<(DateTime At, decimal SypPerUsd, Currency? To)> changes;
     private readonly decimal? fallbackRate;
 
     /// <param name="target">The currency to show totals in.</param>
     /// <param name="changes">The changes of the input currency (when, and the rate the prices were converted at).</param>
     /// <param name="fallbackRate">Used when neither the row nor a later change has a rate (the newest rate).</param>
     public MoneyConverter(Currency target, IEnumerable<(DateTime At, decimal SypPerUsd)>? changes = null, decimal? fallbackRate = null)
+        : this(target, (changes ?? []).Select(c => (c.At, c.SypPerUsd, (Currency?)null)).ToList(), fallbackRate)
     {
+    }
+
+    /// <summary>With the currency each change went to (<c>To</c>), which tells the periods whose prices were in pounds.</summary>
+    public MoneyConverter(Currency target, IReadOnlyCollection<(DateTime At, decimal SypPerUsd, Currency? To)> changes, decimal? fallbackRate)
+    {
+        ArgumentNullException.ThrowIfNull(changes);
         Target = target;
-        this.changes = (changes ?? []).Where(c => c.SypPerUsd > 0).OrderBy(c => c.At).ToList();
+        this.changes = changes.Where(c => c.SypPerUsd > 0).OrderBy(c => c.At).ToList();
         this.fallbackRate = fallbackRate is > 0 ? fallbackRate : null;
     }
 
     public Currency Target { get; }
 
     /// <summary>The rate of the first currency change after <paramref name="at"/> (the one that ended that period), or null.</summary>
-    public decimal? RateAfter(DateTime at)
+    public decimal? RateAfter(DateTime at) => ChangeAfter(at)?.SypPerUsd;
+
+    private (DateTime At, decimal SypPerUsd, Currency? To)? ChangeAfter(DateTime at)
     {
-        foreach (var (changedAt, rate) in changes)
+        foreach (var change in changes)
         {
-            if (changedAt > at)
+            if (change.At > at)
             {
-                return rate;
+                return change;
             }
         }
 
@@ -69,7 +80,7 @@ public sealed class MoneyConverter
             return value;
         }
 
-        return RateOf(rate, at) is not { } sypPerUsd ? 0m
+        return RateOf(currency, rate, at) is not { } sypPerUsd ? 0m
             : Target == Currency.Syp ? CurrencyRules.ToSyp(value, sypPerUsd)
             : CurrencyRules.ToUsd(value, sypPerUsd);
     }
@@ -78,11 +89,17 @@ public sealed class MoneyConverter
     public decimal UnitAmount(Currency currency, decimal value, decimal? rate, DateTime at)
     {
         var converted = currency == Target ? value
-            : RateOf(rate, at) is not { } sypPerUsd ? 0m
+            : RateOf(currency, rate, at) is not { } sypPerUsd ? 0m
             : Target == Currency.Syp ? value * sypPerUsd
             : value / sypPerUsd;
         return Math.Round(converted, 4, MidpointRounding.AwayFromZero);
     }
 
-    private decimal? RateOf(decimal? rate, DateTime at) => rate is > 0 ? rate : RateAfter(at) ?? fallbackRate;
+    private decimal? RateOf(Currency currency, decimal? rate, DateTime at)
+    {
+        var ended = ChangeAfter(at);
+        return currency == Currency.Syp && ended is { } change && change.To == Currency.Usd ? change.SypPerUsd
+            : rate is > 0 ? rate
+            : ended?.SypPerUsd ?? fallbackRate;
+    }
 }

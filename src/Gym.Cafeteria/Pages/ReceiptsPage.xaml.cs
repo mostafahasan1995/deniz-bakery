@@ -182,7 +182,7 @@ public partial class ReceiptsPage : PageView
         // A day that spans a change of the input currency has sales in both: each currency on its own ("$12.50 + 230,000 SYP").
         var totals = sales.GroupBy(s => s.Currency).OrderBy(g => g.Key).Select(g => Money.Format(g.Key, g.Sum(s => s.Total), language)).ToList();
         var total = totals.Count == 0 ? ExchangeRates.Current.Format(0m, language) : string.Join(" + ", totals);
-        var pounds = sales.Where(s => s.IsSyp).Sum(s => s.Sale.PaidAmount);
+        var pounds = sales.Where(s => s.IsSyp && !s.Sale.IsOnAccount).Sum(s => s.Sale.PaidAmount);
         var line = sales.Count == 1
             ? CafeteriaText.OneSaleTotal.Format(language, total)
             : CafeteriaText.SalesTotalLine.Format(language, NumberText.Format(sales.Count), total);

@@ -162,6 +162,11 @@ public partial class WeeklyReportPage : PageView
             ComparePanel.Children.Add(FinanceUi.Caption(WeeklyText.NoExpenses.For(language)));
         }
 
+        if (WeeklyTables.HasPurchases(r))
+        {
+            AddTable(ProfitText.Purchases, [], ProfitText.Purchases, r.Week.Purchases, r.PreviousWeek.Purchases, false, currency, language);
+        }
+
         CountPanel.Children.Clear();
         foreach (var difference in r.CountDifferences.OrderBy(d => d.AppliedAt).ThenBy(d => d.ProductId))
         {

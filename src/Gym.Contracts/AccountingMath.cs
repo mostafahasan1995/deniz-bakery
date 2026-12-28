@@ -54,6 +54,36 @@ public static class PurchaseMath
         : part >= subtotal ? discount
         : CurrencyRules.Round(discount * part / subtotal, currency);
 
+    /// <summary>
+    /// What <paramref name="quantity"/> of an item given back is worth before the discount, counted over all the returns of the
+    /// bill, so an item given back in parts is worth exactly what was billed for it. Without the item on the bill at that cost
+    /// (<paramref name="bought"/> 0), or for more than was bought: quantity × cost.
+    /// </summary>
+    /// <param name="bought">The quantity on the bill at this unit cost.</param>
+    /// <param name="billed">What the bill has for it.</param>
+    /// <param name="before">The quantity given back before.</param>
+    /// <param name="returned">What was given back for it before.</param>
+    public static decimal ReturnLine(decimal bought, decimal billed, decimal before, decimal returned, decimal quantity, decimal unitCost, Currency currency)
+    {
+        if (bought <= 0)
+        {
+            return CurrencyRules.Round(quantity * unitCost, currency);
+        }
+
+        var all = before + quantity;
+        var worth = all >= bought
+            ? billed + CurrencyRules.Round((all - bought) * unitCost, currency)
+            : CurrencyRules.Round(billed * all / bought, currency);
+        return Math.Max(0, worth - returned);
+    }
+
+    /// <summary>
+    /// The part of a whole's value that belongs to <paramref name="part"/> of its <paramref name="total"/>, after
+    /// <paramref name="before"/>: rounded on the running sum, so the parts add up to the value.
+    /// </summary>
+    public static decimal ShareOf(decimal value, decimal total, decimal before, decimal part, Currency currency) =>
+        total == 0 ? 0 : CurrencyRules.Round(value * (before + part) / total, currency) - CurrencyRules.Round(value * before / total, currency);
+
     /// <summary>What each line cost after its share of the discount; the lines add up to the bill's total.</summary>
     public static IReadOnlyList<decimal> NetLines(IReadOnlyList<decimal> lineTotals, decimal discount, Currency currency)
     {

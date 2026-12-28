@@ -48,7 +48,9 @@ public sealed record SubscriptionReportDto(
     IReadOnlyList<StaffAmount> ByStaff,
     CurrencyTotals? Paid = null,
     Currency Currency = Currency.Usd,
-    decimal Refunds = 0)
+    decimal Refunds = 0,
+    decimal PrivateTrainingRefunds = 0,
+    IReadOnlyList<DayAmount>? RefundsByDay = null)
 {
     /// <summary>A1: the payments less the refunds given back in the period.</summary>
     public decimal NetTotal => Total - Refunds;
@@ -84,7 +86,8 @@ public sealed record SalesReportDto(
     CurrencyTotals? Paid = null,
     Currency Currency = Currency.Usd,
     decimal Refunds = 0,
-    decimal OnAccountTotal = 0)
+    decimal OnAccountTotal = 0,
+    IReadOnlyList<DayAmount>? RefundsByDay = null)
 {
     /// <summary>A1: the sales less the refunds given back in the period.</summary>
     public decimal NetTotal => Total - Refunds;

@@ -108,12 +108,7 @@ public sealed class CashBook(GymDbContext db, GymClock clock)
         int boxId, CashMovementType type, Currency currency, decimal amount, int staffId, DateOnly? day = null, decimal? rate = null, string? note = null,
         int? shiftId = null, DateTime? at = null, int? countOf = null, CancellationToken ct = default)
     {
-        if (Locks.IsPostgres(db))
-        {
-            // Waits for a count of this box that is being saved (a count waits for the movements).
-            await db.Database.ExecuteSqlAsync($"SELECT 1 FROM cash_boxes WHERE id = {boxId} FOR SHARE", ct);
-        }
-
+        await WaitForCountAsync(boxId, ct);
         var made = at ?? clock.UtcNow;
         var movement = new CashMovement
         {
@@ -137,6 +132,15 @@ public sealed class CashBook(GymDbContext db, GymClock clock)
         return movement;
     }
 
+    /// <summary>Waits for a count of this box that is being saved (a count waits for the movements).</summary>
+    public async Task WaitForCountAsync(int boxId, CancellationToken ct = default)
+    {
+        if (Locks.IsPostgres(db))
+        {
+            await db.Database.ExecuteSqlAsync($"SELECT 1 FROM cash_boxes WHERE id = {boxId} FOR SHARE", ct);
+        }
+    }
+
     /// <summary>
     /// The box was counted after this movement was made, before it came here: the counted cash already had it. An equal and
     /// opposite count difference at the first such count keeps the balance at what was counted (then and at every later count).
@@ -148,7 +152,39 @@ public sealed class CashBook(GymDbContext db, GymClock clock)
         var ownOpened = movement.ShiftId is { } own ? await db.Shifts.Where(s => s.Id == own).Select(s => (DateTime?)s.OpenedAt).FirstOrDefaultAsync(ct) : null;
 
         // At the very time of a close: before it, unless it belongs to a shift that started then.
-        var atClose = cameLater && !(ownOpened >= at);
+        if (await NextCountAsync(boxId, at, atClose: cameLater && !(ownOpened >= at), countOf, ct) is not { } count)
+        {
+            return;
+        }
+
+        db.CashMovements.Add(KeepsCount(movement, -movement.Amount, count, clock.ToLocalDate(count.At)));
+        if (movement.Type != CashMovementType.CountDifference)
+        {
+            db.CashNotices.Add(new CashNotice(AlertKinds.CashAfterCount, boxId, movement.Currency, movement.Amount, count.At));
+        }
+    }
+
+    /// <summary>The count difference that keeps a later count of the box as it was, linked to what changed before it.</summary>
+    internal static CashMovement KeepsCount(CashMovement movement, decimal amount, (DateTime At, int? CollectionId) count, DateOnly day) => new()
+    {
+        CashBoxId = movement.CashBoxId,
+        Day = day,
+        At = count.At,
+        Type = CashMovementType.CountDifference,
+        Currency = movement.Currency,
+        Amount = amount,
+        ExchangeRate = movement.ExchangeRate,
+        StaffId = movement.StaffId,
+        ShiftId = movement.ShiftId,
+        CollectionId = count.CollectionId,
+        Adjusts = movement,
+    };
+
+    /// <summary>The first time a box was counted after <paramref name="at"/> (and the collection that did it), or null.</summary>
+    /// <param name="atClose">Also a shift that was closed at that very time.</param>
+    /// <param name="countOf">Without the counts of this shift.</param>
+    public async Task<(DateTime At, int? CollectionId)?> NextCountAsync(int boxId, DateTime at, bool atClose = false, int? countOf = null, CancellationToken ct = default)
+    {
         var closed = await db.Shifts.AsNoTracking()
             .Where(s => s.CashBoxId == boxId && s.Id != countOf && s.ClosingUsd != null && (s.ClosedAt > at || (atClose && s.ClosedAt == at)))
             .MinAsync(s => s.ClosedAt, ct);
@@ -164,32 +200,13 @@ public sealed class CashBook(GymDbContext db, GymClock clock)
             .FirstOrDefaultAsync(ct);
         var inShift = closed is null || opened < closed ? opened : closed;
         var collection = collected is not null && (inShift is null || collected.At < inShift) ? collected : null;
-        if ((collection?.At ?? inShift) is not { } counted)
-        {
-            return;
-        }
-
-        db.CashMovements.Add(new CashMovement
-        {
-            CashBoxId = boxId,
-            Day = clock.ToLocalDate(counted),
-            At = counted,
-            Type = CashMovementType.CountDifference,
-            Currency = movement.Currency,
-            Amount = -movement.Amount,
-            ExchangeRate = movement.ExchangeRate,
-            StaffId = movement.StaffId,
-            ShiftId = movement.ShiftId,
-            CollectionId = collection?.CollectionId,
-            Adjusts = movement,
-        });
-        if (movement.Type != CashMovementType.CountDifference)
-        {
-            db.CashNotices.Add(new CashNotice(AlertKinds.CashAfterCount, boxId, movement.Currency, movement.Amount, counted));
-        }
+        return (collection?.At ?? inShift) is { } counted ? (counted, collection?.CollectionId) : null;
     }
 
-    /// <summary>Takes back the movements given (those not taken back yet), now, with the reason.</summary>
+    /// <summary>
+    /// Takes back the movements given (those not taken back yet), now, with the reason. What a count found (a difference, a first
+    /// balance) is taken back at its own time, and a later count of the box keeps what it counted: it did not change by that.
+    /// </summary>
     /// <param name="onItsDay">A correction: the reversal counts on the movement's own day, so an old statement never shows both amounts.</param>
     public async Task ReverseAsync(IQueryable<CashMovement> movements, int staffId, string reason, bool onItsDay = false, CancellationToken ct = default)
     {
@@ -198,12 +215,52 @@ public sealed class CashBook(GymDbContext db, GymClock clock)
             .Where(m => m.ReversesId == null && !db.CashMovements.Any(r => r.ReversesId == m.Id))
             .OrderBy(m => m.Id)
             .ToListAsync(ct);
+        foreach (var box in rows.Where(FoundByCount).Select(r => r.CashBoxId).Distinct().Order())
+        {
+            await WaitForCountAsync(box, ct);
+        }
+
         foreach (var row in rows)
         {
+            if (FoundByCount(row) && await NextCountAsync(row.CashBoxId, row.At, ct: ct) is { } count)
+            {
+                var back = row.Reversal(staffId, reason, onItsDay ? row.Day : clock.Today, row.At, row.ShiftId);
+                db.CashMovements.Add(back);
+                db.CashMovements.Add(KeepsCount(back, row.Amount, count, onItsDay ? await CountDayAsync(count.At, row.Day, ct) : back.Day));
+                continue;
+            }
+
             db.CashMovements.Add(row.Reversal(
                 staffId, reason, onItsDay ? row.Day : clock.Today, clock.UtcNow, await ShiftOnAsync(row.CashBoxId, staffId, clock.UtcNow, ct)));
         }
     }
+
+    /// <summary>
+    /// An opening balance from before a count that is already there: the money was in the box then, and the first count after it
+    /// keeps what it counted.
+    /// </summary>
+    /// <param name="since">When the opening balance it replaces was recorded.</param>
+    public async Task AddOpeningAsync(int boxId, Currency currency, decimal amount, int staffId, DateOnly day, string? note, DateTime since, CancellationToken ct = default)
+    {
+        await WaitForCountAsync(boxId, ct);
+        var count = await NextCountAsync(boxId, since, ct: ct);
+        var movement = await AddAsync(boxId, CashMovementType.OpeningBalance, currency, amount, staffId, day, note: note, at: count is null ? null : since, ct: ct);
+        if (count is { } later)
+        {
+            db.CashMovements.Add(KeepsCount(movement, -amount, later, await CountDayAsync(later.At, day, ct)));
+        }
+    }
+
+    /// <summary>The day a correction before a count shows on: the count's (its month must be open), never before the day corrected.</summary>
+    private async Task<DateOnly> CountDayAsync(DateTime countedAt, DateOnly corrected, CancellationToken ct)
+    {
+        var counted = clock.ToLocalDate(countedAt);
+        var day = counted > corrected ? counted : corrected;
+        await MonthGuard.EnsureOpenAsync(db, ct, day);
+        return day;
+    }
+
+    private static bool FoundByCount(CashMovement row) => row.Type is CashMovementType.CountDifference or CashMovementType.OpeningBalance;
 
     /// <summary>What a box holds: the sum of its movements per currency (a station: only before the box's first shift).</summary>
     public async Task<CurrencyAmounts> BalanceAsync(int boxId, CancellationToken ct = default) =>
@@ -231,10 +288,12 @@ public sealed class CashBook(GymDbContext db, GymClock clock)
         await db.CashBoxes.AsNoTracking().FirstOrDefaultAsync(b => b.Id == id, ct)
         ?? throw new NotFoundException("cash_box_not_found", $"Cash box {id} does not exist.");
 
-    /// <summary>The rate in use on a day: the newest one entered for it or before, else the newest one.</summary>
+    /// <summary>The rate in use on a day: the newest one entered for it or before, else (a day before all rates) the first day's.</summary>
     public async Task<decimal?> RateOnAsync(DateOnly day, CancellationToken ct = default) =>
         await db.ExchangeRates.AsNoTracking()
-            .OrderByDescending(r => r.Date <= day).ThenByDescending(r => r.EnteredAt).ThenByDescending(r => r.Id)
+            .OrderByDescending(r => r.Date <= day)
+            .ThenBy(r => r.Date <= day ? null : (DateOnly?)r.Date)
+            .ThenByDescending(r => r.EnteredAt).ThenByDescending(r => r.Id)
             .Select(r => (decimal?)r.SypPerUsd)
             .FirstOrDefaultAsync(ct);
 

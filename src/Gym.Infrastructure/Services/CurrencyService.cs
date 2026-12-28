@@ -134,12 +134,12 @@ public sealed class CurrencyService(GymDbContext db, GymClock clock)
     /// <summary>The converter for totals in <paramref name="target"/>: every currency change and the newest rate.</summary>
     public async Task<MoneyConverter> ConverterAsync(Currency target, CancellationToken ct = default)
     {
-        var changes = await db.CurrencyChanges.AsNoTracking().Select(c => new { c.ChangedAt, c.SypPerUsd }).ToListAsync(ct);
+        var changes = await db.CurrencyChanges.AsNoTracking().Select(c => new { c.ChangedAt, c.SypPerUsd, c.ToCurrency }).ToListAsync(ct);
         var newest = await db.ExchangeRates.AsNoTracking()
             .OrderByDescending(r => r.EnteredAt).ThenByDescending(r => r.Id)
             .Select(r => (decimal?)r.SypPerUsd)
             .FirstOrDefaultAsync(ct);
-        return new MoneyConverter(target, changes.Select(c => (c.ChangedAt, c.SypPerUsd)), newest);
+        return new MoneyConverter(target, changes.Select(c => (c.ChangedAt, c.SypPerUsd, (Currency?)c.ToCurrency)).ToList(), newest);
     }
 
     private static IQueryable<CurrencyChangeDto> Project(IQueryable<CurrencyChange> query) =>

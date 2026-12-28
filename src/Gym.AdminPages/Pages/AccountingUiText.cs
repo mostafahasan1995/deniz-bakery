@@ -113,6 +113,10 @@ public static class AccountingUiText
     public static LocalText WarnCostUnknown { get; } = new(
         "Saved. The cost of {0} is not known, so it moved to the other section with no cost.", "تم الحفظ. كلفة {0} غير معروفة، فانتقل إلى القسم الآخر بلا كلفة.");
 
+    /// <summary>0 = the item, 1 = the quantity.</summary>
+    public static LocalText WarnReturnAboveBought { get; } = new(
+        "Saved. More of {0} went back than this bill has: {1} more.", "تم الحفظ. أُرجع من {0} أكثر مما في هذه الفاتورة بمقدار {1}.");
+
     /// <summary>0 = the name, 1 = the credit.</summary>
     public static LocalText WarnOverpaid { get; } = new("Saved. {0}: paid more than owed, {1} stays as credit.", "تم الحفظ. {0}: دُفع أكثر من المطلوب، ويبقى رصيد {1}.");
 }

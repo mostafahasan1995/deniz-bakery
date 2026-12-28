@@ -182,7 +182,7 @@ public partial class WarehousesPage : PageView
         var rows = movement is { } m ? GoodsMovementRows.Lines(m, report?.Warehouses ?? [], ValueButton.IsChecked == true, language) : [];
         ValueText.Text = movement is { } r
             ? WarehousesText.MovementTotals.Format(
-                language, Money.Format(r.Currency, r.TotalValue.Consumed, language), Money.Format(r.Currency, r.TotalValue.Closing, language))
+                language, Money.Format(r.Currency, r.ConsumedValue, language), Money.Format(r.Currency, r.TotalValue.Closing, language))
             : "";
         MovementGrid.ItemsSource = rows;
         return rows.Count;

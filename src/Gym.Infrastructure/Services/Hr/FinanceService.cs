@@ -186,7 +186,7 @@ public sealed class FinanceService(GymDbContext db, GymClock clock, SettingsServ
         }
 
         var currency = request.Currency is { } wanted ? Guard.Defined(wanted, "Currency") : await settings.GetInputCurrencyAsync(ct);
-        if (request.Amount <= 0 || request.Amount > CurrencyRules.MaxAmount(currency))
+        if (CurrencyRules.Round(request.Amount, currency) <= 0 || request.Amount > CurrencyRules.MaxAmount(currency))
         {
             throw new DomainException("invalid_amount", "The amount must be above 0.");
         }

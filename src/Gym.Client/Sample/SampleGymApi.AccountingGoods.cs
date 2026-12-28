@@ -382,7 +382,7 @@ public sealed partial class SampleGymApi
         decimal SalaryOf(ExpenseDto x, int? section)
         {
             var payroll = paidPayrolls.Values.First(p => p.ExpenseId == x.Id);
-            return money.Amount(x.Currency, payroll.Lines.Where(l => l.SectionId == section).Sum(l => l.Net), x.ExchangeRate, x.CreatedAt);
+            return money.Amount(x.Currency, payroll.Lines.Where(l => l.SectionId == section).Sum(l => Math.Max(0, l.Net)), x.ExchangeRate, x.CreatedAt);
         }
 
         SectionProfitDto Row(int? id, string nameEn, string nameAr)
@@ -530,13 +530,21 @@ public sealed partial class SampleGymApi
             Currency = currency, WarehouseId = warehouseId, SectionId = sectionId, Discount = CurrencyRules.Round(discount, currency), Note = Clean(note), ReturnOfId = returnOfId,
             CreatedAt = at, CreatedBy = by.FullName,
         };
-        bill.Lines.AddRange(lines.Select(l =>
+        var of = purchases.FirstOrDefault(p => p.Id == returnOfId);
+        foreach (var l in lines)
         {
             var product = Product(l.ProductId);
             var quantity = Quantity(l.Quantity);
-            return new PurchaseLineDto(product.Id, product.NameEn, product.NameAr, product.Unit, quantity, l.UnitCost, CurrencyRules.Round(quantity * l.UnitCost, currency));
-        }));
-        if (purchases.FirstOrDefault(p => p.Id == returnOfId) is { } of)
+            bool Same(PurchaseLineDto x) => x.ProductId == l.ProductId && x.UnitCost == l.UnitCost;
+            var bought = of?.Lines.Where(Same).ToList() ?? [];
+            var earlier = of is null ? [] : ReturnsOf(of).SelectMany(r => r.Lines).Concat(bill.Lines).Where(Same).ToList();
+            bill.Lines.Add(new PurchaseLineDto(
+                product.Id, product.NameEn, product.NameAr, product.Unit, quantity, l.UnitCost,
+                PurchaseMath.ReturnLine(
+                    bought.Sum(x => x.Quantity), bought.Sum(x => x.LineTotal), earlier.Sum(x => x.Quantity), earlier.Sum(x => x.LineTotal), quantity, l.UnitCost, currency)));
+        }
+
+        if (of is not null)
         {
             // The goods go back for what they cost after the bill's discount; at another typed cost, for that one.
             var subtotal = of.Lines.Sum(l => l.LineTotal);

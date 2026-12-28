@@ -150,7 +150,8 @@ public sealed record PayrollDto(
 
     public decimal TotalDeductions => Lines.Sum(l => l.TotalDeductions);
 
-    public decimal TotalNet => Lines.Sum(l => l.Net);
+    /// <summary>What the month cost: nobody's minus (more deductions than pay) lowers what the others earned.</summary>
+    public decimal TotalNet => Lines.Sum(l => Math.Max(0, l.Net));
 
     public decimal TotalDebtDeductions => Lines.Sum(l => l.DebtDeduction);
 
@@ -193,4 +194,5 @@ public sealed record PayslipDto(
     IReadOnlyList<AbsenceDto> Absences,
     IReadOnlyList<LeaveDto> Leaves,
     DateTime? PaidAt = null,
-    DateOnly? PaidOn = null);
+    DateOnly? PaidOn = null,
+    decimal? ExchangeRate = null);

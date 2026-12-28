@@ -89,6 +89,13 @@ public static class WeeklyTables
             .ToList();
     }
 
+    /// <summary>Goods were bought in either week: they lower the profit next to the expenses.</summary>
+    public static bool HasPurchases(WeeklyReportDto report)
+    {
+        ArgumentNullException.ThrowIfNull(report);
+        return report.Week.Purchases != 0m || report.PreviousWeek.Purchases != 0m;
+    }
+
     /// <summary>"+2" or "-1" (pieces), kept left to right.</summary>
     public static string DifferenceText(decimal difference) =>
         (difference > 0 ? "+" : "") + difference.ToString("0.###", CultureInfo.InvariantCulture);
@@ -119,12 +126,13 @@ public static class WeeklyTables
         revenueRows.Add(Line(new WeekLine(ProfitText.TotalRevenue.For(language), report.Week.Revenue, report.PreviousWeek.Revenue)));
         var expenseRows = ExpenseLines(report, language).Select(Line).ToList();
         expenseRows.Add(Line(new WeekLine(ProfitText.TotalExpenses.For(language), report.Week.Expenses, report.PreviousWeek.Expenses)));
-        var profitRows = new List<IReadOnlyList<ReportCell>>
-        {
+        List<IReadOnlyList<ReportCell>> profitRows =
+        [
             Line(new WeekLine(ProfitText.Revenue.For(language), report.Week.Revenue, report.PreviousWeek.Revenue)),
             Line(new WeekLine(ProfitText.Expenses.For(language), report.Week.Expenses, report.PreviousWeek.Expenses)),
+            .. HasPurchases(report) ? [Line(new WeekLine(ProfitText.Purchases.For(language), report.Week.Purchases, report.PreviousWeek.Purchases))] : Array.Empty<IReadOnlyList<ReportCell>>(),
             Line(new WeekLine(ProfitTables.ProfitLabel(report.Week.Profit).For(language), report.Week.Profit, report.PreviousWeek.Profit)),
-        };
+        ];
         var countRows = report.CountDifferences
             .OrderBy(d => d.AppliedAt).ThenBy(d => d.ProductId)
             .Select(d => Cells(
@@ -158,6 +166,7 @@ public static class WeeklyTables
             [
                 Total(ProfitText.Revenue, report.Week.Revenue, currency, language),
                 Total(ProfitText.Expenses, report.Week.Expenses, currency, language),
+                .. HasPurchases(report) ? [Total(ProfitText.Purchases, report.Week.Purchases, currency, language)] : Array.Empty<ReportTotal>(),
                 Total(ProfitTables.ProfitLabel(report.Week.Profit), report.Week.Profit, currency, language),
                 Total(WeeklyText.RevenueBefore, report.PreviousWeek.Revenue, currency, language),
                 Total(WeeklyText.ExpensesBefore, report.PreviousWeek.Expenses, currency, language),

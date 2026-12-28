@@ -459,7 +459,7 @@ public partial class PayrollPage : PageView
 
         AppLanguage PrintLanguage() => arabic.IsChecked == true ? AppLanguage.Arabic : AppLanguage.English;
         PaperSize Paper() => a4.IsChecked == true ? PaperSize.A4 : PaperSize.A5;
-        PayslipDocument Build() => PayslipLayout.Build(slip, PrintLanguage(), ExchangeRates.Current.SypPerUsd, ExchangeRates.Current.RoundingStep);
+        PayslipDocument Build() => PayslipLayout.Build(slip, PrintLanguage(), slip.ExchangeRate ?? ExchangeRates.Current.SypPerUsd, ExchangeRates.Current.RoundingStep);
         void Show() => frame.Child = FinanceOutput.PayslipPaper(this, Build());
         english.Checked += (_, _) => Show();
         arabic.Checked += (_, _) => Show();

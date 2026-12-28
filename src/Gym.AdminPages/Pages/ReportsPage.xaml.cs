@@ -56,6 +56,10 @@ public static class ReportsText
 
     public static LocalText TotalRevenue { get; } = new("Total", "الإجمالي");
 
+    public static LocalText TotalRefunds { get; } = new("Refunds", "المسترجعات");
+
+    public static LocalText TotalNet { get; } = new("Total after refunds", "الإجمالي بعد المسترجعات");
+
     public static LocalText TotalMemberships { get; } = new("Memberships", "الاشتراكات العادية");
 
     public static LocalText TotalPrivateTraining { get; } = new("Private training", "التدريب الخاص");

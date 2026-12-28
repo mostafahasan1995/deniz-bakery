@@ -231,9 +231,9 @@ public partial class DashboardPage : PageView
         var subscriptions = await Context.Api.GetSubscriptionReportAsync(first, today, ct).ConfigureAwait(true);
         var sales = await Context.Api.GetSalesReportAsync(first, today, ct).ConfigureAwait(true);
         month = (
-            subscriptions.ByPlan.Where(r => r.Kind == SubscriptionKind.Membership).Sum(r => r.Total),
-            subscriptions.ByPlan.Where(r => r.Kind == SubscriptionKind.PrivateTraining).Sum(r => r.Total),
-            sales.Total,
+            subscriptions.ByPlan.Where(r => r.Kind == SubscriptionKind.Membership).Sum(r => r.Total) - (subscriptions.Refunds - subscriptions.PrivateTrainingRefunds),
+            subscriptions.ByPlan.Where(r => r.Kind == SubscriptionKind.PrivateTraining).Sum(r => r.Total) - subscriptions.PrivateTrainingRefunds,
+            sales.NetTotal,
             first,
             today);
 
@@ -241,7 +241,7 @@ public partial class DashboardPage : PageView
         var from = today.AddDays(-(DashboardSeries.RevenueDays - 1));
         var subscriptionDays = await Context.Api.GetSubscriptionReportAsync(from, today, ct).ConfigureAwait(true);
         var salesDays = await Context.Api.GetSalesReportAsync(from, today, ct).ConfigureAwait(true);
-        daily = DashboardSeries.DailyRevenue(today, DashboardSeries.RevenueDays, subscriptionDays.ByDay, salesDays.ByDay);
+        daily = DashboardSeries.DailyRevenue(today, DashboardSeries.RevenueDays, subscriptionDays.ByDay, salesDays.ByDay, [.. subscriptionDays.RefundsByDay ?? [], .. salesDays.RefundsByDay ?? []]);
 
         try
         {
