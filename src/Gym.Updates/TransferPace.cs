@@ -21,6 +21,7 @@ internal sealed class TransferPace(double maxBytesPerSecond, bool shareLine)
     // What a slow moment left unused may be made up for, but not more than this.
     private static readonly TimeSpan Slack = TimeSpan.FromSeconds(2);
 
+    private readonly double max = maxBytesPerSecond;
     private double limit = maxBytesPerSecond;
     private bool measuring = shareLine;
     private long received;
@@ -34,7 +35,7 @@ internal sealed class TransferPace(double maxBytesPerSecond, bool shareLine)
         if (measuring && elapsed >= Measure)
         {
             measuring = false;
-            limit = Math.Clamp(received / elapsed.TotalSeconds / 2, Math.Min(MinDownload, maxBytesPerSecond), maxBytesPerSecond);
+            limit = Math.Clamp(received / elapsed.TotalSeconds / 2, Math.Min(MinDownload, max), max);
         }
 
         var earliest = elapsed - Slack;

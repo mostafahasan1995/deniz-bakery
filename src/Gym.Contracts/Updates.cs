@@ -44,7 +44,7 @@ public sealed record UpdateStatusDto(
 /// midnight; the same time twice: always.
 /// </summary>
 public sealed record UpdateSettingsDto(
-    TimeOnly Time, IReadOnlyList<string> Addresses, IReadOnlyList<string> DefaultAddresses, TimeOnly ButtonFrom = default, TimeOnly ButtonUntil = default);
+    TimeOnly Time, IReadOnlyList<string> Addresses, IReadOnlyList<string> DefaultAddresses, TimeOnly ButtonFrom, TimeOnly ButtonUntil);
 
 /// <summary>
 /// Saves the update settings. One to five http(s) addresses (<c>update_address_invalid</c>: no login and no query in them);
