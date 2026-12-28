@@ -107,6 +107,12 @@ public static class PermissionNames
     /// <summary>The positions' permission sets and the staff overrides.</summary>
     public const string Permissions = "permissions";
 
+    /// <summary>
+    /// The "Update to x.y.z" button of all three apps: one press moves the whole gym to the new release. Every position has
+    /// it until the manager takes it away.
+    /// </summary>
+    public const string SystemUpdate = "system.update";
+
     // HR
 
     /// <summary>Staff, logins and passwords, ratings, HR data, photos (v0.8), attendance cards, staff fingers, staff custom fields.</summary>
@@ -204,11 +210,11 @@ public static class PermissionNames
         [CheckIn, MembersView, MembersCreate, MembersRenew, MembersEdit, MembersQr, PrivateTrainers, StaffAttendance];
 
     /// <summary>What the Receptionist position gets (the migration and a new database): the Reception app and the H1 names.</summary>
-    public static IReadOnlyList<string> ReceptionistDefaults { get; } = [AppReception, .. Reception, ReceptionShift];
+    public static IReadOnlyList<string> ReceptionistDefaults { get; } = [AppReception, .. Reception, ReceptionShift, SystemUpdate];
 
     /// <summary>What the Cashier position gets (what the Cashier role could do before H2).</summary>
     public static IReadOnlyList<string> CashierDefaults { get; } =
-        [AppCafeteria, CafeteriaSell, CafeteriaShiftClose, CafeteriaStock, CafeteriaItems, CafeteriaOnAccount];
+        [AppCafeteria, CafeteriaSell, CafeteriaShiftClose, CafeteriaStock, CafeteriaItems, CafeteriaOnAccount, SystemUpdate];
 
     /// <summary>H1 compatibility (the H1 Permissions page until the stage 2 screen): the reception names the compatibility endpoint sets.</summary>
     public static bool IsGrantable(StaffRole role, string name) => role == StaffRole.Reception && Reception.Contains(name);
@@ -298,6 +304,7 @@ public static class PermissionCatalog
         new(PermissionNames.Backups, PermissionApp.Admin, GroupAdmin, "Backups", "النسخ الاحتياطي"),
         new(PermissionNames.Lists, PermissionApp.Admin, GroupAdmin, "Lists (pay types, leave types, payment methods, custom fields)", "القوائم (أنواع البدلات والحسميات، أنواع الإجازات، طرق الدفع، الحقول الإضافية)"),
         new(PermissionNames.Permissions, PermissionApp.Admin, GroupAdmin, "Permissions of positions and staff", "صلاحيات المناصب والموظفين"),
+        new(PermissionNames.SystemUpdate, PermissionApp.Admin, GroupAdmin, "Update the system (the update button)", "تحديث النظام (زر التحديث)"),
 
         new(PermissionNames.Staff, PermissionApp.Admin, GroupHr, "Staff, logins and ratings", "الموظفون وحسابات الدخول والتقييمات"),
         new(PermissionNames.StaffDelete, PermissionApp.Admin, GroupHr, "Delete and restore staff", "حذف الموظفين واستعادتهم"),

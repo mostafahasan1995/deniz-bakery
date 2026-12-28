@@ -2,6 +2,7 @@
 ; the first admin, and optionally the Admin app. Built in CI by installer/build-installers.ps1:
 ;   ISCC /DAppVersion=0.1.0 /DFileVersion=0.1.0.0 /DPayloadDir=<exes + pgsql> /DBrandDir=<images> /DRepoDir=<repo> server.iss
 ; Silent: TitanFit-Server-Setup-x.y.z.exe /VERYSILENT /SUPPRESSMSGBOXES /NORESTART [/COMPONENTS="server"] [/LOG=file]
+; /NOSTART=1 installs everything but does not start the server: only for the updater, which puts an old version back.
 ; Exit code 20 = files installed, but the server could not be set up or did not answer /health (see the log).
 ; Uninstall: the dialog (common.iss) offers "Also delete all gym data", unchecked. Silent: unins00N.exe /VERYSILENT
 ;   [/WIPEDATA]: without /WIPEDATA the data is kept; with it the server's data is deleted too (the backups are kept).
@@ -20,6 +21,9 @@
 #endif
 #ifndef RepoDir
   #define RepoDir ".."
+#endif
+#ifndef SetupCompression
+  #define SetupCompression "lzma2/max"
 #endif
 
 [Setup]
@@ -42,7 +46,7 @@ ArchitecturesAllowed=x64compatible
 ArchitecturesInstallIn64BitMode=x64compatible
 MinVersion=10.0
 OutputBaseFilename=TitanFit-Server-Setup-{#AppVersion}
-Compression=lzma2/max
+Compression={#SetupCompression}
 SolidCompression=yes
 LZMAUseSeparateProcess=yes
 WizardStyle=modern dark
@@ -167,6 +171,17 @@ Source: "scripts\close-apps.ps1"; DestDir: "{app}\Setup"; Flags: ignoreversion s
 Source: "scripts\station-config.ps1"; DestDir: "{app}\Setup"; Flags: ignoreversion sharedfile uninsnosharedfileprompt
 Source: "scripts\restore-backup.ps1"; DestDir: "{app}\Setup"; Components: server; Flags: ignoreversion
 Source: "{#BrandDir}\titanfit.ico"; DestDir: "{app}\Setup"; Flags: ignoreversion sharedfile uninsnosharedfileprompt
+Source: "scripts\updater-service.ps1"; DestDir: "{app}\Setup"; Flags: ignoreversion sharedfile uninsnosharedfileprompt
+Source: "{#PayloadDir}\product.json"; DestDir: "{app}\Setup"; Flags: ignoreversion sharedfile uninsnosharedfileprompt
+Source: "{#PayloadDir}\Gym.Updater.exe"; DestDir: "{app}\Updater"; Flags: ignoreversion sharedfile uninsnosharedfileprompt
+; This setup itself: a later update that does not work goes back to it (docs/PLAN.md "One-press update").
+Source: "{srcexe}"; DestDir: "{app}\Updates\server\installed"; DestName: "setup.exe"; Flags: external ignoreversion; Check: IsNotTheKeptSetup
+
+[UninstallDelete]
+; The updater's downloads, logs and kept setup.
+Type: filesandordirs; Name: "{app}\Updates\server"
+Type: files; Name: "{app}\Updates\lock"
+Type: dirifempty; Name: "{app}\Updates"
 
 [Registry]
 ; The daily exchange rate reminder (Gym.Admin.exe --rate-reminder, owner 2026-12-01): starts at every logon, for every
@@ -195,6 +210,7 @@ var
   AdminPage: TInputQueryWizardPage;
   ReadyPage: TOutputMsgWizardPage;
   ServicesStopped: Boolean;
+  UpdaterStopped: Boolean;
   ConfigureRan: Boolean;
   ServerReady: Boolean;
   AdminNeeded: Boolean;
@@ -202,6 +218,12 @@ var
 function SetupLogPath: String;
 begin
   Result := ExpandConstant('{commonappdata}\TitanFit\logs\server-setup.log');
+end;
+
+{ The updater puts an old version back: it restores the database first and starts the server itself. }
+function NoStart: Boolean;
+begin
+  Result := ExpandConstant('{param:NOSTART|0}') = '1';
 end;
 
 function IsValidUsername(const Value: String): Boolean;
@@ -241,6 +263,8 @@ begin
   Result := '';
   ExtractTemporaryFile('server-setup.ps1');
   ExtractTemporaryFile('close-apps.ps1');
+  UpdaterStopped := True;
+  StopUpdater;
   ServicesStopped := True;
   if RunPowerShellScript(ExpandConstant('{tmp}\server-setup.ps1'), '-Action stop') <> 0 then
     Result := FmtMessage(CustomMessage('StopFailed'), [SetupLogPath])
@@ -263,9 +287,13 @@ begin
   Params := '-Action install -AppDir "' + ExpandConstant('{app}') + '"';
   if WizardIsComponentSelected('admin') then
     Params := Params + ' -AdminApp';
+  if NoStart then
+    Params := Params + ' -NoStart';
   Code := RunPowerShellScript(ExpandConstant('{app}\Setup\server-setup.ps1'), Params);
   ConfigureRan := True;
   ServerReady := (Code = 0);
+  if NoStart then
+    exit;
   if not ServerReady then
   begin
     SuppressibleMsgBox(FmtMessage(CustomMessage('ConfigureFailed'), [IntToStr(Code), SetupLogPath]), mbError, MB_OK, IDOK);
@@ -382,8 +410,10 @@ procedure DeinitializeSetup;
 var
   ResultCode: Integer;
 begin
-  if ServicesStopped and not ConfigureRan then
+  if ServicesStopped and not ConfigureRan and not NoStart then
     Exec(ExpandConstant('{sys}\sc.exe'), 'start TitanFitServer', '', SW_HIDE, ewWaitUntilTerminated, ResultCode);
+  if UpdaterStopped then
+    StartUpdater;
 end;
 
 { Uninstall: the dialog with "Also delete all gym data" (unchecked), or the silent switches (common.iss). }
@@ -408,6 +438,7 @@ begin
     Code := RunPowerShellScript(ExpandConstant('{app}\Setup\server-setup.ps1'), Params);
     if UninstallWipeData then
       UninstallWipeCode := Code;
+    RunPowerShellScript(ExpandConstant('{app}\Setup\updater-service.ps1'), '-Action remove -Role server');
     { The services are gone: close our apps whose files are removed now (the Admin app, its kiosk). }
     if UninstallRemovesAdminApp('{5891D355-E549-4044-8A8D-82BD75ADCEEA}') then
       CloseOwnApps('Server\Gym.Api.exe,Admin\Gym.Admin.exe')

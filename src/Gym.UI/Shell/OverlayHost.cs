@@ -34,6 +34,9 @@ public sealed class OverlayHost : Grid, IShellUi
     /// <summary>True while a dialog is open.</summary>
     public bool HasDialog => open.Count > 0;
 
+    /// <summary>True while a call runs under the busy overlay.</summary>
+    public bool IsBusy => busyCount > 0;
+
     public void Toast(LocalText message, ToastKind kind = ToastKind.Success) => Toast(message.Current, kind);
 
     public void Toast(string message, ToastKind kind = ToastKind.Success)

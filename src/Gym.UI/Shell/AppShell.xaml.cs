@@ -4,7 +4,9 @@ using System.Windows.Automation;
 using System.Windows.Controls;
 using System.Windows.Media;
 using Gym.Client;
+using Gym.Contracts;
 using Gym.Domain;
+using Gym.UI.Updates;
 
 namespace Gym.UI.Shell;
 
@@ -19,6 +21,7 @@ public partial class AppShell : UserControl
     private CancellationTokenSource? shownCancellation;
     private LiveStatus liveStatus = LiveStatus.Offline;
     private Currency? shownCurrency;
+    private UpdateStatusDto? update;
 
     // v0.8: the open sidebar group (one at a time; null: all closed).
     private string? openGroup;
@@ -80,6 +83,9 @@ public partial class AppShell : UserControl
 
     internal event EventHandler? LogoutRequested;
 
+    /// <summary>The update button was pressed.</summary>
+    internal event EventHandler? UpdateRequested;
+
     internal event EventHandler? ServerSettingsRequested;
 
     internal event EventHandler<AppLanguage>? LanguageRequested;
@@ -98,6 +104,9 @@ public partial class AppShell : UserControl
 
     /// <summary>The page on screen (null before the first one, or while an extra page such as the control gallery is shown).</summary>
     public ShellPage? CurrentPage { get; private set; }
+
+    /// <summary>A page holds work that is not saved (a cart, a filled-in form), also when another page is on screen.</summary>
+    internal bool HasUnfinishedWork => views.Values.OfType<IUnfinishedWork>().Any(page => page.HasUnfinishedWork);
 
     /// <summary>The view of the page on screen.</summary>
     public FrameworkElement? CurrentView => PageHost.Content as FrameworkElement;
@@ -176,6 +185,7 @@ public partial class AppShell : UserControl
         BidiText.SetText(StaffText, Context.Session.Staff.FullName);
         RoleText.Text = AppRoles.RoleName(Context.Session.Role).For(language);
         LogoutButton.Content = CommonText.LogOut.For(language);
+        ShowUpdate(update);
         ServerButton.ToolTip = CommonText.ServerSettings.For(language);
         AutomationProperties.SetName(ServerButton, CommonText.ServerSettings.For(language));
         AutomationProperties.SetName(LanguageGroup, CommonText.Language.For(language));
@@ -227,6 +237,17 @@ public partial class AppShell : UserControl
 
     /// <summary>Shows the station name from the settings (after the server settings were saved).</summary>
     internal void UpdateStation() => BidiText.SetText(StationText, Context.StationName);
+
+    /// <summary>The update button: "Update to 0.9.0" while a release waits, "Updating…" while the server installs it, else hidden.</summary>
+    internal void ShowUpdate(UpdateStatusDto? status)
+    {
+        update = status;
+        var installing = status?.IsInstalling == true;
+        UpdateButton.Visibility = installing || status?.AvailableVersion is not null ? Visibility.Visible : Visibility.Collapsed;
+        UpdateButton.IsEnabled = !installing;
+        UpdateButton.Content = installing ? UpdateText.Updating.Current
+            : status?.AvailableVersion is { } version ? UpdateText.With(UpdateText.Button, version).Current : null;
+    }
 
     /// <summary>The status light in the header.</summary>
     internal void SetLiveStatus(LiveStatus status)
@@ -854,6 +875,8 @@ public partial class AppShell : UserControl
         UpdateRate();
         await ReloadForCurrencyAsync().ConfigureAwait(true);
     }
+
+    private void OnUpdateClick(object sender, RoutedEventArgs e) => UpdateRequested?.Invoke(this, EventArgs.Empty);
 
     private void OnLogoutClick(object sender, RoutedEventArgs e) => LogoutRequested?.Invoke(this, EventArgs.Empty);
 

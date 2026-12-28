@@ -29,6 +29,9 @@ public interface IGymHubClient
 
     /// <summary>A position's permissions, a staff member's overrides, a position or a role changed (H2): reload the access.</summary>
     Task PermissionsChanged(PermissionsChangedEvent change);
+
+    /// <summary>Somebody pressed the update button: the server restarts with the new version in a moment.</summary>
+    Task UpdateStarting(UpdateStartingEvent update);
 }
 
 public static class GymHubRoute

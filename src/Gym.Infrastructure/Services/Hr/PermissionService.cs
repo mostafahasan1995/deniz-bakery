@@ -256,12 +256,16 @@ public sealed class PermissionService(GymDbContext db, GymClock clock)
         _ => throw new DomainException("invalid_scope", $"Unknown sync scope '{scope}'."),
     };
 
+    /// <summary>What a new position starts with: the update button, which everybody has until the manager takes it away.</summary>
+    public static IReadOnlyList<string> NewPosition { get; } = [PermissionNames.SystemUpdate];
+
     /// <summary>The default sets of the seeded positions (a new database; the migration does the same for an existing one).</summary>
     public static IReadOnlyList<string> DefaultsFor(string? positionCode) => positionCode switch
     {
         PositionCodes.Receptionist => PermissionNames.ReceptionistDefaults,
         PositionCodes.Cashier => PermissionNames.CashierDefaults,
-        _ => [],
+        PositionCodes.Administrator => [],
+        _ => NewPosition,
     };
 
     private static HashSet<string> Validate(IReadOnlyList<string>? names)

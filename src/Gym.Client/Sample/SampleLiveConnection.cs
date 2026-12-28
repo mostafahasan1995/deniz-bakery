@@ -28,6 +28,8 @@ public sealed class SampleLiveConnection : ILiveConnection
 
     public event Action<PermissionsChangedEvent>? PermissionsChanged;
 
+    public event Action<UpdateStartingEvent>? UpdateStarting;
+
     public event Action<LiveStatus>? StatusChanged;
 
     public LiveStatus Status { get; private set; } = LiveStatus.Offline;
@@ -69,6 +71,8 @@ public sealed class SampleLiveConnection : ILiveConnection
     public void PublishStaffPunched(PunchDto punch) => StaffPunched?.Invoke(punch);
 
     public void PublishPermissionsChanged(PermissionsChangedEvent change) => PermissionsChanged?.Invoke(change);
+
+    public void PublishUpdateStarting(UpdateStartingEvent update) => UpdateStarting?.Invoke(update);
 
     public void PublishSyncChanged() => SyncChanged?.Invoke(new SyncChangedEvent(DateTimeOffset.UtcNow.ToUnixTimeMilliseconds()));
 }

@@ -316,6 +316,7 @@ public partial class SettingsPage : PageView
         FillForm();
         ShowCurrency();
         ShowInfo();
+        await UpdatesPart.LoadAsync(Context, cancellationToken).ConfigureAwait(true);
     }
 
     public override void OnLanguageChanged()
@@ -327,6 +328,7 @@ public partial class SettingsPage : PageView
 
         ShowCurrency();
         ShowInfo();
+        UpdatesPart.ApplyLanguage();
         ShowRulesExample();
         FeeField.Label = (InputCurrency == Currency.Syp ? SettingsText.PrivateFeeSyp : SettingsText.PrivateFee).For(Context.Language);
         if (DaysField.Error is not null || FeeField.Error is not null || StepField.Error is not null)
@@ -344,6 +346,15 @@ public partial class SettingsPage : PageView
 
     /// <summary>Smoke screenshots: one part of the page.</summary>
     internal void ShowSectionForSmoke(SettingsSection section) => ShowSection(section);
+
+    /// <summary>Smoke screenshots: the "Updates" card at the end of the system part.</summary>
+    internal async Task ShowUpdatesForSmokeAsync()
+    {
+        ShowSection(SettingsSection.System);
+        await System.Windows.Threading.Dispatcher.Yield(System.Windows.Threading.DispatcherPriority.ContextIdle);
+        SystemSection.UpdateLayout();
+        SystemSection.ScrollToEnd();
+    }
 
     /// <summary>Smoke screenshots: an older rate (the Keep button and the banner) or no rate at all.</summary>
     internal async Task ShowRateStateForSmokeAsync(ExchangeRateState state)

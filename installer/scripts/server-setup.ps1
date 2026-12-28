@@ -7,12 +7,15 @@
                          Every run: registers both services, the firewall rules (TCP 5080, UDP 5081 discovery), the
                          server id in server.json (once), starts them and waits for /health.
                          An existing database and server.json are kept as they are.
+                         -NoStart: everything but starting the server (the updater puts an old version back and restores
+                         the database before the server may run; docs/PLAN.md "One-press update").
       -Action uninstall  Removes the services and the firewall rule. KEEPS %ProgramData%\TitanFit (database, photos,
                          settings): by default an uninstall never deletes gym data.
       -Action uninstall -WipeData
                          "Also delete all gym data" (owner 2026-12-02; the uninstall dialog, or /WIPEDATA): once both
                          services are gone, also deletes everything the server owns in %ProgramData%\TitanFit: pgdata,
-                         photos, keys, server.json, database-admin.json, backup-settings.json, backup-state.json and
+                         photos, keys, server.json, database-admin.json, backup-settings.json, backup-state.json,
+                         update-settings.json and
                          the server's logs (server-setup, backup, restore, rate-reminder-*). KEEPS the backups folder,
                          a backup folder chosen elsewhere, and what the Station setup owns on a PC with both
                          (station.json, local\, its log). The next Server setup is then a first install.
@@ -36,6 +39,9 @@ param(
     # Also write station.json (http://localhost:5080) for the Admin app on this PC, if there is none yet.
     [switch]$AdminApp,
 
+    # With -Action install: do not start the server (see above).
+    [switch]$NoStart,
+
     # With -Action uninstall: also delete the server's data (see above). Never with any other action.
     [switch]$WipeData
 )
@@ -49,6 +55,7 @@ if (-not [Environment]::Is64BitProcess -and [Environment]::Is64BitOperatingSyste
     $forward = @('-NoLogo', '-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass', '-File', $PSCommandPath,
         '-Action', $Action, '-AppDir', $AppDir)
     if ($AdminApp) { $forward += '-AdminApp' }
+    if ($NoStart) { $forward += '-NoStart' }
     if ($WipeData) { $forward += '-WipeData' }
     & $native @forward
     exit $LASTEXITCODE
@@ -508,8 +515,12 @@ function Invoke-Install {
     Register-ApiService
     Set-FirewallRule
     if ($AdminApp) { Write-AdminStationConfig } else { Remove-RateReminderStart }
-    Start-ServiceAndWait $ApiService
-    Wait-ForHealth
+    if ($NoStart) {
+        Write-Log 'The server is not started (-NoStart): the updater does it.'
+    } else {
+        Start-ServiceAndWait $ApiService
+        Wait-ForHealth
+    }
     Write-Log '=== Done ==='
 }
 
@@ -569,7 +580,8 @@ function Remove-ServerData {
 
     $deleted = @()
     $notDeleted = @()
-    $targets = @('pgdata', 'photos', 'keys', 'server.json', 'database-admin.json', 'backup-settings.json', 'backup-state.json')
+    $targets = @('pgdata', 'photos', 'keys', 'server.json', 'database-admin.json', 'backup-settings.json', 'backup-state.json',
+        'update-settings.json')
     foreach ($name in $targets) {
         $path = Join-Path $DataRoot $name
         if (-not (Test-Path -LiteralPath $path)) { continue }

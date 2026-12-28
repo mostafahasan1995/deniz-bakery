@@ -29,6 +29,10 @@ public sealed class LiveUpdates(IHubContext<GymHub, IGymHubClient> hub, ILogger<
     public Task PermissionsChangedAsync(int? positionId = null, int? staffId = null) =>
         SendAsync(clients => clients.PermissionsChanged(new PermissionsChangedEvent(positionId, staffId)));
 
+    /// <summary>The server restarts with a new version in a moment.</summary>
+    public Task UpdateStartingAsync(string version, int seconds) =>
+        SendAsync(clients => clients.UpdateStarting(new UpdateStartingEvent(version, seconds)));
+
     /// <summary>Any write on the server: the stations pull the changes into their local database.</summary>
     public Task SyncChangedAsync() =>
         SendAsync(clients => clients.SyncChanged(new SyncChangedEvent(DateTimeOffset.UtcNow.ToUnixTimeMilliseconds())));

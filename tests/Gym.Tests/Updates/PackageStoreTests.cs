@@ -1,0 +1,215 @@
+using System.Net;
+using System.Net.Http.Headers;
+using System.Text;
+using Gym.Updates;
+
+namespace Gym.Tests.Updates;
+
+/// <summary>The download: cut lines go on or start again, and only a complete, checked release is ever offered.</summary>
+public sealed class PackageStoreTests : IDisposable
+{
+    private static readonly Uri Address = new("http://updates.example.com/gym/");
+    private static readonly ReleaseVersion Installed = new(1, 0, 0);
+    private readonly TestRelease release = new();
+    private readonly string app = TestRelease.NewAppFolder();
+    private readonly FakeAddress web = new();
+    private readonly List<string> log = [];
+    private readonly UpdateFolders folders;
+    private readonly PackageStore store;
+
+    public PackageStoreTests()
+    {
+        folders = new UpdateFolders(app, SetupRole.Server);
+        store = new PackageStore(new HttpClient(web), release.Product, folders, log.Add) { RetryDelay = TimeSpan.Zero };
+    }
+
+    public void Dispose()
+    {
+        release.Dispose();
+        Directory.Delete(app, recursive: true);
+    }
+
+    private async Task<VerifiedManifest> DownloadBothAsync()
+    {
+        var manifest = await store.GetManifestAsync(Address, CancellationToken.None);
+        await store.DownloadAsync(Address, manifest, SetupRole.Server, CancellationToken.None);
+        await store.DownloadAsync(Address, manifest, SetupRole.Station, CancellationToken.None);
+        return manifest;
+    }
+
+    private VerifiedManifest? Offered() => store.FindNewer(Installed, SetupRole.Server, SetupRole.Station);
+
+    [Fact]
+    public async Task A_new_release_is_offered_only_when_both_setups_are_there()
+    {
+        web.Files = release.Files("1.1.0");
+        var manifest = await store.GetManifestAsync(Address, CancellationToken.None);
+        Assert.Null(Offered());
+        await store.DownloadAsync(Address, manifest, SetupRole.Server, CancellationToken.None);
+        Assert.Null(Offered());
+        await store.DownloadAsync(Address, manifest, SetupRole.Station, CancellationToken.None);
+        Assert.Equal("1.1.0", Offered()?.Version.ToString());
+        Assert.Equal(web.Files["Test-Server-Setup-1.1.0.exe"], await File.ReadAllBytesAsync(Path.Combine(folders.Packages, "1.1.0", "Test-Server-Setup-1.1.0.exe")));
+
+        // Again: nothing is downloaded twice.
+        web.Requests.Clear();
+        await DownloadBothAsync();
+        Assert.DoesNotContain(web.Requests, r => r.Contains(".exe", StringComparison.Ordinal));
+    }
+
+    [Theory]
+    [InlineData("1.0.0")]
+    [InlineData("0.9.9")]
+    public async Task The_same_or_an_older_release_is_never_offered(string version)
+    {
+        web.Files = release.Files(version);
+        await DownloadBothAsync();
+        Assert.Null(Offered());
+    }
+
+    [Fact]
+    public async Task A_cut_download_goes_on_where_it_stopped()
+    {
+        web.Files = release.Files("1.1.0");
+        web.CutAfter = 70_000;
+        web.Cuts = 2;
+        await DownloadBothAsync();
+        Assert.NotNull(Offered());
+        Assert.Contains("Test-Server-Setup-1.1.0.exe from 70000", web.Requests);
+        Assert.Contains("Test-Server-Setup-1.1.0.exe from 140000", web.Requests);
+    }
+
+    [Fact]
+    public async Task A_download_cut_for_good_goes_on_at_the_next_look()
+    {
+        web.Files = release.Files("1.1.0");
+        web.CutAfter = 10_000;
+        web.Cuts = 3;
+        await Assert.ThrowsAnyAsync<IOException>(DownloadBothAsync);
+        Assert.Null(Offered());
+        web.Requests.Clear();
+        await DownloadBothAsync();
+        Assert.Contains("Test-Server-Setup-1.1.0.exe from 30000", web.Requests);
+        Assert.NotNull(Offered());
+    }
+
+    [Fact]
+    public async Task An_address_that_cannot_go_on_sends_the_whole_file_again()
+    {
+        web.Files = release.Files("1.1.0");
+        web.CutAfter = 70_000;
+        web.Cuts = 1;
+        web.IgnoresRanges = true;
+        await DownloadBothAsync();
+        Assert.NotNull(Offered());
+    }
+
+    [Fact]
+    public async Task A_changed_file_is_refused_and_not_kept()
+    {
+        web.Files = release.Files("1.1.0");
+        web.Files["Test-Server-Setup-1.1.0.exe"][5]++;
+        var error = await Assert.ThrowsAsync<UpdateException>(DownloadBothAsync);
+        Assert.Equal(UpdateErrors.BadFile, error.Code);
+        Assert.Null(Offered());
+        Assert.Empty(Directory.GetFiles(Path.Combine(folders.Packages, "1.1.0")));
+    }
+
+    [Fact]
+    public async Task A_file_longer_than_the_list_says_is_refused()
+    {
+        web.Files = release.Files("1.1.0");
+        web.Files["Test-Server-Setup-1.1.0.exe"] = [.. web.Files["Test-Server-Setup-1.1.0.exe"], 1, 2, 3];
+        var error = await Assert.ThrowsAsync<UpdateException>(DownloadBothAsync);
+        Assert.Equal(UpdateErrors.BadFile, error.Code);
+    }
+
+    [Fact]
+    public async Task A_first_part_from_another_file_starts_again()
+    {
+        web.Files = release.Files("1.1.0");
+        Directory.CreateDirectory(Path.Combine(folders.Packages, "1.1.0"));
+        await File.WriteAllBytesAsync(Path.Combine(folders.Packages, "1.1.0", "Test-Server-Setup-1.1.0.exe.part"), new byte[5000]);
+        await DownloadBothAsync();
+        Assert.NotNull(Offered());
+    }
+
+    [Fact]
+    public async Task A_list_changed_on_the_disk_is_not_offered()
+    {
+        web.Files = release.Files("1.1.0");
+        await DownloadBothAsync();
+        await File.AppendAllTextAsync(Path.Combine(folders.Packages, "1.1.0", "update.json"), " ");
+        Assert.Null(Offered());
+    }
+
+    [Fact]
+    public async Task An_address_without_a_list_is_a_connection_problem()
+    {
+        var error = await Assert.ThrowsAnyAsync<Exception>(() => store.GetManifestAsync(Address, CancellationToken.None));
+        Assert.True(PackageStore.IsConnectionProblem(error, CancellationToken.None));
+    }
+
+    [Fact]
+    public async Task Old_releases_are_deleted_but_not_the_one_the_stations_use()
+    {
+        foreach (var version in new[] { "0.9.0", "1.0.0", "1.1.0" })
+        {
+            web.Files = release.Files(version);
+            await DownloadBothAsync();
+        }
+
+        store.DeleteOlderThan(new ReleaseVersion(1, 1, 0), keep: Installed);
+        Assert.Equal(["1.0.0", "1.1.0"], Directory.GetDirectories(folders.Packages).Select(Path.GetFileName).Order());
+    }
+
+    private sealed class FakeAddress : HttpMessageHandler
+    {
+        public Dictionary<string, byte[]> Files { get; set; } = [];
+
+        public List<string> Requests { get; } = [];
+
+        public int CutAfter { get; set; }
+
+        public int Cuts { get; set; }
+
+        public bool IgnoresRanges { get; set; }
+
+        protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
+        {
+            var name = Path.GetFileName(request.RequestUri!.AbsolutePath);
+            var from = IgnoresRanges ? 0 : (int)(request.Headers.Range?.Ranges.First().From ?? 0);
+            Requests.Add($"{name} from {from}");
+            if (!Files.TryGetValue(name, out var bytes))
+            {
+                return Task.FromResult(new HttpResponseMessage(HttpStatusCode.NotFound));
+            }
+
+            var rest = bytes.AsSpan(from).ToArray();
+            HttpContent content = new ByteArrayContent(rest);
+            if (Cuts > 0 && name.EndsWith(".exe", StringComparison.Ordinal))
+            {
+                Cuts--;
+                content = new StreamContent(new CutStream(rest.AsSpan(0, Math.Min(CutAfter, rest.Length)).ToArray()));
+            }
+
+            var response = new HttpResponseMessage(from > 0 ? HttpStatusCode.PartialContent : HttpStatusCode.OK) { Content = content };
+            if (from > 0)
+            {
+                response.Content.Headers.ContentRange = new ContentRangeHeaderValue(from, bytes.Length - 1, bytes.Length);
+            }
+
+            return Task.FromResult(response);
+        }
+    }
+
+    /// <summary>Gives its bytes, then the line is gone.</summary>
+    private sealed class CutStream(byte[] bytes) : MemoryStream(bytes)
+    {
+        public override async ValueTask<int> ReadAsync(Memory<byte> buffer, CancellationToken cancellationToken = default)
+        {
+            var read = await base.ReadAsync(buffer, cancellationToken);
+            return read > 0 ? read : throw new IOException("The line is gone.");
+        }
+    }
+}

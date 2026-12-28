@@ -6,6 +6,7 @@ using Gym.Contracts;
 using Gym.Domain;
 using Gym.UI;
 using Gym.UI.Shell;
+using Gym.UI.Updates;
 
 namespace Gym.Admin.Pages;
 
@@ -13,7 +14,7 @@ namespace Gym.Admin.Pages;
 /// Admin > Permissions (H2): each position's permission set (switches; the Administrator: everything, always) and each
 /// staff member's own changes (follow the position / allow / deny) with the effective result.
 /// </summary>
-public partial class PermissionsPage : PageView
+public partial class PermissionsPage : PageView, IUnfinishedWork
 {
     private readonly Dictionary<string, TextBlock> groupCounts = new(StringComparer.Ordinal);
     private readonly Dictionary<string, TextBlock> results = new(StringComparer.Ordinal);
@@ -45,6 +46,8 @@ public partial class PermissionsPage : PageView
     private bool IsDirty => staffMode
         ? person is { } p && PermissionMatrix.HasChanges(p.Overrides, shownChoices)
         : SelectedPosition is not null && PermissionMatrix.HasChanges(savedSet, shownSet);
+
+    public bool HasUnfinishedWork => IsDirty;
 
     public override async Task OnShownAsync(CancellationToken cancellationToken)
     {

@@ -24,6 +24,7 @@
 
   <ItemGroup>
     <ProjectReference Include="..\Gym.Client\Gym.Client.csproj" />
+    <ProjectReference Include="..\Gym.Updates\Gym.Updates.csproj" />
   </ItemGroup>
 
   <ItemGroup>

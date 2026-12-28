@@ -18,7 +18,7 @@ namespace Gym.UI.Shell;
 /// <see cref="OverlayHost"/> (toasts, dialogs, busy) on top. Handles station.json, login and role check, logout,
 /// a revoked login (401), server settings, the language switch and the theme switch.
 /// </summary>
-public sealed class StationWindow : Window
+public sealed partial class StationWindow : Window
 {
     /// <summary>
     /// The smallest window: below 1366 x 768 at 125 % (1093 x 614 logical px, minus the taskbar) the layout still fits;
@@ -72,7 +72,16 @@ public sealed class StationWindow : Window
         TextElement.SetFontSize(Root, 14);
         TextOptions.SetTextFormattingMode(Root, TextFormattingMode.Ideal);
         NumberSubstitution.SetSubstitution(Root, NumberSubstitutionMethod.European);
-        Root.Children.Add(new Controls.Backdrop());
+
+        // The update notice is a row above everything, so its buttons also work while a dialog is open.
+        Root.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
+        Root.RowDefinitions.Add(new RowDefinition());
+        var backdrop = new Controls.Backdrop();
+        Grid.SetRowSpan(backdrop, 2);
+        Grid.SetRow(viewHost, 1);
+        Grid.SetRow(Overlay, 1);
+        Root.Children.Add(backdrop);
+        Root.Children.Add(updateBar);
         Root.Children.Add(viewHost);
         Root.Children.Add(Overlay);
         UiTheme.Attach(Root);
@@ -88,6 +97,7 @@ public sealed class StationWindow : Window
         TitleBarColors.Apply(this);
         ContentRendered += OnFirstRendered;
         ShowLogin(null);
+        StartUpdateNotices();
     }
 
     public AppDefinition App { get; }
@@ -481,6 +491,7 @@ public sealed class StationWindow : Window
 
     protected override void OnClosed(EventArgs e)
     {
+        StopUpdateNotices();
         StopLive();
         if (api is IAsyncDisposable local)
         {
@@ -506,6 +517,7 @@ public sealed class StationWindow : Window
         live = services.CreateLive(api);
         live.StatusChanged += OnLiveStatusChanged;
         live.ExchangeRateChanged += OnExchangeRateChanged;
+        live.UpdateStarting += OnUpdateStarting;
         context = new PageContext(App, api, live, new UserSession(response), Settings, Overlay, services.IsSample)
         {
             StationSaver = SaveStationSettings,
@@ -523,6 +535,9 @@ public sealed class StationWindow : Window
         shell.LanguageRequested += (_, language) => SetLanguage(language);
         shell.ThemeRequested += (_, theme) => SetTheme(theme);
         shell.MuteRequested += (_, muted) => SetMuted(muted);
+        shell.UpdateRequested += async (_, _) => await PressUpdateAsync().ConfigureAwait(true);
+        context.Session.AccessChanged += (_, _) => _ = Dispatcher.InvokeAsync(RefreshUpdateAsync);
+        updateStatus = null;
         Login = null;
         Shell = shell;
         viewHost.Content = shell;
@@ -547,6 +562,7 @@ public sealed class StationWindow : Window
         StartRateTimer();
         await shell.ShowPageAsync(shell.FirstPage).ConfigureAwait(true);
         _ = ShowDailyNoticeAsync();
+        _ = RefreshUpdateAsync();
     }
 
     /// <summary>
@@ -649,6 +665,7 @@ public sealed class StationWindow : Window
         live = null;
         old.StatusChanged -= OnLiveStatusChanged;
         old.ExchangeRateChanged -= OnExchangeRateChanged;
+        old.UpdateStarting -= OnUpdateStarting;
         rateTimer?.Stop();
         rateTimer = null;
         ExchangeRates.Current.Set(null);

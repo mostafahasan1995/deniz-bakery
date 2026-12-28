@@ -56,6 +56,7 @@ public sealed partial class SampleGymApi
             positions.Count == 0 ? 1 : positions.Max(p => p.Id) + 1, null, request.NameEn.Trim(), request.NameAr.Trim(), request.StaffType,
             request.ShiftGroup, request.SortOrder, request.IsActive);
         positions.Add(row);
+        positionPermissions[row.Id] = [PermissionNames.SystemUpdate];
         return Task.FromResult(ToPositionDto(row));
     }
 

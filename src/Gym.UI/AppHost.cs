@@ -48,6 +48,11 @@ public static class AppHost
             theme = null;
         }
 
+        if (Updates.UpdateInProgressWindow.ShowIfUpdating(app, language ?? new Station.StationSettingsStore(Station.StationSettingsStore.DefaultPath).Load().Language))
+        {
+            return 0;
+        }
+
         // v0.8: the PC's fingerprint reader (ZKTeco SDK when installed), before the pages that follow it.
         Hardware.FingerprintDevice.UseInstalledReader(definition.FingerprintReader);
         var window = new StationWindow(definition, StationServices.ForServer(app: definition), language, theme);
