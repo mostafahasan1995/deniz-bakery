@@ -7,6 +7,7 @@ using QRCoder;
 using ZXing;
 using ZXing.Common;
 using ZXing.Multi.QrCode;
+using ZXing.QrCode;
 using ZXing.QrCode.Internal;
 
 CultureInfo.DefaultThreadCurrentCulture = CultureInfo.InvariantCulture;
@@ -42,14 +43,6 @@ static (byte[] Pixels, int Size) Draw(bool[][] m, int scale, int border)
     }
 
     return (pixels, size);
-}
-
-static int Mask(bool[][] m)
-{
-    // Format information next to the top left finder: bits 14..10 = (8,0)..(8,4), XOR 10101
-    var v = 0;
-    for (var i = 2; i <= 4; i++) { v = (v << 1) | (m[8][i] ? 1 : 0); }
-    return v ^ 0b101;
 }
 
 static string? Zx(byte[] p, int w, int h, bool harder, bool pure = false)
@@ -104,22 +97,32 @@ Parallel.ForEach(codes, code =>
     var (p, s) = Draw(Modules(code, Q), 4, 4);
     if (Zx(p, s, s, false) == code) { return; }
     bad.Add(code);
-    var info = new FinderPatternFinder(Bitmap(p, s, s).BlackMatrix).find(null);
-    string reason;
-    if (info is null) { reason = "no three squares"; }
-    else
+    var seen = new List<(double X, double Y)>();
+    new QRCodeReader().decode(Bitmap(p, s, s), new Dictionary<DecodeHintType, object>
     {
-        var points = new[] { info.BottomLeft, info.TopLeft, info.TopRight }.Select(q => (X: q.X / 4 - 4, Y: q.Y / 4 - 4)).ToArray();
-        var last = points.Any(q => Math.Abs(q.X - 3.5) < 1 && Math.Abs(q.Y - 21.5) < 1);
-        var wrong = points.Where(q => !new[] { (3.5, 21.5), (3.5, 3.5), (21.5, 3.5) }.Any(t => Math.Abs(q.X - t.Item1) < 1 && Math.Abs(q.Y - t.Item2) < 1)).ToArray();
-        reason = $"bottom-left corner found: {last}; squares seen in the data: {wrong.Length}, lowest at row {(wrong.Length == 0 ? "-" : wrong.Max(q => q.Y) < 18 ? "< 18 (above the corner's first row)" : ">= 18")}";
-    }
-
+        [DecodeHintType.NEED_RESULT_POINT_CALLBACK] = new ResultPointCallback(q => seen.Add((q.X / 4 - 4, q.Y / 4 - 4))),
+    });
+    bool Near((double X, double Y) q, double x, double y) => Math.Abs(q.X - x) < 1 && Math.Abs(q.Y - y) < 1;
+    var last = seen.Any(q => Near(q, 3.5, 21.5));
+    var inData = seen.Count(q => !Near(q, 3.5, 21.5) && !Near(q, 3.5, 3.5) && !Near(q, 21.5, 3.5) && !Near(q, 18.5, 18.5));
+    var reason = $"bottom-left corner reached by the search: {last}; look-alikes in the data: {(inData > 0 ? "yes" : "no")}";
     why.AddOrUpdate(reason, 1, (_, v) => v + 1);
 });
 foreach (var r in why.OrderByDescending(r => r.Value)) { Console.WriteLine($"why: {r.Value,5}  {r.Key}"); }
 var badCodes = bad.Order(StringComparer.Ordinal).ToArray();
 Console.WriteLine($"bad at 4 px: {badCodes.Length}; {string.Join(' ', badCodes.Take(40))}");
+foreach (var turn in new[] { 1, 2, 3 })
+{
+    var read = badCodes.Count(code =>
+    {
+        var m = Modules(code, Q);
+        for (var i = 0; i < turn; i++) { var from = m; m = Enumerable.Range(0, from.Length).Select(r => Enumerable.Range(0, from.Length).Select(c => from[from.Length - 1 - c][r]).ToArray()).ToArray(); }
+        var (p, s) = Draw(m, 4, 4);
+        return Zx(p, s, s, false) == code;
+    });
+    Console.WriteLine($"the same bad codes, turned {turn * 90} degrees, today: {read} of {badCodes.Length} are read");
+}
+
 foreach (var known in new[] { "TFS-T39N97JA5JZMEJ4N0366B4D9" })
 {
     foreach (var scale in new[] { 2, 3, 4, 6, 16 }) { var (p, s) = Draw(Modules(known, Q), scale, 4); Console.WriteLine($"{known} {scale} px: today {Zx(p, s, s, true) ?? "null"}, multi {Multi(p, s, s, false) ?? "null"}"); }
