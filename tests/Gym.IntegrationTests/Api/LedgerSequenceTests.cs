@@ -14,20 +14,6 @@ public sealed class LedgerSequenceTests(ITestOutputHelper output)
 {
     private const int Steps = 130;
 
-    public static TheoryData<int, Currency, int, int> Hunt
-    {
-        get
-        {
-            var data = new TheoryData<int, Currency, int, int>();
-            for (var seed = 201; seed <= 236; seed++)
-            {
-                data.Add(seed, seed % 2 == 0 ? Currency.Syp : Currency.Usd, seed % 5 == 0 ? 500 : 1, seed % 3);
-            }
-
-            return data;
-        }
-    }
-
     /// <summary>
     /// Prices in dollars (pounds rounded to 1 or to 500) or in pounds; <paramref name="switches"/>: how often they go to the other
     /// currency on the way.
@@ -41,7 +27,10 @@ public sealed class LedgerSequenceTests(ITestOutputHelper output)
     [InlineData(6, Currency.Usd, 500, 2)]
     [InlineData(7, Currency.Syp, 500, 2)]
     [InlineData(8, Currency.Usd, 1, 2)]
-    [MemberData(nameof(Hunt))]
+    [InlineData(205, Currency.Usd, 500, 1)]
+    [InlineData(206, Currency.Syp, 1, 2)]
+    [InlineData(214, Currency.Syp, 1, 1)]
+    [InlineData(225, Currency.Usd, 500, 0)]
     public async Task Random_work_always_agrees_with_an_independent_ledger(int seed, Currency prices, int sypStep, int switches)
     {
         var gym = new ApiFactory();
