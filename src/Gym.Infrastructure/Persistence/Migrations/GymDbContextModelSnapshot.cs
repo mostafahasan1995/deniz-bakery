@@ -210,6 +210,96 @@ namespace Gym.Infrastructure.Persistence.Migrations
                     b.ToTable("audit_log", (string)null);
                 });
 
+            modelBuilder.Entity("Gym.Domain.CancelledPayroll", b =>
+                {
+                    b.Property<int>("RunId")
+                        .HasColumnType("integer")
+                        .HasColumnName("run_id");
+
+                    b.Property<string>("CancelReason")
+                        .HasMaxLength(300)
+                        .HasColumnType("character varying(300)")
+                        .HasColumnName("cancel_reason");
+
+                    b.Property<DateTime?>("CancelledAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("cancelled_at");
+
+                    b.Property<int?>("CancelledById")
+                        .HasColumnType("integer")
+                        .HasColumnName("cancelled_by_id");
+
+                    b.Property<decimal>("CarriedOver")
+                        .HasPrecision(14, 2)
+                        .HasColumnType("numeric(14,2)")
+                        .HasColumnName("carried_over");
+
+                    b.Property<string>("Currency")
+                        .IsRequired()
+                        .HasMaxLength(8)
+                        .HasColumnType("character varying(8)")
+                        .HasColumnName("currency");
+
+                    b.Property<decimal>("DebtDeductions")
+                        .HasPrecision(14, 2)
+                        .HasColumnType("numeric(14,2)")
+                        .HasColumnName("debt_deductions");
+
+                    b.Property<string>("Lines")
+                        .IsRequired()
+                        .HasColumnType("text")
+                        .HasColumnName("lines");
+
+                    b.Property<int>("Month")
+                        .HasColumnType("integer")
+                        .HasColumnName("month");
+
+                    b.Property<string>("Note")
+                        .HasMaxLength(300)
+                        .HasColumnType("character varying(300)")
+                        .HasColumnName("note");
+
+                    b.Property<DateTime>("PaidAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("paid_at");
+
+                    b.Property<int>("PaidById")
+                        .HasColumnType("integer")
+                        .HasColumnName("paid_by_id");
+
+                    b.Property<DateOnly>("PaidOn")
+                        .HasColumnType("date")
+                        .HasColumnName("paid_on");
+
+                    b.Property<decimal>("PaidOut")
+                        .HasPrecision(14, 2)
+                        .HasColumnType("numeric(14,2)")
+                        .HasColumnName("paid_out");
+
+                    b.Property<decimal>("TotalNet")
+                        .HasPrecision(14, 2)
+                        .HasColumnType("numeric(14,2)")
+                        .HasColumnName("total_net");
+
+                    b.Property<int>("Year")
+                        .HasColumnType("integer")
+                        .HasColumnName("year");
+
+                    b.HasKey("RunId")
+                        .HasName("pk_cancelled_payrolls");
+
+                    b.HasIndex("CancelledById")
+                        .HasDatabaseName("ix_cancelled_payrolls_cancelled_by_id");
+
+                    b.HasIndex("PaidById")
+                        .HasDatabaseName("ix_cancelled_payrolls_paid_by_id");
+
+                    b.HasIndex("Year", "Month")
+                        .HasDatabaseName("ix_cancelled_payrolls_year_month");
+
+                    b.ToTable("cancelled_payrolls", (string)null);
+                });
+
             modelBuilder.Entity("Gym.Domain.CashBox", b =>
                 {
                     b.Property<int>("Id")
@@ -1303,6 +1393,13 @@ namespace Gym.Infrastructure.Persistence.Migrations
                     b.Property<int>("CreatedById")
                         .HasColumnType("integer")
                         .HasColumnName("created_by_id");
+
+                    b.Property<decimal>("Credit")
+                        .ValueGeneratedOnAdd()
+                        .HasPrecision(14, 2)
+                        .HasColumnType("numeric(14,2)")
+                        .HasDefaultValue(0m)
+                        .HasColumnName("credit");
 
                     b.Property<string>("Currency")
                         .IsRequired()
@@ -2485,6 +2582,13 @@ namespace Gym.Infrastructure.Persistence.Migrations
                         .HasPrecision(14, 2)
                         .HasColumnType("numeric(14,2)")
                         .HasColumnName("bonuses");
+
+                    b.Property<decimal>("CarriedOver")
+                        .ValueGeneratedOnAdd()
+                        .HasPrecision(14, 2)
+                        .HasColumnType("numeric(14,2)")
+                        .HasDefaultValue(0m)
+                        .HasColumnName("carried_over");
 
                     b.Property<int>("DaysInMonth")
                         .HasColumnType("integer")
@@ -5790,6 +5894,22 @@ namespace Gym.Infrastructure.Persistence.Migrations
                         .HasForeignKey("StaffId")
                         .OnDelete(DeleteBehavior.Restrict)
                         .HasConstraintName("fk_audit_log_staff_staff_id");
+                });
+
+            modelBuilder.Entity("Gym.Domain.CancelledPayroll", b =>
+                {
+                    b.HasOne("Gym.Domain.StaffMember", null)
+                        .WithMany()
+                        .HasForeignKey("CancelledById")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .HasConstraintName("fk_cancelled_payrolls_staff_cancelled_by_id");
+
+                    b.HasOne("Gym.Domain.StaffMember", null)
+                        .WithMany()
+                        .HasForeignKey("PaidById")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_cancelled_payrolls_staff_paid_by_id");
                 });
 
             modelBuilder.Entity("Gym.Domain.CashBox", b =>
