@@ -1,3 +1,4 @@
+using System.Globalization;
 using Gym.Contracts;
 
 namespace Gym.UI.Updates;
@@ -63,6 +64,76 @@ public static class UpdateText
         "An update is running on this PC. Open the app again in a few minutes.",
         "يجري تحديث هذا الجهاز الآن. افتح البرنامج من جديد بعد بضع دقائق.");
 
+    // The download
+
+    public static LocalText Downloading { get; } = new("An update is available, downloading", "في تحديث جديد، عم ينزل");
+
+    public static LocalText DownloadReady { get; } = new("The update is ready", "التحديث جاهز");
+
+    /// <summary>{0} = the MB that are here, {1} = all of them.</summary>
+    public static LocalText MegabytesOf { get; } = new("{0} of {1} MB", "{0} من {1} ميغابايت");
+
+    public static LocalText DownloadStopped { get; } = new("The update did not finish downloading.", "لم يكتمل تنزيل التحديث.");
+
+    /// <summary>{0} = one of the three below.</summary>
+    public static LocalText TriesAgain { get; } = new("It tries again {0}.", "تُعاد المحاولة {0}.");
+
+    /// <summary>{0} = the time, "08:00".</summary>
+    public static LocalText TodayAt { get; } = new("today at {0}", "اليوم الساعة {0}");
+
+    public static LocalText TomorrowAt { get; } = new("tomorrow at {0}", "غدًا الساعة {0}");
+
+    /// <summary>{0} = the date, {1} = the time.</summary>
+    public static LocalText DayAt { get; } = new("on {0} at {1}", "في {0} الساعة {1}");
+
+    public static LocalText CheckLine { get; } = new("Check the internet or the VPN.", "تحقّق من الإنترنت أو الـ VPN.");
+
+    public static LocalText Smaller { get; } = new("Make smaller", "تصغير");
+
+    public static LocalText Larger { get; } = new("Show more", "عرض المزيد");
+
+    /// <summary>"43%"; 100 only when everything is here.</summary>
+    public static string Percent(long received, long total) =>
+        string.Create(CultureInfo.InvariantCulture, $"{(total <= 0 ? 0 : Math.Clamp(received * 100 / total, 0, 100))}%");
+
+    /// <summary>"187 of 421 MB".</summary>
+    public static LocalText Megabytes(long received, long total)
+    {
+        string[] values = [Format(received), Format(total)];
+        return new LocalText(
+            MegabytesOf.Format(AppLanguage.English, [.. values]),
+            MegabytesOf.Format(AppLanguage.Arabic, [.. values.Select(BidiText.Ltr)]));
+
+        static string Format(long bytes) => (bytes / (1024 * 1024)).ToString(CultureInfo.InvariantCulture);
+    }
+
+    /// <summary>What did not work, when the server tries again, and what to check.</summary>
+    public static LocalText NotFinished(UpdateStatusDto status, DateTime now)
+    {
+        return new LocalText(Text(AppLanguage.English), Text(AppLanguage.Arabic));
+
+        string Text(AppLanguage language)
+        {
+            var parts = new List<string> { DownloadStopped.For(language) };
+            if (status.NextCheckAt is { } next)
+            {
+                parts.Add(TriesAgain.Format(language, When(next, language)));
+            }
+
+            parts.Add((status.CheckError is "update_disk_full" ? DiskFull : CheckLine).For(language));
+            return BidiText.FixNumbers(string.Join(' ', parts), language);
+        }
+
+        string When(DateTime next, AppLanguage language)
+        {
+            var day = DateOnly.FromDateTime(next.ToLocalTime());
+            var today = DateOnly.FromDateTime(now);
+            return day == today ? TodayAt.Format(language, DateText.Time(next))
+                : day == today.AddDays(1) ? TomorrowAt.Format(language, DateText.Time(next))
+                : DayAt.Format(language, DateText.ShortDate(day, language), DateText.Time(next));
+        }
+    }
+
     // Errors (update_...)
 
     public static LocalText Running { get; } = new(
@@ -71,13 +142,16 @@ public static class UpdateText
     public static LocalText Changed { get; } = new(
         "Another version is ready now. Check the button and press again.", "توجد نسخة أخرى جاهزة الآن. تحقّق من الزر واضغط من جديد.");
 
-    public static LocalText AddressInvalid { get; } = new(
-        "Enter 1 to 5 addresses that start with https://, one per line, without a password in them.",
-        "أدخل من 1 إلى 5 عناوين تبدأ بـ https://، كل عنوان في سطر، وبدون كلمة مرور فيها.");
+    public static LocalText NotApproved { get; } = new(
+        "This version is not approved any more. Nothing was changed.", "لم تعد هذه النسخة معتمدة. لم يتغيّر شيء.");
+
+    public static LocalText BadSwitch { get; } = new(
+        "The update server gave no clear approval. Nothing was downloaded.",
+        "لم يعطِ خادم التحديث موافقة واضحة. لم يُنزَّل شيء.");
 
     public static LocalText NoConnection { get; } = new(
-        "No update address could be reached. The server tries again by itself.",
-        "تعذّر الوصول إلى أي عنوان تحديث. يعيد الخادم المحاولة تلقائيًا.");
+        "No connection to the update server. Check the internet or the VPN.",
+        "لا يوجد اتصال بخادم التحديث. تحقّق من الإنترنت أو الـ VPN.");
 
     public static LocalText NoKey { get; } = new(
         "This copy was made without update approval, so it cannot update by itself.",
@@ -88,8 +162,8 @@ public static class UpdateText
         "التحديث الموجود غير معتمد لهذا النظام، لذلك رُفض.");
 
     public static LocalText BadFile { get; } = new(
-        "The downloaded file is damaged. The server downloads it again.",
-        "الملف الذي تم تنزيله تالف. يعيد الخادم تنزيله.");
+        "The downloaded file is damaged. The next look downloads it again.",
+        "الملف الذي تم تنزيله تالف. يُنزَّل من جديد في التحقق القادم.");
 
     public static LocalText DiskFull { get; } = new(
         "Not enough free space on the server PC.", "لا توجد مساحة كافية على جهاز الخادم.");
@@ -108,7 +182,8 @@ public static class UpdateText
         "update_disk_full" => DiskFull,
         "update_running" => Running,
         "update_changed" => Changed,
-        "update_address_invalid" => AddressInvalid,
+        "update_not_approved" => NotApproved,
+        "update_bad_switch" => BadSwitch,
         _ => Failed,
     };
 

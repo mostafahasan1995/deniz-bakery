@@ -16,6 +16,6 @@ public partial interface IGymApi
 
     Task<UpdateSettingsDto> GetUpdateSettingsAsync(CancellationToken ct = default);
 
-    /// <summary>The daily time and the addresses (<c>update_address_invalid</c>).</summary>
+    /// <summary>The two times of the look for a new release.</summary>
     Task<UpdateSettingsDto> SaveUpdateSettingsAsync(SaveUpdateSettingsRequest request, CancellationToken ct = default);
 }

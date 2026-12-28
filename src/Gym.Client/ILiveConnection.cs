@@ -51,6 +51,9 @@ public interface ILiveConnection : IAsyncDisposable
     /// <summary>The server restarts with a new version in a moment (the update button was pressed).</summary>
     event Action<UpdateStartingEvent>? UpdateStarting;
 
+    /// <summary>The server downloads a new release (at most one event a second), or that download ended.</summary>
+    event Action<UpdateDownloadEvent>? UpdateDownload;
+
     /// <summary>Raised when <see cref="Status"/> changes.</summary>
     event Action<LiveStatus>? StatusChanged;
 

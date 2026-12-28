@@ -355,6 +355,8 @@ jobs:
       - name: Build the setups
         env:
           TAG: ${{ github.ref_type == 'tag' && github.ref_name || '' }}
+          # The owner's server, the first update address: only here, never in the repository. A normal version tag needs it.
+          UPDATE_ADDRESS: ${{ secrets.UPDATE_ADDRESS }}
         run: ./installer/build-installers.ps1 -ExesDir dist -OutDir artifacts/installers -Tag "$env:TAG"
 
       - name: Upload setups
@@ -435,7 +437,7 @@ jobs:
           New-Item -ItemType Directory key | Out-Null
           $product = Get-Content -Raw installer/product.json | ConvertFrom-Json
           $product.publicKeys = @(./installer/sign-update.ps1 -NewKey -OutFile key/update-key.pem)
-          # Nobody answers at the first address: the second one has to do.
+          # Like the owner's server and GitHub, each with its own switch (switch.json).
           $product.updateAddresses = @('http://localhost:8091/updates/', 'http://localhost:8092/updates/')
           $product | ConvertTo-Json -Depth 8 | Set-Content key/product.json
           Get-Content key/product.json
@@ -467,6 +469,36 @@ jobs:
           $env:UPDATE_SIGNING_KEY = $key
           ./installer/sign-update.ps1 -SetupsDir setups -Version 9.9.9 -ProductFile key/product.json
           if (-not (Test-Path setups/update.json.sig)) { throw 'no signature' }
+
+      - name: The first address comes from the secret, and a release needs it
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $github = (Get-Content -Raw installer/product.json | ConvertFrom-Json).updateAddresses
+          if (@($github).Count -ne 1 -or $github -notlike 'https://github.com/*') { throw 'installer/product.json must know GitHub only' }
+          $cases = @(
+            @{ Name = 'a branch without it'; Address = ''; Tag = ''; First = $github; Count = 1 }
+            @{ Name = 'a prerelease without it'; Address = ''; Tag = 'v9.9.9-rc1'; First = $github; Count = 1 }
+            @{ Name = 'a release without it'; Address = ' '; Tag = 'v9.9.9'; Expect = 'UPDATE_ADDRESS is missing' }
+            @{ Name = 'a release with it'; Address = 'http://localhost:8091/updates'; Tag = 'v9.9.9'; First = 'http://localhost:8091/updates/'; Count = 2 }
+            @{ Name = 'not an address'; Address = 'localhost folder'; Tag = 'v9.9.9'; Expect = 'is not the address of a folder' }
+            @{ Name = 'a login in it'; Address = 'http://a:b@localhost/updates/'; Tag = ''; Expect = 'is not the address of a folder' }
+          )
+          foreach ($case in $cases) {
+            Remove-Item address.json -ErrorAction SilentlyContinue
+            $env:UPDATE_ADDRESS = $case.Address
+            $message = ''
+            $said = try { ./installer/set-update-address.ps1 -OutFile address.json -Tag $case.Tag 6>&1 | Out-String } catch { $message = $_.Exception.Message }
+            Write-Host "$($case.Name): $message$said"
+            if ($case.Address.Trim() -and "$message$said".Contains($case.Address)) { throw "$($case.Name): the address is printed" }
+            if ($case.Expect) {
+              if ($message -notlike "*$($case.Expect)*" -or (Test-Path address.json)) { throw "$($case.Name): not refused as expected" }
+              continue
+            }
+            $made = Get-Content -Raw address.json | ConvertFrom-Json
+            if ($message -or $made.updateAddresses[0] -ne $case.First -or $made.updateAddresses.Count -ne $case.Count -or $made.updateAddresses[-1] -ne $github -or $made.id -ne 'titanfit') {
+              throw "$($case.Name): the product file is not as expected"
+            }
+          }
 
       - name: Upload (only for the test builds of this run)
         uses: actions/upload-artifact@v7

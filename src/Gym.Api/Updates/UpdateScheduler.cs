@@ -2,7 +2,7 @@ using Microsoft.Extensions.Options;
 
 namespace Gym.Api.Updates;
 
-/// <summary>Looks once a minute whether the daily look for a new release is due (<see cref="UpdateCenter.CheckIfDueAsync"/>).</summary>
+/// <summary>Asks once a minute whether a look for a new release is due: only at its two times, not at the start (<see cref="UpdateCenter.CheckIfDueAsync"/>).</summary>
 internal sealed class UpdateScheduler(UpdateCenter updates, IOptions<UpdateOptions> options, ILogger<UpdateScheduler> logger) : BackgroundService
 {
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)

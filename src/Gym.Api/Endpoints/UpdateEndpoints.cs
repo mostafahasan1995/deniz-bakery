@@ -27,7 +27,7 @@ internal static class UpdateEndpoints
             return center.GetStatus();
         }).RequirePermission(PermissionNames.SystemUpdate, PermissionNames.Settings);
 
-        // 409 update_changed (another release waits, or none), 409 update_running.
+        // 409 update_changed (another release waits, or none), update_running, update_not_approved (the owner's switch is off again).
         updates.MapPost("/start", (StartUpdateRequest request, ClaimsPrincipal user, UpdateCenter center) => center.Start(request, user.StaffId()))
             .RequirePermission(PermissionNames.SystemUpdate);
 

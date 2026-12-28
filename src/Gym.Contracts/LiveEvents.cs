@@ -32,6 +32,9 @@ public interface IGymHubClient
 
     /// <summary>Somebody pressed the update button: the server restarts with the new version in a moment.</summary>
     Task UpdateStarting(UpdateStartingEvent update);
+
+    /// <summary>A new release is being downloaded: how far it is (at most once a second), and that it ended.</summary>
+    Task UpdateDownload(UpdateDownloadEvent download);
 }
 
 public static class GymHubRoute

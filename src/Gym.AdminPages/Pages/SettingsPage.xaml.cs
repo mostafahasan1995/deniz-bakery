@@ -356,6 +356,19 @@ public partial class SettingsPage : PageView
         SystemSection.ScrollToEnd();
     }
 
+    /// <summary>Smoke screenshots: the "Updates" card in another state of the server.</summary>
+    internal async Task ShowUpdateStateForSmokeAsync(Action<SampleGymApi> simulate)
+    {
+        var sample = (SampleGymApi)Context.Api;
+        simulate(sample);
+        ShowSection(SettingsSection.System);
+        await OnShownAsync(CancellationToken.None).ConfigureAwait(true);
+        sample.SimulateUpdate(null);
+        await System.Windows.Threading.Dispatcher.Yield(System.Windows.Threading.DispatcherPriority.ContextIdle);
+        SystemSection.UpdateLayout();
+        SystemSection.ScrollToVerticalOffset(SystemSection.VerticalOffset + UpdatesPart.TranslatePoint(default, SystemSection).Y);
+    }
+
     /// <summary>Smoke screenshots: an older rate (the Keep button and the banner) or no rate at all.</summary>
     internal async Task ShowRateStateForSmokeAsync(ExchangeRateState state)
     {

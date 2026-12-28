@@ -3,7 +3,9 @@ using System.IO;
 using System.Reflection;
 using System.Text.Json;
 using System.Windows;
+using System.Windows.Controls;
 using System.Windows.Documents;
+using System.Windows.Input;
 using System.Windows.Interop;
 using System.Windows.Media;
 using System.Windows.Media.Imaging;
@@ -325,6 +327,33 @@ public static class SmokeScreenshot
         window.ShowStationNoticeForSmoke("0.9.0");
         await CaptureAsync("update-notice", updateError).ConfigureAwait(true);
         window.ShowStationNoticeForSmoke(null);
+
+        // The notice about a download, while somebody types: large, small, ready, not finished. The text box keeps the keyboard.
+        var typing = LayoutAudit.Visible(shell).OfType<TextBox>().FirstOrDefault(box => box is { IsEnabled: true, IsReadOnly: false });
+        if (typing is not null)
+        {
+            FocusManager.SetFocusedElement(FocusManager.GetFocusScope(typing), typing);
+        }
+
+        foreach (var (name, change) in new (string, Action)[]
+        {
+            ("update-downloading", () => sample.SimulateDownload(196_000_000, 441_000_000)),
+            ("update-downloading-small", window.ChangeDownloadNoticeSizeForSmoke),
+            ("update-ready", () => sample.SimulateUpdate("0.9.0")),
+            ("update-unfinished", sample.SimulateUnfinishedDownload),
+        })
+        {
+            change();
+            await window.RefreshUpdateAsync().ConfigureAwait(true);
+            var problem = !shell.DownloadView.IsVisible && source is not null ? new InvalidOperationException("The notice does not show.")
+                : typing is not null && !ReferenceEquals(FocusManager.GetFocusedElement(FocusManager.GetFocusScope(typing)), typing) ? new InvalidOperationException("The notice took the keyboard focus.")
+                : updateError;
+            await CaptureAsync(name, problem).ConfigureAwait(true);
+        }
+
+        Console.WriteLine($"  Notice of a download: {(typing is null ? "no text box on the first page" : "the keyboard stayed in " + typing.Name)}");
+        sample.SimulateUpdate(null);
+        await window.RefreshUpdateAsync().ConfigureAwait(true);
 
         // The control gallery and a dialog over the first page.
         var galleryError = await shell.ShowExtraAsync(GalleryText.Title, new ControlsGalleryPage(shell.Context)).ConfigureAwait(true);

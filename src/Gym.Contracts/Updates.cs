@@ -22,6 +22,9 @@ public sealed record UpdateResultDto(string From, string To, UpdateOutcomeKind O
 /// The gym's version and the release that waits. <see cref="AvailableVersion"/> is set only when a newer release is on the
 /// server PC, complete, with a good signature: then the apps show the update button. <see cref="IsOn"/> false: this
 /// installation cannot look for updates (a development copy, or built without the owner's key). Times in UTC.
+/// <see cref="NotApprovedVersion"/>: a newer release is out, but the owner's switch is off: it is not downloaded, or not
+/// offered any more. <see cref="Download"/>: a newer release is being downloaded now. <see cref="UnfinishedVersion"/>: its
+/// download began and is not complete; the server goes on with it at <see cref="NextCheckAt"/>, the next look by itself.
 /// </summary>
 public sealed record UpdateStatusDto(
     string CurrentVersion,
@@ -32,16 +35,29 @@ public sealed record UpdateStatusDto(
     DateTime? LastCheckAt,
     DateTime? LastGoodCheckAt,
     string? CheckError,
-    UpdateResultDto? LastResult);
+    UpdateResultDto? LastResult,
+    string? NotApprovedVersion = null,
+    UpdateDownloadDto? Download = null,
+    string? UnfinishedVersion = null,
+    DateTime? NextCheckAt = null);
 
-/// <summary>When the server looks for a new release, and where, in this order. <see cref="DefaultAddresses"/> came with this version.</summary>
-public sealed record UpdateSettingsDto(TimeOnly Time, IReadOnlyList<string> Addresses, IReadOnlyList<string> DefaultAddresses);
+/// <summary>A running download: the bytes of both setups together that are here (also from an earlier try), and all of them.</summary>
+public sealed record UpdateDownloadDto(string Version, long Received, long Total);
 
 /// <summary>
-/// Saves the update settings. One to five http(s) addresses (<c>update_address_invalid</c>: no login and no query in them);
-/// an empty list goes back to the default ones.
+/// The server downloads a new release: at most one event a second, and a last one with <see cref="IsOver"/> when it ended,
+/// complete or not (the status says which).
 /// </summary>
-public sealed record SaveUpdateSettingsRequest(TimeOnly Time, IReadOnlyList<string> Addresses);
+public sealed record UpdateDownloadEvent(string Version, long Received, long Total, bool IsOver);
+
+/// <summary>
+/// When the server looks for a new release; <see cref="SecondTime"/>: once more when the first look did not work. Where it
+/// looks is only in the settings file on the server PC and never sent to the apps.
+/// </summary>
+public sealed record UpdateSettingsDto(TimeOnly Time, TimeOnly SecondTime);
+
+/// <summary>Saves the times of the looks. A second time that is left out stays as it is.</summary>
+public sealed record SaveUpdateSettingsRequest(TimeOnly Time, TimeOnly? SecondTime = null);
 
 /// <summary>Moves the gym to this version: the one the button showed.</summary>
 public sealed record StartUpdateRequest(string Version);
