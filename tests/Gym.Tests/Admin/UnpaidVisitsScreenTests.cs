@@ -82,7 +82,7 @@ public sealed class UnpaidVisitsScreenTests
         Assert.Equal(api.Today, (await api.RenewMemberAsync(chosen.MemberId, plan.Id, startDate: api.Today)).StartDate);
 
         Assert.DoesNotContain(await api.GetUnpaidVisitsAsync(), m => m.MemberId == byRule.MemberId || m.MemberId == chosen.MemberId);
-        var entry = (await api.GetMemberChangesAsync(chosen.MemberId))[0];
+        var entry = Assert.Single(await api.GetMemberChangesAsync(chosen.MemberId), c => c.RenewalStart?.Start == api.Today);
         Assert.Equal(new RenewalStartChangeDto(api.Today, chosen.FirstVisit, chosen.Days), entry.RenewalStart);
         var line = Assert.Single(AlertMessages.ChangedFields(entry, AppLanguage.English));
         Assert.Equal(

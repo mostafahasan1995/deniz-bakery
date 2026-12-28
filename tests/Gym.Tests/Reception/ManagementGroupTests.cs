@@ -116,7 +116,7 @@ public sealed class ManagementGroupTests
 
         Assert.Contains(page, visible);
         Assert.Equal(AdminPages.All.Where(p => AdminAccess.CanOpen(p.Id, Receptionist(permission)) && AdminAccess.PagePermissions.ContainsKey(p.Id)
-                                                   && p.Id != "members").Select(p => p.Id),
+                                                   && p.Id is not ("members" or "unpaid-visits")).Select(p => p.Id),
             visible);
     }
 
