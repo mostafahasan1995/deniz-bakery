@@ -46,7 +46,7 @@
                     <TextBlock x:Name="RawMaterialsText" Style="{DynamicResource Text.Caption}" TextWrapping="Wrap" TextTrimming="None"
                                Foreground="{DynamicResource Brush.Warning}" />
                 </StackPanel>
-                <!-- The amounts shrink to their column, so none is cut on a small screen. -->
+                <!-- The amounts shrink to their column, so none is cut on a small screen; the widths are shared like the least widths, so all fit. -->
                 <DataGrid x:Name="SectionsGrid">
                     <DataGrid.CellStyle>
                         <Style TargetType="DataGridCell" BasedOn="{StaticResource {x:Type DataGridCell}}">
@@ -54,7 +54,7 @@
                         </Style>
                     </DataGrid.CellStyle>
                     <DataGrid.Columns>
-                        <DataGridTemplateColumn Header="{ui:Loc {x:Static pages:AccountingText.ColumnSection}}" Width="*" MinWidth="84">
+                        <DataGridTemplateColumn Header="{ui:Loc {x:Static pages:AccountingText.ColumnSection}}" Width="84*" MinWidth="84">
                             <DataGridTemplateColumn.CellTemplate>
                                 <DataTemplate>
                                     <TextBlock Text="{Binding Name}" ToolTip="{Binding Name}" Style="{DynamicResource Text.Strong}" FontSize="14" VerticalAlignment="Center"
@@ -62,7 +62,7 @@
                                 </DataTemplate>
                             </DataGridTemplateColumn.CellTemplate>
                         </DataGridTemplateColumn>
-                        <DataGridTemplateColumn Header="{ui:Loc {x:Static pages:SectionProfitText.Revenue}}" Width="*" MinWidth="96">
+                        <DataGridTemplateColumn Header="{ui:Loc {x:Static pages:SectionProfitText.Revenue}}" Width="96*" MinWidth="96">
                             <DataGridTemplateColumn.CellTemplate>
                                 <DataTemplate>
                                     <Viewbox StretchDirection="DownOnly" HorizontalAlignment="Left">
@@ -71,7 +71,7 @@
                                 </DataTemplate>
                             </DataGridTemplateColumn.CellTemplate>
                         </DataGridTemplateColumn>
-                        <DataGridTemplateColumn Header="{ui:Loc {x:Static pages:ProfitText.Purchases}}" Width="*" MinWidth="92">
+                        <DataGridTemplateColumn Header="{ui:Loc {x:Static pages:ProfitText.Purchases}}" Width="92*" MinWidth="92">
                             <DataGridTemplateColumn.CellTemplate>
                                 <DataTemplate>
                                     <Viewbox StretchDirection="DownOnly" HorizontalAlignment="Left">
@@ -80,7 +80,7 @@
                                 </DataTemplate>
                             </DataGridTemplateColumn.CellTemplate>
                         </DataGridTemplateColumn>
-                        <DataGridTemplateColumn Header="{ui:Loc {x:Static pages:SectionProfitText.GoodsMoved}}" Width="*" MinWidth="104">
+                        <DataGridTemplateColumn Header="{ui:Loc {x:Static pages:SectionProfitText.GoodsMoved}}" Width="104*" MinWidth="104">
                             <DataGridTemplateColumn.CellTemplate>
                                 <DataTemplate>
                                     <Viewbox StretchDirection="DownOnly" HorizontalAlignment="Left">
@@ -90,7 +90,7 @@
                                 </DataTemplate>
                             </DataGridTemplateColumn.CellTemplate>
                         </DataGridTemplateColumn>
-                        <DataGridTemplateColumn Header="{ui:Loc {x:Static pages:AccountingText.Salaries}}" Width="*" MinWidth="94">
+                        <DataGridTemplateColumn Header="{ui:Loc {x:Static pages:AccountingText.Salaries}}" Width="94*" MinWidth="94">
                             <DataGridTemplateColumn.CellTemplate>
                                 <DataTemplate>
                                     <Viewbox StretchDirection="DownOnly" HorizontalAlignment="Left">
@@ -99,7 +99,7 @@
                                 </DataTemplate>
                             </DataGridTemplateColumn.CellTemplate>
                         </DataGridTemplateColumn>
-                        <DataGridTemplateColumn Header="{ui:Loc {x:Static pages:ProfitText.Expenses}}" Width="*" MinWidth="94">
+                        <DataGridTemplateColumn Header="{ui:Loc {x:Static pages:ProfitText.Expenses}}" Width="94*" MinWidth="94">
                             <DataGridTemplateColumn.CellTemplate>
                                 <DataTemplate>
                                     <Viewbox StretchDirection="DownOnly" HorizontalAlignment="Left">
@@ -108,7 +108,7 @@
                                 </DataTemplate>
                             </DataGridTemplateColumn.CellTemplate>
                         </DataGridTemplateColumn>
-                        <DataGridTemplateColumn Width="*" MinWidth="106">
+                        <DataGridTemplateColumn Width="106*" MinWidth="106">
                             <DataGridTemplateColumn.Header>
                                 <TextBlock Text="{ui:Loc {x:Static pages:ProfitText.CashDifferences}}" MaxWidth="78" TextWrapping="Wrap" />
                             </DataGridTemplateColumn.Header>
@@ -120,7 +120,7 @@
                                 </DataTemplate>
                             </DataGridTemplateColumn.CellTemplate>
                         </DataGridTemplateColumn>
-                        <DataGridTemplateColumn Header="{ui:Loc {x:Static pages:SectionProfitText.Net}}" Width="*" MinWidth="108">
+                        <DataGridTemplateColumn Header="{ui:Loc {x:Static pages:SectionProfitText.Net}}" Width="108*" MinWidth="108">
                             <DataGridTemplateColumn.CellTemplate>
                                 <DataTemplate>
                                     <Viewbox StretchDirection="DownOnly" HorizontalAlignment="Left">
