@@ -61,11 +61,10 @@ function Enter-Cafeteria([System.Diagnostics.Process]$Process, [string]$User, [s
     $window
 }
 
+# The product's tile: its button says "Add <product>, <price>".
 function Find-ProductTile($Window, [string]$Product) {
-    $list = Find-Ui $Window 'TileList'
-    if (-not $list) { return }
     $buttons = [System.Windows.Automation.PropertyCondition]::new([System.Windows.Automation.AutomationElement]::ControlTypeProperty, [System.Windows.Automation.ControlType]::Button)
-    $list.FindAll([System.Windows.Automation.TreeScope]::Descendants, $buttons) | Where-Object { $_.Current.Name -like "*$Product*" } | Select-Object -First 1
+    $Window.FindAll([System.Windows.Automation.TreeScope]::Descendants, $buttons) | Where-Object { $_.Current.Name -match "^(Add|إضافة) .*$Product" } | Select-Object -First 1
 }
 
 # Sells one piece, paid in cash, and waits until the sale card says $Says about the sale and the server; its text.
