@@ -251,7 +251,7 @@ public sealed partial class StationWindow
                 {
                     ShowUpdateStatus(shell, await api.StartUpdateAsync(new StartUpdateRequest(version)).ConfigureAwait(true));
                 }
-                catch (GymApiException ex) when (ex.Code is "update_changed" or "update_running" or "update_outside_hours")
+                catch (GymApiException ex) when (ex.Code is "update_changed" or "update_running" or "update_outside_hours" or "update_not_approved")
                 {
                     Overlay.ShowError(ex);
                     nextUpdatePoll = default;

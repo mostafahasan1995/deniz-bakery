@@ -356,11 +356,11 @@ public partial class SettingsPage : PageView
         SystemSection.ScrollToEnd();
     }
 
-    /// <summary>Smoke screenshots: a release waits outside the button's hours (with the manager's question open), or the last look failed.</summary>
-    internal async Task ShowUpdateStateForSmokeAsync(string? version, string? checkError = null, bool press = false)
+    /// <summary>Smoke screenshots: a release waits outside the button's hours (with the manager's question open), it is not approved, or the last look failed.</summary>
+    internal async Task ShowUpdateStateForSmokeAsync(string? version, string? checkError = null, bool approved = true, bool press = false)
     {
         var sample = Context.Api as SampleGymApi;
-        sample?.SimulateUpdate(version, outsideHours: true, checkError);
+        sample?.SimulateUpdate(version, outsideHours: true, checkError, approved);
         ShowSection(SettingsSection.System);
         await OnShownAsync(CancellationToken.None).ConfigureAwait(true);
         sample?.SimulateUpdate(null);

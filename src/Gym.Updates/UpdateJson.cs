@@ -13,6 +13,7 @@ namespace Gym.Updates;
 [JsonSerializable(typeof(UpdateManifest))]
 [JsonSerializable(typeof(UpdateSettings))]
 [JsonSerializable(typeof(CheckState))]
+[JsonSerializable(typeof(DownloadSwitch))]
 [JsonSerializable(typeof(UpdateJob))]
 [JsonSerializable(typeof(UpdateResult))]
 [JsonSerializable(typeof(StationStatus))]

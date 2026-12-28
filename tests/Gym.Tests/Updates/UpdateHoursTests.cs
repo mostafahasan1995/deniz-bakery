@@ -8,7 +8,7 @@ using Gym.Updates;
 
 namespace Gym.Tests.Updates;
 
-/// <summary>The hours of the update button: the rule, the settings file, the open app; and the pace of a download.</summary>
+/// <summary>The hours of the update button: the rule, the settings file (also the times of the looks), the open app; and the pace of a download.</summary>
 public sealed class UpdateHoursTests
 {
     private static readonly DateTime Now = new(2026, 12, 28, 6, 0, 0, DateTimeKind.Utc);
@@ -50,21 +50,23 @@ public sealed class UpdateHoursTests
         Assert.Equal(seconds, (int?)new ButtonHours(At(from), At(until)).UntilChange(At(time))?.TotalSeconds);
 
     [Theory]
-    [InlineData("""{ "time": "05:15", "addresses": ["https://a.example.com/"] }""", "05:15", "00:00", "07:00")]
-    [InlineData("""{ "buttonFrom": "22:00", "buttonUntil": "06:30" }""", "06:00", "22:00", "06:30")]
-    [InlineData("""{ "time": "05:15", "buttonFrom": "25:00", "buttonUntil": "" }""", "05:15", "00:00", "07:00")]
-    public void A_settings_file_without_the_hours_has_the_default_ones(string json, string time, string from, string until)
+    [InlineData("{}", "07:00", "08:00", "00:00", "07:00")]
+    [InlineData("""{ "time": "05:15", "dailyTime": "05:15:00", "addresses": ["https://a.example.com/"] }""", "05:15", "06:15", "00:00", "07:00")]
+    [InlineData("""{ "buttonFrom": "22:00", "buttonUntil": "06:30" }""", "07:00", "08:00", "22:00", "06:30")]
+    [InlineData("""{ "time": "23:30", "buttonFrom": "25:00", "buttonUntil": "" }""", "23:30", "00:30", "00:00", "07:00")]
+    [InlineData("""{ "time": "07:00", "secondTime": "12:30" }""", "07:00", "12:30", "00:00", "07:00")]
+    public void A_settings_file_of_an_earlier_build_has_the_default_times(string json, string time, string second, string from, string until)
     {
         var folder = Directory.CreateTempSubdirectory("gym-update-").FullName;
         try
         {
             File.WriteAllText(Path.Combine(folder, UpdateSettings.FileName), json);
             var settings = UpdateSettings.Load(folder);
-            Assert.Equal((At(time), new ButtonHours(At(from), At(until))), (settings.DailyTime, settings.ButtonHours));
+            Assert.Equal((new LookTimes(At(time), At(second)), new ButtonHours(At(from), At(until))), (settings.LookTimes, settings.ButtonHours));
 
             settings.Save(folder);
             var again = UpdateSettings.Load(folder);
-            Assert.Equal((settings.DailyTime, settings.ButtonHours), (again.DailyTime, again.ButtonHours));
+            Assert.Equal((settings.LookTimes, settings.ButtonHours), (again.LookTimes, again.ButtonHours));
         }
         finally
         {

@@ -31,6 +31,12 @@ public static class UpdateErrors
     /// <summary>The update button was pressed outside its hours.</summary>
     public const string OutsideHours = "update_outside_hours";
 
+    /// <summary>The first address has no switch.json, or it cannot be read.</summary>
+    public const string BadSwitch = "update_bad_switch";
+
+    /// <summary>The release is here, but the switch is off again.</summary>
+    public const string NotApproved = "update_not_approved";
+
     public const string DiskFull = "update_disk_full";
     public const string UnsafeFolder = "update_unsafe_folder";
     public const string SetupFailed = "update_setup_failed";

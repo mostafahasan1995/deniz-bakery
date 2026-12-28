@@ -150,6 +150,54 @@ public sealed class PackageStoreTests : IDisposable
         Assert.True(PackageStore.IsConnectionProblem(error, CancellationToken.None));
     }
 
+    [Theory]
+    [InlineData("""{ "download": true }""", true)]
+    [InlineData("""{"Download":true,"note":"agreed on Monday"}""", true)]
+    [InlineData("\uFEFF{ \"download\": true }", true)]
+    [InlineData("""{ "download": false }""", false)]
+    [InlineData("""{ "download": "true" }""", null)]
+    [InlineData("""{ "download": 1 }""", null)]
+    [InlineData("""{ "download": null }""", null)]
+    [InlineData("""{ "download": true""", null)]
+    [InlineData("{}", null)]
+    [InlineData("null", null)]
+    [InlineData("true", null)]
+    [InlineData("", null)]
+    [InlineData("<html>Sign in to the network</html>", null)]
+    [InlineData(null, null)]
+    public async Task Only_a_clear_true_switches_the_download_on(string? content, bool? expected)
+    {
+        if (content is not null)
+        {
+            web.Files["switch.json"] = Encoding.UTF8.GetBytes(content);
+        }
+
+        if (expected is { } answer)
+        {
+            Assert.Equal(answer, await store.IsDownloadAllowedAsync(Address, CancellationToken.None));
+        }
+        else
+        {
+            var error = await Assert.ThrowsAsync<UpdateException>(() => store.IsDownloadAllowedAsync(Address, CancellationToken.None));
+            Assert.Equal(UpdateErrors.BadSwitch, error.Code);
+        }
+    }
+
+    [Fact]
+    public async Task The_switch_is_never_an_old_copy_and_no_answer_is_a_connection_problem()
+    {
+        web.Files["switch.json"] = "{ \"download\": true }"u8.ToArray();
+        await store.IsDownloadAllowedAsync(Address, CancellationToken.None);
+        await Task.Delay(20);
+        await store.IsDownloadAllowedAsync(Address, CancellationToken.None);
+        Assert.Equal(2, web.Queries.Where(q => q.Length > 1).Distinct().Count());
+        Assert.True(web.LastRequest?.CacheControl?.NoCache);
+
+        web.Down = true;
+        var error = await Assert.ThrowsAnyAsync<HttpRequestException>(() => store.IsDownloadAllowedAsync(Address, CancellationToken.None));
+        Assert.True(PackageStore.IsConnectionProblem(error, CancellationToken.None));
+    }
+
     [Fact]
     public async Task Old_releases_are_deleted_but_not_the_one_the_stations_use()
     {
@@ -175,11 +223,25 @@ public sealed class PackageStoreTests : IDisposable
 
         public bool IgnoresRanges { get; set; }
 
+        /// <summary>The web server answers 503.</summary>
+        public bool Down { get; set; }
+
+        public List<string> Queries { get; } = [];
+
+        public HttpRequestHeaders? LastRequest { get; private set; }
+
         protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
         {
             var name = Path.GetFileName(request.RequestUri!.AbsolutePath);
             var from = IgnoresRanges ? 0 : (int)(request.Headers.Range?.Ranges.First().From ?? 0);
             Requests.Add($"{name} from {from}");
+            Queries.Add(request.RequestUri.Query);
+            LastRequest = request.Headers;
+            if (Down)
+            {
+                return Task.FromResult(new HttpResponseMessage(HttpStatusCode.ServiceUnavailable));
+            }
+
             if (!Files.TryGetValue(name, out var bytes))
             {
                 return Task.FromResult(new HttpResponseMessage(HttpStatusCode.NotFound));

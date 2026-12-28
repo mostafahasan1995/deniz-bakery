@@ -2,6 +2,7 @@ using System.Diagnostics;
 using System.Net;
 using System.Net.Http.Headers;
 using System.Security.Cryptography;
+using System.Text.Json;
 
 namespace Gym.Updates;
 
@@ -18,6 +19,28 @@ public sealed class PackageStore(HttpClient http, ProductInfo product, UpdateFol
     public int Tries { get; init; } = 3;
 
     public TimeSpan RetryDelay { get; init; } = TimeSpan.FromSeconds(5);
+
+    /// <summary>
+    /// What the switch at this address says now. A missing or broken one is <see cref="UpdateErrors.BadSwitch"/>; an address
+    /// that does not answer stays a connection problem.
+    /// </summary>
+    public async Task<bool> IsDownloadAllowedAsync(Uri address, CancellationToken cancellationToken)
+    {
+        // The number in the address: nothing on the way may answer with an old copy.
+        var file = new Uri(address, $"{DownloadSwitch.FileName}?{DateTime.UtcNow.Ticks}");
+        try
+        {
+            var content = await GetSmallAsync(file, DownloadSwitch.MaxBytes, cancellationToken);
+            ReadOnlySpan<byte> mark = [0xEF, 0xBB, 0xBF]; // Notepad can put it in front
+            var text = content.AsSpan();
+            var state = JsonSerializer.Deserialize(text.StartsWith(mark) ? text[mark.Length..] : text, UpdateJson.Default.DownloadSwitch);
+            return state?.Download ?? throw new JsonException("\"download\" is not in it.");
+        }
+        catch (Exception ex) when (ex is JsonException or UpdateException or HttpRequestException { StatusCode: HttpStatusCode.NotFound or HttpStatusCode.Gone })
+        {
+            throw new UpdateException(UpdateErrors.BadSwitch, $"{DownloadSwitch.FileName} at {address.Host} is missing or cannot be read: {ex.Message}", ex);
+        }
+    }
 
     /// <summary>The signed list at this address, checked.</summary>
     public async Task<VerifiedManifest> GetManifestAsync(Uri address, CancellationToken cancellationToken)
@@ -258,7 +281,9 @@ public sealed class PackageStore(HttpClient http, ProductInfo product, UpdateFol
     {
         using var timeout = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
         timeout.CancelAfter(ReadTimeout);
-        using var response = await http.GetAsync(address, HttpCompletionOption.ResponseHeadersRead, timeout.Token);
+        using var request = new HttpRequestMessage(HttpMethod.Get, address);
+        request.Headers.CacheControl = new CacheControlHeaderValue { NoCache = true, NoStore = true };
+        using var response = await http.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, timeout.Token);
         response.EnsureSuccessStatusCode();
         await using var stream = await response.Content.ReadAsStreamAsync(timeout.Token);
         var buffer = new byte[maxBytes + 1];

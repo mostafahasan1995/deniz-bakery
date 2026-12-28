@@ -75,13 +75,20 @@ public static class UpdateText
         "The update button does not work at this hour. The manager can update at any hour from the settings.",
         "زر التحديث لا يعمل في هذه الساعة. يستطيع المدير التحديث في أي وقت من الإعدادات.");
 
+    public static LocalText NotApproved { get; } = new(
+        "This version is not approved any more. Nothing was changed.", "لم تعد هذه النسخة معتمدة. لم يتغيّر شيء.");
+
+    public static LocalText BadSwitch { get; } = new(
+        "The approval file (switch.json) at the first update address is missing or damaged. Nothing was downloaded.",
+        "ملف الموافقة (switch.json) في عنوان التحديث الأول مفقود أو تالف. لم يُنزَّل شيء.");
+
     public static LocalText AddressInvalid { get; } = new(
         "Enter 1 to 5 addresses that start with https://, one per line, without a password in them.",
         "أدخل من 1 إلى 5 عناوين تبدأ بـ https://، كل عنوان في سطر، وبدون كلمة مرور فيها.");
 
     public static LocalText NoConnection { get; } = new(
-        "No connection to the update address. The server PC may need another internet line. It tries again by itself.",
-        "لا يوجد اتصال بعنوان التحديث. قد يحتاج جهاز الخادم إلى خط إنترنت آخر. تُعاد المحاولة تلقائيًا.");
+        "No connection to the update address. Nothing was downloaded. The server PC may need another internet line.",
+        "لا يوجد اتصال بعنوان التحديث. لم يُنزَّل شيء. قد يحتاج جهاز الخادم إلى خط إنترنت آخر.");
 
     public static LocalText NoKey { get; } = new(
         "This copy was made without update approval, so it cannot update by itself.",
@@ -92,8 +99,8 @@ public static class UpdateText
         "التحديث الموجود غير معتمد لهذا النظام، لذلك رُفض.");
 
     public static LocalText BadFile { get; } = new(
-        "The downloaded file is damaged. The server downloads it again.",
-        "الملف الذي تم تنزيله تالف. يعيد الخادم تنزيله.");
+        "The downloaded file is damaged. The next look downloads it again.",
+        "الملف الذي تم تنزيله تالف. يُنزَّل من جديد في التحقق القادم.");
 
     public static LocalText DiskFull { get; } = new(
         "Not enough free space on the server PC.", "لا توجد مساحة كافية على جهاز الخادم.");
@@ -113,6 +120,8 @@ public static class UpdateText
         "update_running" => Running,
         "update_changed" => Changed,
         "update_outside_hours" => OutsideHours,
+        "update_not_approved" => NotApproved,
+        "update_bad_switch" => BadSwitch,
         "update_address_invalid" => AddressInvalid,
         _ => Failed,
     };

@@ -6,42 +6,105 @@ namespace Gym.Tests.Updates;
 /// <summary>When the server looks, when a station may install, and the task that survives a restart.</summary>
 public sealed class UpdateTimingTests
 {
-    private static readonly TimeOnly Six = new(6, 0);
+    private static readonly LookTimes Times = new(new TimeOnly(7, 0), new TimeOnly(8, 0));
     private static readonly DateTimeOffset Now = At(12, 0);
 
     private static DateTimeOffset At(int hour, int minute, int day = 28) => new(2026, 12, day, hour, minute, 0, TimeSpan.FromHours(3));
 
-    private static CheckState Good(DateTimeOffset at) => new() { LastTryAt = at, LastGoodAt = at };
-
-    [Fact]
-    public void The_server_looks_once_a_day_at_its_hour()
+    /// <summary>A look that began and ended at these times.</summary>
+    private static CheckState Look(DateTimeOffset started, DateTimeOffset ended, bool good, DateTimeOffset? lastGood = null) => new()
     {
-        Assert.True(CheckSchedule.IsDue(Now, Six, new CheckState()));
-        Assert.False(CheckSchedule.IsDue(At(5, 59), Six, Good(At(6, 0, 27))));
-        Assert.True(CheckSchedule.IsDue(At(6, 0), Six, Good(At(6, 0, 27))));
-        Assert.False(CheckSchedule.IsDue(At(6, 1), Six, Good(At(6, 0))));
-        Assert.False(CheckSchedule.IsDue(At(23, 59), Six, Good(At(6, 0))));
+        StartedAt = started, LastTryAt = ended, LastGoodAt = good ? ended : lastGood, Error = good ? null : UpdateErrors.NoConnection,
+    };
+
+    private static CheckState Good(DateTimeOffset at) => Look(at, at.AddSeconds(5), good: true);
+
+    /// <summary>The minutes of a day at which the server looks when every look ends as <paramref name="works"/> says.</summary>
+    private static List<string> Looks(CheckState state, Func<DateTimeOffset, bool> works, int fromHour = 0, LookTimes? times = null)
+    {
+        var looks = new List<string>();
+        for (var now = At(fromHour, 0).AddSeconds(20); now < At(0, 0, 29); now = now.AddMinutes(1))
+        {
+            if (CheckSchedule.IsDue(now, times ?? Times, state))
+            {
+                looks.Add(now.ToString("HH:mm", System.Globalization.CultureInfo.InvariantCulture));
+                state = Look(now, now.AddSeconds(10), works(now), state.LastGoodAt);
+            }
+        }
+
+        return looks;
     }
 
     [Fact]
-    public void A_pc_that_was_off_at_the_hour_looks_when_it_starts()
+    public void The_server_looks_once_a_day_when_the_first_look_works()
     {
-        Assert.True(CheckSchedule.IsDue(At(9, 30), Six, Good(At(6, 0, 27))));
-        Assert.True(CheckSchedule.IsDue(At(2, 0), Six, Good(At(6, 0, 26))));
+        Assert.Equal(["07:00"], Looks(new CheckState(), _ => true));
+        Assert.Equal(["07:00"], Looks(Good(At(7, 0, 27)), _ => true));
+        Assert.False(CheckSchedule.IsDue(At(6, 59), Times, Good(At(7, 0, 27))));
+        Assert.True(CheckSchedule.IsDue(At(7, 0), Times, Good(At(7, 0, 27))));
     }
 
     [Fact]
-    public void A_failed_look_is_tried_again_every_half_hour()
+    public void A_look_that_failed_is_tried_once_more_and_then_the_next_day()
     {
-        var failed = new CheckState { LastTryAt = At(6, 0), LastGoodAt = At(6, 0, 27), Error = UpdateErrors.NoConnection };
-        Assert.False(CheckSchedule.IsDue(At(6, 29), Six, failed));
-        Assert.True(CheckSchedule.IsDue(At(6, 30), Six, failed));
+        Assert.Equal(["07:00", "08:00"], Looks(Good(At(7, 0, 27)), _ => false));
+        Assert.Equal(["07:00", "08:00"], Looks(Good(At(7, 0, 27)), now => now.Hour == 8));
+        Assert.True(CheckSchedule.IsDue(At(7, 0, 29), Times, Look(At(8, 0), At(8, 1), good: false, At(7, 0, 27))));
+    }
+
+    [Theory]
+    [InlineData(7, "07:00 08:00")] // on at 07:00 and 20 seconds: the first time is still now
+    [InlineData(10, "")]
+    [InlineData(23, "")]
+    public void A_pc_that_was_off_at_both_times_waits_for_the_next_day(int startHour, string expected)
+    {
+        var looks = Looks(Look(At(8, 0, 27), At(8, 1, 27), good: false), _ => false, startHour);
+        Assert.Equal(expected, string.Join(' ', looks));
+    }
+
+    [Fact]
+    public void A_pc_that_was_off_at_the_first_time_only_looks_at_the_second()
+    {
+        var state = Good(At(7, 0, 27));
+        Assert.False(CheckSchedule.IsDue(At(7, 20), Times, state));
+        Assert.False(CheckSchedule.IsDue(At(7, 59), Times, state));
+        Assert.True(CheckSchedule.IsDue(At(8, 0), Times, state));
+        Assert.False(CheckSchedule.IsDue(At(8, 2), Times, state));
+    }
+
+    [Fact]
+    public void A_download_that_takes_longer_than_the_second_time_is_followed_only_when_it_fails()
+    {
+        Assert.False(CheckSchedule.IsDue(At(8, 31), Times, Look(At(7, 0), At(8, 30), good: true)));
+        Assert.True(CheckSchedule.IsDue(At(8, 31), Times, Look(At(7, 0), At(8, 30), good: false)));
+        Assert.False(CheckSchedule.IsDue(At(8, 33), Times, Look(At(7, 0), At(8, 30), good: false)));
+
+        // The second one may take as long as it wants; nothing after it.
+        Assert.False(CheckSchedule.IsDue(At(9, 41), Times, Look(At(8, 0), At(9, 40), good: false)));
+    }
+
+    [Fact]
+    public void A_look_of_the_manager_in_between_makes_the_second_one_needless_when_it_works()
+    {
+        Assert.False(CheckSchedule.IsDue(At(8, 0), Times, Good(At(7, 30))));
+        Assert.True(CheckSchedule.IsDue(At(8, 0), Times, Look(At(7, 30), At(7, 31), good: false, At(7, 0, 27))));
+    }
+
+    [Fact]
+    public void Times_over_midnight_and_the_same_time_twice()
+    {
+        Assert.Equal(["00:30", "23:30"], Looks(Look(At(23, 30, 27), At(23, 31, 27), good: false), _ => false, times: new(new(23, 30), new(0, 30))));
+        Assert.Equal(["23:30"], Looks(Good(At(23, 30, 27)), _ => false, times: new(new(23, 30), new(0, 30))));
+        Assert.Equal(["07:00"], Looks(new CheckState(), _ => false, times: new(new(7, 0), new(7, 0))));
     }
 
     [Fact]
     public void A_clock_that_was_wrong_does_not_stop_the_looks()
     {
-        Assert.True(CheckSchedule.IsDue(Now, Six, Good(At(6, 0, 30))));
+        Assert.Equal(["07:00", "08:00"], Looks(Good(At(6, 0, 30)), _ => false));
+
+        // The state of the earlier build has no start of the look.
+        Assert.True(CheckSchedule.IsDue(At(7, 0), Times, new CheckState { LastTryAt = At(6, 0), LastGoodAt = At(6, 0) }));
     }
 
     [Theory]

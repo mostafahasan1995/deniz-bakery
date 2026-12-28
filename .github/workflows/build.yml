@@ -435,7 +435,7 @@ jobs:
           New-Item -ItemType Directory key | Out-Null
           $product = Get-Content -Raw installer/product.json | ConvertFrom-Json
           $product.publicKeys = @(./installer/sign-update.ps1 -NewKey -OutFile key/update-key.pem)
-          # Nobody answers at the first address: the second one has to do.
+          # The first address has only the switch (switch.json), the second one the files.
           $product.updateAddresses = @('http://localhost:8091/updates/', 'http://localhost:8092/updates/')
           $product | ConvertTo-Json -Depth 8 | Set-Content key/product.json
           Get-Content key/product.json

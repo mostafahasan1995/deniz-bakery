@@ -1,6 +1,8 @@
+using System.Collections.Concurrent;
 using System.Net;
 using System.Net.Http.Headers;
 using System.Text.Json;
+using Gym.Api.Updates;
 using Gym.Client;
 using Gym.IntegrationTests.Api;
 using Gym.IntegrationTests.Sync;
@@ -30,7 +32,10 @@ namespace Gym.IntegrationTests.Api
 
 namespace Gym.IntegrationTests.Updates
 {
-    /// <summary>The server's side of the one-press update on the real API: 1.0.0 is installed, two update addresses, a throwaway key.</summary>
+    /// <summary>
+    /// The server's side of the one-press update on the real API: 1.0.0 is installed, a throwaway key, and two update
+    /// addresses: the gym's "own" server, here only with the switch, and "gym" (like GitHub) with the release.
+    /// </summary>
     public sealed class UpdateServerTests : IAsyncLifetime
     {
         private readonly TestRelease release = new();
@@ -38,7 +43,11 @@ namespace Gym.IntegrationTests.Updates
         private readonly UpdateFolders folders;
         private readonly ApiFactory fx;
         private WebApplication? web;
+        private readonly ConcurrentQueue<string> requests = new();
         private Dictionary<string, byte[]> files = [];
+        private Dictionary<string, byte[]> own = Switch("""{ "download": true }""");
+        private bool ownIsDown;
+        private int cuts;
 
         public UpdateServerTests()
         {
@@ -50,7 +59,17 @@ namespace Gym.IntegrationTests.Updates
             fx = new ApiFactory { UpdateAppPath = app, UpdateVersion = "1.0.0" };
         }
 
-        private string Address => web!.Services.GetRequiredService<IServer>().Features.Get<IServerAddressesFeature>()!.Addresses.First() + "/gym/";
+        private string Host => web!.Services.GetRequiredService<IServer>().Features.Get<IServerAddressesFeature>()!.Addresses.First();
+
+        private static Dictionary<string, byte[]> Switch(string content) => new() { ["switch.json"] = System.Text.Encoding.UTF8.GetBytes(content) };
+
+        /// <summary>The files asked for since the last call, without the switch: what was downloaded, and from where.</summary>
+        private string Downloads()
+        {
+            var seen = requests.Where(r => !r.EndsWith("switch.json", StringComparison.Ordinal)).ToList();
+            requests.Clear();
+            return string.Join(' ', seen);
+        }
 
         public async Task InitializeAsync()
         {
@@ -59,9 +78,40 @@ namespace Gym.IntegrationTests.Updates
             builder.Logging.ClearProviders();
             builder.WebHost.UseUrls("http://127.0.0.1:0");
             web = builder.Build();
-            web.MapGet("/gym/{name}", (string name) => files.TryGetValue(name, out var bytes)
-                ? Results.Bytes(bytes, "application/octet-stream", enableRangeProcessing: true)
-                : Results.NotFound());
+            web.MapGet("/{address}/{name}", async (string address, string name, HttpContext context) =>
+            {
+                requests.Enqueue($"{address}/{name}" + (context.Request.Headers.Range.Count > 0 ? $"[{context.Request.Headers.Range}]" : ""));
+                if (address == "own" && ownIsDown)
+                {
+                    return Results.StatusCode(StatusCodes.Status503ServiceUnavailable);
+                }
+
+                if (!(address == "own" ? own : files).TryGetValue(name, out var bytes))
+                {
+                    return Results.NotFound();
+                }
+
+                if (cuts > 0 && name.EndsWith(".exe", StringComparison.Ordinal))
+                {
+                    // The line is gone after 60,000 bytes.
+                    cuts--;
+                    var from = (int)(context.Request.GetTypedHeaders().Range?.Ranges.First().From ?? 0);
+                    context.Response.StatusCode = from > 0 ? StatusCodes.Status206PartialContent : StatusCodes.Status200OK;
+                    context.Response.ContentLength = bytes.Length - from;
+                    if (from > 0)
+                    {
+                        context.Response.Headers.ContentRange = $"bytes {from}-{bytes.Length - 1}/{bytes.Length}";
+                    }
+
+                    await context.Response.Body.WriteAsync(bytes.AsMemory(from, 60_000));
+                    await context.Response.Body.FlushAsync();
+                    await Task.Delay(300);
+                    context.Abort();
+                    return Results.Empty;
+                }
+
+                return Results.Bytes(bytes, "application/octet-stream", enableRangeProcessing: true);
+            });
             await web.StartAsync();
         }
 
@@ -78,7 +128,7 @@ namespace Gym.IntegrationTests.Updates
         {
             var admin = await fx.AdminAsync();
             await admin.SaveUpdateSettingsAsync(
-                new SaveUpdateSettingsRequest(new TimeOnly(6, 0), ["http://127.0.0.1:9/nobody/", Address], hours.From, hours.Until));
+                new SaveUpdateSettingsRequest(new TimeOnly(7, 0), [Host + "/own/", Host + "/gym/"], hours.From, hours.Until));
             return admin;
         }
 
@@ -105,7 +155,7 @@ namespace Gym.IntegrationTests.Updates
         private static async Task<GymApiException> RefusedAsync(Func<Task> call) => await Assert.ThrowsAsync<GymApiException>(call);
 
         [Fact]
-        public async Task A_dead_first_address_then_the_button_and_one_press()
+        public async Task The_release_from_the_second_address_then_the_button_and_one_press()
         {
             files = release.Files("1.1.0");
             var admin = await AdminWithAddressesAsync();
@@ -114,7 +164,7 @@ namespace Gym.IntegrationTests.Updates
             Assert.Equal("update_changed", (await RefusedAsync(() => admin.StartUpdateAsync(new StartUpdateRequest("1.1.0")))).Code);
 
             var status = await CheckAsync(admin);
-            Assert.Equal(("1.1.0", (string?)null), (status.AvailableVersion, status.CheckError));
+            Assert.Equal(("1.1.0", (string?)null, (string?)null), (status.AvailableVersion, status.CheckError, status.NotApprovedVersion));
             Assert.NotNull(status.LastGoodCheckAt);
 
             // Only for the version the button showed; every app hears it; then the SYSTEM task has it.
@@ -223,6 +273,140 @@ namespace Gym.IntegrationTests.Updates
             Assert.Null(fx.UpdateTask.Started);
         }
 
+        [Theory]
+        [InlineData("""{ "download": false }""", null, "1.1.0")]
+        [InlineData("""{ "download": "true" }""", UpdateErrors.BadSwitch, null)]
+        [InlineData("not a switch", UpdateErrors.BadSwitch, null)]
+        [InlineData(null, UpdateErrors.BadSwitch, null)]
+        public async Task Without_a_clear_true_nothing_is_downloaded_from_any_address(string? content, string? error, string? notApproved)
+        {
+            files = release.Files("1.1.0");
+            own = content is null ? [] : Switch(content);
+            foreach (var name in new[] { "update.json", "update.json.sig" })
+            {
+                own[name] = files[name]; // the release is on both addresses; its signed list says which one it is
+            }
+
+            var admin = await AdminWithAddressesAsync();
+            var status = await CheckAsync(admin); // the manager's "Check now" too
+            Assert.Equal(((string?)null, error, notApproved), (status.AvailableVersion, status.CheckError, status.NotApprovedVersion));
+            Assert.Equal(notApproved is null ? "" : "own/update.json own/update.json.sig", Downloads());
+            Assert.False(Directory.Exists(folders.Packages) && Directory.EnumerateFileSystemEntries(folders.Packages).Any());
+        }
+
+        [Fact]
+        public async Task A_dead_first_address_stops_everything_although_the_second_one_works()
+        {
+            files = release.Files("1.1.0");
+            files["switch.json"] = Switch("""{ "download": true }""")["switch.json"]; // only the first address counts
+            ownIsDown = true;
+            var admin = await AdminWithAddressesAsync();
+            var status = await CheckAsync(admin);
+            Assert.Equal(((string?)null, UpdateErrors.NoConnection, (string?)null), (status.AvailableVersion, status.CheckError, status.NotApprovedVersion));
+            Assert.Null(status.LastGoodCheckAt);
+            Assert.DoesNotContain(requests, r => r.StartsWith("gym/", StringComparison.Ordinal));
+        }
+
+        [Fact]
+        public async Task The_switch_takes_a_waiting_release_back_and_gives_it_again()
+        {
+            files = release.Files("1.1.0");
+            var admin = await AdminWithAddressesAsync();
+            var press = new StartUpdateRequest("1.1.0");
+            Assert.Equal("1.1.0", (await CheckAsync(admin)).AvailableVersion);
+
+            // The line is down: what was approved stays.
+            ownIsDown = true;
+            var status = await CheckAsync(admin);
+            Assert.Equal(("1.1.0", UpdateErrors.NoConnection), (status.AvailableVersion, status.CheckError));
+            ownIsDown = false;
+
+            foreach (var off in new[] { """{ "download": false }""", "{" })
+            {
+                own = Switch(off);
+                status = await CheckAsync(admin);
+                Assert.Equal(((string?)null, "1.1.0"), (status.AvailableVersion, status.NotApprovedVersion));
+                Assert.Equal(UpdateErrors.NotApproved, (await RefusedAsync(() => admin.StartUpdateAsync(press))).Code);
+                Assert.Equal(UpdateErrors.NotApproved, (await RefusedAsync(() => admin.StartUpdateAtAnyHourAsync(press))).Code);
+
+                // Still off while nobody answers.
+                ownIsDown = true;
+                Assert.Null((await CheckAsync(admin)).AvailableVersion);
+                ownIsDown = false;
+            }
+
+            Assert.Null(fx.UpdateTask.Started);
+            Downloads();
+            own = Switch("""{ "download": true }""");
+            status = await CheckAsync(admin);
+            Assert.Equal(("1.1.0", (string?)null), (status.AvailableVersion, status.NotApprovedVersion));
+            Assert.DoesNotContain(".exe", Downloads(), StringComparison.Ordinal); // it is still here
+            Assert.True((await admin.StartUpdateAsync(press)).IsInstalling);
+
+            // Off after the press: the update goes on, and the running version's setup is still there for the stations.
+            own = Switch("""{ "download": false }""");
+            Assert.True((await CheckAsync(admin)).IsInstalling);
+        }
+
+        [Fact]
+        public async Task It_looks_at_seven_and_at_eight_only_when_seven_did_not_work()
+        {
+            files = release.Files("1.1.0");
+            var admin = await AdminWithAddressesAsync();
+            var clock = new TestTimeProvider(new DateTimeOffset(2026, 12, 28, 6, 30, 0, TimeSpan.Zero));
+            using var center = ActivatorUtilities.CreateInstance<UpdateCenter>(fx.Services, clock);
+            async Task<int> LooksAtAsync(int day, int hour, int minute)
+            {
+                requests.Clear();
+                clock.Set(new DateTimeOffset(2026, 12, day, hour, minute, 10, TimeSpan.Zero));
+                await center.CheckIfDueAsync(CancellationToken.None);
+                return requests.Count(r => r == "own/switch.json");
+            }
+
+            // The start of the PC, and before the time: nothing.
+            Assert.Equal(0, await LooksAtAsync(28, 6, 30));
+
+            // 07:00 fails, 08:00 works.
+            ownIsDown = true;
+            Assert.Equal(1, await LooksAtAsync(28, 7, 0));
+            Assert.Equal(UpdateErrors.NoConnection, center.GetStatus().CheckError);
+            ownIsDown = false;
+            Assert.Equal(0, await LooksAtAsync(28, 7, 1));
+            Assert.Equal(0, await LooksAtAsync(28, 7, 30));
+            Assert.Equal(1, await LooksAtAsync(28, 8, 0));
+            Assert.Equal("1.1.0", center.GetStatus().AvailableVersion);
+            Assert.Equal(0, await LooksAtAsync(28, 8, 1));
+
+            // A clear "no" at 07:00 needs no second look.
+            own = Switch("""{ "download": false }""");
+            Assert.Equal(1, await LooksAtAsync(29, 7, 0));
+            Assert.Null(center.GetStatus().AvailableVersion);
+            Assert.Equal(0, await LooksAtAsync(29, 8, 0));
+
+            // On at 10:00: nothing until the next day.
+            Assert.Equal(0, await LooksAtAsync(30, 10, 0));
+            Assert.Equal(1, await LooksAtAsync(31, 7, 0));
+        }
+
+        [Fact]
+        public async Task A_download_cut_at_seven_goes_on_at_eight()
+        {
+            files = release.Files("1.1.0");
+            await AdminWithAddressesAsync();
+            var clock = new TestTimeProvider(new DateTimeOffset(2026, 12, 28, 7, 0, 10, TimeSpan.Zero));
+            using var center = ActivatorUtilities.CreateInstance<UpdateCenter>(fx.Services, clock);
+            cuts = 3; // the tries of one look: 180,000 of the 200,000 bytes
+            await center.CheckIfDueAsync(CancellationToken.None);
+            var status = center.GetStatus();
+            Assert.Equal(((string?)null, UpdateErrors.NoConnection), (status.AvailableVersion, status.CheckError));
+
+            Downloads();
+            clock.Set(new DateTimeOffset(2026, 12, 28, 8, 0, 10, TimeSpan.Zero));
+            await center.CheckIfDueAsync(CancellationToken.None);
+            Assert.Equal("1.1.0", center.GetStatus().AvailableVersion);
+            Assert.Contains("gym/Test-Server-Setup-1.1.0.exe[bytes=", Downloads(), StringComparison.Ordinal);
+        }
+
         [Fact]
         public async Task Outside_its_hours_the_server_refuses_the_button_and_takes_the_managers()
         {
@@ -302,11 +486,15 @@ namespace Gym.IntegrationTests.Updates
         {
             var admin = await fx.AdminAsync();
             var settings = await admin.GetUpdateSettingsAsync();
-            Assert.Equal(new TimeOnly(6, 0), settings.Time);
+            Assert.Equal((new TimeOnly(7, 0), new TimeOnly(8, 0)), (settings.Time, settings.SecondTime));
             Assert.Equal(["https://updates.example.com/"], settings.Addresses);
 
             settings = await admin.SaveUpdateSettingsAsync(new SaveUpdateSettingsRequest(new TimeOnly(4, 30), ["https://a.example.com/x", " ", "https://b.example.com/"]));
             Assert.Equal((new TimeOnly(4, 30), "https://a.example.com/x/ https://b.example.com/"), (settings.Time, string.Join(' ', settings.Addresses)));
+            Assert.Equal(new TimeOnly(5, 30), settings.SecondTime);
+            settings = await admin.SaveUpdateSettingsAsync(new SaveUpdateSettingsRequest(new TimeOnly(4, 30), settings.Addresses, SecondTime: new TimeOnly(9, 0)));
+            settings = await admin.SaveUpdateSettingsAsync(new SaveUpdateSettingsRequest(new TimeOnly(4, 30), settings.Addresses));
+            Assert.Equal(new TimeOnly(9, 0), settings.SecondTime);
             using (var stored = JsonDocument.Parse(await File.ReadAllTextAsync(Path.Combine(fx.DataPath, UpdateSettings.FileName))))
             {
                 Assert.Equal("04:30", stored.RootElement.GetProperty("time").GetString());

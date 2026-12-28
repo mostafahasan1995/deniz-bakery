@@ -25,6 +25,11 @@ public static class UpdatesText
 
     public static LocalText Ready { get; } = new("Version {0} is ready. Press the update button in the menu.", "النسخة {0} جاهزة. اضغط زر التحديث في القائمة.");
 
+    /// <summary>A newer release is out, but the owner's switch is off.</summary>
+    public static LocalText NotApproved { get; } = new(
+        "Version {0} is out, but not approved yet. It cannot be installed now.",
+        "صدرت النسخة {0}، لكن لم تتم الموافقة عليها بعد. لا يمكن تثبيتها الآن.");
+
     /// <summary>Outside the hours of the button: {1} to {2}.</summary>
     public static LocalText ReadyLater { get; } = new(
         "Version {0} is ready. The update button shows from {1} to {2}.", "النسخة {0} جاهزة. يظهر زر التحديث من {1} إلى {2}.");
@@ -46,7 +51,9 @@ public static class UpdatesText
     /// <summary>{0} = the date and time of the last update.</summary>
     public static LocalText LastUpdate { get; } = new("Last update, {0}:", "آخر تحديث، {0}:");
 
-    public static LocalText Time { get; } = new("Look for a new version every day at", "البحث عن نسخة جديدة كل يوم الساعة");
+    public static LocalText Time { get; } = new("Look for a new version at", "البحث عن نسخة جديدة الساعة");
+
+    public static LocalText SecondTime { get; } = new("If that fails, again at", "عند الفشل مرة أخرى الساعة");
 
     public static LocalText ButtonFrom { get; } = new("The button shows from", "يظهر الزر من");
 
@@ -59,8 +66,8 @@ public static class UpdatesText
     public static LocalText Addresses { get; } = new("Update addresses", "عناوين التحديث");
 
     public static LocalText AddressesHint { get; } = new(
-        "One per line, tried in this order. Only versions approved for this system are accepted, from any address.",
-        "عنوان في كل سطر، وتُجرَّب بهذا الترتيب. تُقبل فقط النسخ المعتمدة لهذا النظام، من أي عنوان.");
+        "One per line, tried in this order. The first one also decides whether anything is downloaded. Only versions approved for this system are accepted.",
+        "عنوان في كل سطر، وتُجرَّب بهذا الترتيب. الأول يقرّر أيضًا هل يُنزَّل أي شيء. تُقبل فقط النسخ المعتمدة لهذا النظام.");
 
     public static LocalText UseDefault { get; } = new("Use the default addresses", "العناوين الافتراضية");
 }
@@ -117,6 +124,7 @@ public partial class UpdatesCard : UserControl
         }
 
         FillTimes(TimeBox, s.Time);
+        FillTimes(SecondBox, s.SecondTime);
         FillTimes(FromBox, s.ButtonFrom);
         FillTimes(UntilBox, s.ButtonUntil);
         AddressBox.Text = string.Join(Environment.NewLine, s.Addresses);
@@ -143,6 +151,7 @@ public partial class UpdatesCard : UserControl
         StateText.Text = !s.IsOn ? UpdateText.NoKey.For(language)
             : s.IsInstalling ? UpdateText.Updating.For(language)
             : s.IsChecking ? UpdatesText.Checking.For(language)
+            : s.NotApprovedVersion is { } waiting ? UpdateText.With(UpdatesText.NotApproved, waiting).For(language)
             : s.AvailableVersion is not { } version ? UpdatesText.UpToDate.For(language)
             : s.IsOutsideHours && settings is { } hours ? ReadyLater(version, hours).For(language)
             : UpdateText.With(UpdatesText.Ready, version).For(language);
@@ -193,7 +202,7 @@ public partial class UpdatesCard : UserControl
                 {
                     status = await page.Api.StartUpdateAtAnyHourAsync(new StartUpdateRequest(version)).ConfigureAwait(true);
                 }
-                catch (GymApiException ex) when (ex.Code is "update_changed" or "update_running")
+                catch (GymApiException ex) when (ex.Code is "update_changed" or "update_running" or "update_not_approved")
                 {
                     page.Ui.ShowError(ex);
                     status = await page.Api.GetUpdateStatusAsync().ConfigureAwait(true);
@@ -254,6 +263,7 @@ public partial class UpdatesCard : UserControl
     private async void OnSaveClick(object sender, RoutedEventArgs e)
     {
         if (context is not { } page || TimeBox.SelectedItem is not Choice { Value: TimeOnly time }
+            || SecondBox.SelectedItem is not Choice { Value: TimeOnly second }
             || FromBox.SelectedItem is not Choice { Value: TimeOnly from } || UntilBox.SelectedItem is not Choice { Value: TimeOnly until })
         {
             return;
@@ -264,7 +274,7 @@ public partial class UpdatesCard : UserControl
         try
         {
             var addresses = AddressBox.Text.Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
-            settings = await page.Api.SaveUpdateSettingsAsync(new SaveUpdateSettingsRequest(time, addresses, from, until)).ConfigureAwait(true);
+            settings = await page.Api.SaveUpdateSettingsAsync(new SaveUpdateSettingsRequest(time, addresses, from, until, second)).ConfigureAwait(true);
             FillForm();
             page.Ui.Toast(CommonText.SettingsSaved);
             status = await page.Api.GetUpdateStatusAsync().ConfigureAwait(true);
