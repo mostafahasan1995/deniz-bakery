@@ -46,6 +46,7 @@
                     <TextBlock x:Name="RawMaterialsText" Style="{DynamicResource Text.Caption}" TextWrapping="Wrap" TextTrimming="None"
                                Foreground="{DynamicResource Brush.Warning}" />
                 </StackPanel>
+                <!-- The amounts shrink to their column, so none is cut on a small screen. -->
                 <DataGrid x:Name="SectionsGrid">
                     <DataGrid.CellStyle>
                         <Style TargetType="DataGridCell" BasedOn="{StaticResource {x:Type DataGridCell}}">
@@ -53,7 +54,7 @@
                         </Style>
                     </DataGrid.CellStyle>
                     <DataGrid.Columns>
-                        <DataGridTemplateColumn Header="{ui:Loc {x:Static pages:AccountingText.ColumnSection}}" Width="*" MinWidth="96">
+                        <DataGridTemplateColumn Header="{ui:Loc {x:Static pages:AccountingText.ColumnSection}}" Width="*" MinWidth="84">
                             <DataGridTemplateColumn.CellTemplate>
                                 <DataTemplate>
                                     <TextBlock Text="{Binding Name}" ToolTip="{Binding Name}" Style="{DynamicResource Text.Strong}" FontSize="14" VerticalAlignment="Center"
@@ -61,54 +62,71 @@
                                 </DataTemplate>
                             </DataGridTemplateColumn.CellTemplate>
                         </DataGridTemplateColumn>
-                        <DataGridTemplateColumn Header="{ui:Loc {x:Static pages:SectionProfitText.Revenue}}" Width="*" MinWidth="110">
+                        <DataGridTemplateColumn Header="{ui:Loc {x:Static pages:SectionProfitText.Revenue}}" Width="*" MinWidth="96">
                             <DataGridTemplateColumn.CellTemplate>
                                 <DataTemplate>
-                                    <TextBlock Text="{Binding Revenue}" ToolTip="{Binding RevenueParts}" Style="{DynamicResource Text.Body}" FontSize="14" VerticalAlignment="Center" />
+                                    <Viewbox StretchDirection="DownOnly" HorizontalAlignment="Left">
+                                        <TextBlock Text="{Binding Revenue}" ToolTip="{Binding RevenueParts}" Style="{DynamicResource Text.Body}" FontSize="14" VerticalAlignment="Center" />
+                                    </Viewbox>
                                 </DataTemplate>
                             </DataGridTemplateColumn.CellTemplate>
                         </DataGridTemplateColumn>
-                        <DataGridTemplateColumn Header="{ui:Loc {x:Static pages:ProfitText.Purchases}}" Width="*" MinWidth="104">
+                        <DataGridTemplateColumn Header="{ui:Loc {x:Static pages:ProfitText.Purchases}}" Width="*" MinWidth="92">
                             <DataGridTemplateColumn.CellTemplate>
                                 <DataTemplate>
-                                    <TextBlock Text="{Binding Purchases}" Style="{DynamicResource Text.Body}" FontSize="14" VerticalAlignment="Center" />
+                                    <Viewbox StretchDirection="DownOnly" HorizontalAlignment="Left">
+                                        <TextBlock Text="{Binding Purchases}" Style="{DynamicResource Text.Body}" FontSize="14" VerticalAlignment="Center" />
+                                    </Viewbox>
                                 </DataTemplate>
                             </DataGridTemplateColumn.CellTemplate>
                         </DataGridTemplateColumn>
                         <DataGridTemplateColumn Header="{ui:Loc {x:Static pages:SectionProfitText.GoodsMoved}}" Width="*" MinWidth="104">
                             <DataGridTemplateColumn.CellTemplate>
                                 <DataTemplate>
-                                    <TextBlock Text="{Binding GoodsMoved}" ToolTip="{ui:Loc {x:Static pages:SectionProfitText.GoodsMovedHint}}" Style="{DynamicResource Text.Body}"
-                                               FontSize="14" VerticalAlignment="Center" />
+                                    <Viewbox StretchDirection="DownOnly" HorizontalAlignment="Left">
+                                        <TextBlock Text="{Binding GoodsMoved}" ToolTip="{ui:Loc {x:Static pages:SectionProfitText.GoodsMovedHint}}" Style="{DynamicResource Text.Body}"
+                                                   FontSize="14" VerticalAlignment="Center" />
+                                    </Viewbox>
                                 </DataTemplate>
                             </DataGridTemplateColumn.CellTemplate>
                         </DataGridTemplateColumn>
-                        <DataGridTemplateColumn Header="{ui:Loc {x:Static pages:AccountingText.Salaries}}" Width="*" MinWidth="104">
+                        <DataGridTemplateColumn Header="{ui:Loc {x:Static pages:AccountingText.Salaries}}" Width="*" MinWidth="94">
                             <DataGridTemplateColumn.CellTemplate>
                                 <DataTemplate>
-                                    <TextBlock Text="{Binding Salaries}" Style="{DynamicResource Text.Body}" FontSize="14" VerticalAlignment="Center" />
+                                    <Viewbox StretchDirection="DownOnly" HorizontalAlignment="Left">
+                                        <TextBlock Text="{Binding Salaries}" Style="{DynamicResource Text.Body}" FontSize="14" VerticalAlignment="Center" />
+                                    </Viewbox>
                                 </DataTemplate>
                             </DataGridTemplateColumn.CellTemplate>
                         </DataGridTemplateColumn>
-                        <DataGridTemplateColumn Header="{ui:Loc {x:Static pages:ProfitText.Expenses}}" Width="*" MinWidth="104">
+                        <DataGridTemplateColumn Header="{ui:Loc {x:Static pages:ProfitText.Expenses}}" Width="*" MinWidth="94">
                             <DataGridTemplateColumn.CellTemplate>
                                 <DataTemplate>
-                                    <TextBlock Text="{Binding Expenses}" Style="{DynamicResource Text.Body}" FontSize="14" VerticalAlignment="Center" />
+                                    <Viewbox StretchDirection="DownOnly" HorizontalAlignment="Left">
+                                        <TextBlock Text="{Binding Expenses}" Style="{DynamicResource Text.Body}" FontSize="14" VerticalAlignment="Center" />
+                                    </Viewbox>
                                 </DataTemplate>
                             </DataGridTemplateColumn.CellTemplate>
                         </DataGridTemplateColumn>
-                        <DataGridTemplateColumn Header="{ui:Loc {x:Static pages:ProfitText.CashDifferences}}" Width="*" MinWidth="104">
+                        <DataGridTemplateColumn Width="*" MinWidth="106">
+                            <DataGridTemplateColumn.Header>
+                                <TextBlock Text="{ui:Loc {x:Static pages:ProfitText.CashDifferences}}" MaxWidth="78" TextWrapping="Wrap" />
+                            </DataGridTemplateColumn.Header>
                             <DataGridTemplateColumn.CellTemplate>
                                 <DataTemplate>
-                                    <TextBlock Text="{Binding CashDifferences}" Style="{DynamicResource Text.Body}" FontSize="14" VerticalAlignment="Center" />
+                                    <Viewbox StretchDirection="DownOnly" HorizontalAlignment="Left">
+                                        <TextBlock Text="{Binding CashDifferences}" Style="{DynamicResource Text.Body}" FontSize="14" VerticalAlignment="Center" />
+                                    </Viewbox>
                                 </DataTemplate>
                             </DataGridTemplateColumn.CellTemplate>
                         </DataGridTemplateColumn>
-                        <DataGridTemplateColumn Header="{ui:Loc {x:Static pages:SectionProfitText.Net}}" Width="*" MinWidth="110">
+                        <DataGridTemplateColumn Header="{ui:Loc {x:Static pages:SectionProfitText.Net}}" Width="*" MinWidth="108">
                             <DataGridTemplateColumn.CellTemplate>
                                 <DataTemplate>
-                                    <TextBlock x:Name="Value" Text="{Binding Profit}" Style="{DynamicResource Text.Strong}" FontSize="15" VerticalAlignment="Center"
-                                               Foreground="{DynamicResource Brush.Good}" />
+                                    <Viewbox StretchDirection="DownOnly" HorizontalAlignment="Left">
+                                        <TextBlock x:Name="Value" Text="{Binding Profit}" Style="{DynamicResource Text.Strong}" FontSize="15" VerticalAlignment="Center"
+                                                   Foreground="{DynamicResource Brush.Good}" />
+                                    </Viewbox>
                                     <DataTemplate.Triggers>
                                         <DataTrigger Binding="{Binding IsLoss}" Value="True">
                                             <Setter TargetName="Value" Property="Foreground" Value="{DynamicResource Brush.Bad}" />

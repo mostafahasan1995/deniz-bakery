@@ -74,7 +74,7 @@ public partial class PayrollPage : PageView
         {
             await Context.Api.CreatePayAdjustmentAsync(
                 new SavePayAdjustmentRequest(line.StaffId, p.Year, p.Month, PayAdjustmentKind.Deduction, line.Net + 50m, new LocalText("Broken equipment", "جهاز مكسور").For(Context.Language))).ConfigureAwait(true);
-            await LoadSheetAsync(CancellationToken.None).ConfigureAwait(true);
+            await ReloadAsync(withMonths: true).ConfigureAwait(true);
         }
     }
 
