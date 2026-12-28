@@ -1,4 +1,3 @@
-using System.Globalization;
 using Gym.Api.Live;
 using Gym.Infrastructure.Storage;
 using Gym.Updates;
@@ -74,6 +73,7 @@ internal sealed class UpdateCenter : IDisposable
     {
         var check = JsonFile.Read(folders.Check, UpdateJson.Default.CheckState) ?? new CheckState();
         var result = launcher?.LastResult;
+        var (hours, time) = Hours();
         return new UpdateStatusDto(
             current.ToString(),
             Available()?.Version.ToString(),
@@ -83,14 +83,17 @@ internal sealed class UpdateCenter : IDisposable
             check.LastTryAt?.UtcDateTime,
             check.LastGoodAt?.UtcDateTime,
             check.Error,
-            result is null ? null : new UpdateResultDto(result.From, result.To, (UpdateOutcomeKind)(int)result.Outcome, result.At.UtcDateTime, result.Error, result.Message));
+            result is null ? null : new UpdateResultDto(result.From, result.To, (UpdateOutcomeKind)(int)result.Outcome, result.At.UtcDateTime, result.Error, result.Message),
+            !hours.Contains(time),
+            hours.UntilChange(time) is { } change ? (int)Math.Ceiling(change.TotalSeconds) : null);
     }
 
     public UpdateSettingsDto GetSettings()
     {
         var settings = UpdateSettings.Load(dataFolder);
         var defaults = product?.UpdateAddresses ?? [];
-        return new UpdateSettingsDto(settings.DailyTime, settings.Addresses is { Count: > 0 } own ? own : defaults, defaults);
+        var hours = settings.ButtonHours;
+        return new UpdateSettingsDto(settings.DailyTime, settings.Addresses is { Count: > 0 } own ? own : defaults, defaults, hours.From, hours.Until);
     }
 
     public UpdateSettingsDto SaveSettings(SaveUpdateSettingsRequest request)
@@ -117,10 +120,13 @@ internal sealed class UpdateCenter : IDisposable
 
         // The default list is not stored, so a later version can bring another one.
         var isDefault = addresses.Count == 0 || addresses.SequenceEqual(product?.UpdateAddresses ?? []);
+        var before = UpdateSettings.Load(dataFolder);
         new UpdateSettings
         {
-            Time = request.Time.ToString("HH:mm", CultureInfo.InvariantCulture),
+            Time = UpdateSettings.FormatTime(request.Time),
             Addresses = isDefault ? null : addresses,
+            ButtonFrom = request.ButtonFrom is { } from ? UpdateSettings.FormatTime(from) : before.ButtonFrom,
+            ButtonUntil = request.ButtonUntil is { } until ? UpdateSettings.FormatTime(until) : before.ButtonUntil,
         }.Save(dataFolder);
         return GetSettings();
     }
@@ -186,14 +192,23 @@ internal sealed class UpdateCenter : IDisposable
 
     /// <summary>
     /// "Update to x.y.z": tells the apps, then hands over to the updater. The updater checks the signature and the files
-    /// again; this only makes sure the press was for the release that waits.
+    /// again; this only makes sure the press was for the release that waits, and in the hours of the button.
     /// </summary>
-    public UpdateStatusDto Start(StartUpdateRequest request, int staffId)
+    /// <param name="atAnyHour">The manager's button in the settings: its endpoint asks for the permission settings too.</param>
+    public UpdateStatusDto Start(StartUpdateRequest request, int staffId, bool atAnyHour)
     {
         ArgumentNullException.ThrowIfNull(request);
         if (!IsOn)
         {
             throw new DomainException(UpdateErrors.NoKey, "This installation cannot be updated with the button.");
+        }
+
+        var (hours, time) = Hours();
+        if (!atAnyHour && !IsInstalling && !hours.Contains(time))
+        {
+            throw new ConflictException(
+                UpdateErrors.OutsideHours,
+                $"The update button works from {UpdateSettings.FormatTime(hours.From)} to {UpdateSettings.FormatTime(hours.Until)}, the server's time.");
         }
 
         if (launcher!.Current is not null || Interlocked.CompareExchange(ref starting, 1, 0) != 0)
@@ -208,7 +223,9 @@ internal sealed class UpdateCenter : IDisposable
             throw new ConflictException("update_changed", version is null ? "There is no newer release on the server." : $"The release that waits is {version}.");
         }
 
-        logger.LogWarning("Update {From} -> {To} started by staff member {StaffId}.", current, version, staffId);
+        logger.LogWarning(
+            "Update {From} -> {To} started by staff member {StaffId} with the {Button}.",
+            current, version, staffId, atAnyHour ? "manager's button (any hour)" : "update button");
         _ = StartLaterAsync(version.Value);
         return GetStatus();
     }
@@ -250,6 +267,10 @@ internal sealed class UpdateCenter : IDisposable
     }
 
     private bool IsInstalling => Volatile.Read(ref starting) != 0 || launcher?.Current is not null;
+
+    /// <summary>The hours of the button and the time now, both of this PC.</summary>
+    private (ButtonHours Hours, TimeOnly Now) Hours() =>
+        (UpdateSettings.Load(dataFolder).ButtonHours, TimeOnly.FromDateTime(clock.GetLocalNow().DateTime));
 
     private static bool IsDiskFull(Exception ex) => (ex.HResult & 0xFFFF) is 112 or 39;
 

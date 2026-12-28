@@ -59,6 +59,9 @@ internal static class AdminApp
             new("settings-rules", "settings", view => Open(() => ((SettingsPage)view).ShowSectionForSmoke(SettingsSection.Rules))),
             new("settings-system", "settings", view => Open(() => ((SettingsPage)view).ShowSectionForSmoke(SettingsSection.System))),
             new("settings-updates", "settings", view => ((SettingsPage)view).ShowUpdatesForSmokeAsync()),
+            new("settings-updates-no-connection", "settings", view => ((SettingsPage)view).ShowUpdateStateForSmokeAsync(null, "update_no_connection")),
+            new("settings-updates-any-hour", "settings", view => ((SettingsPage)view).ShowUpdateStateForSmokeAsync("0.9.0")),
+            new("settings-updates-any-hour-confirm", "settings", view => ((SettingsPage)view).ShowUpdateStateForSmokeAsync("0.9.0", press: true)),
 
             // HR (H1): the HR pages' dialogs and states.
             .. AdminHr.SmokeStates,

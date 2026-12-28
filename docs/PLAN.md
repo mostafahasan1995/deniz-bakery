@@ -1060,7 +1060,8 @@ Roles: **A** = Admin, **R** = Reception, **C** = Cashier. Admin can call everyth
 | `GET/POST /api/accounting/refunds/sales/{saleId}` | `accounting.refunds`, `cafeteria.refund` (only from the box of the own open shift: 409 `no_open_shift`, 403 `not_own_box`) | A2: the refunds of a sale, refund at the till |
 | `GET /api/accounting/refunds`, `POST …/refunds/sales/{saleId}`, `POST …/refunds/subscriptions/{id}` | `accounting.refunds` | A1: refunds |
 | `GET /api/accounting/reports/sections?from=&to=`, `GET …/months`, `POST …/months/{year}/{month}/close`, `/reopen` | `accounting.sections`; `accounting.month-close` | A1: section profit, month close |
-| `GET /api/updates/status`, `POST …/check`, `POST …/start` | `system.update` (status and check: also `settings`) | One-press update: the release that waits, look now, the button (409 `update_changed`, `update_running`) |
+| `GET /api/updates/status`, `POST …/check`, `POST …/start` | `system.update` (status and check: also `settings`) | One-press update: the release that waits, look now, the button (409 `update_changed`, `update_running`, `update_outside_hours`) |
+| `POST /api/updates/start-at-any-hour` | `system.update` and `settings` | The manager's button in the settings: the same start without the hours |
 | `GET/PUT /api/updates/settings` | `settings` | The hour and the addresses (400 `update_address_invalid`) |
 | `GET /api/updates/station/{name}` | anyone on the LAN | The signed list and the Station setup of the running version |
 | UDP 5081 `TITANFIT-DISCOVER 1` | anyone on the LAN | H2: discovery answer (server id, PC name, gym name, HTTP port, addresses, version); `/health` also gives `serverId` |
@@ -1142,7 +1143,7 @@ Two Inno Setup 6 setups, built in CI (job `installers`), x64, admin rights, Engl
 
 The gym's PCs take a new release with one press, nothing is lost, and a failed update puts the old version back by itself (owner, 2026-12-28).
 
-**In short:** the server PC looks for a signed release every day (06:00, editable; at its start when it was off then), downloads and checks both setups, and only then the three apps show the gold **Update to x.y.z** button (permission `system.update`, given to everybody by default). One press: the server updates itself, then every station takes its setup from the server over the LAN.
+**In short:** the server PC looks for a signed release every day (06:00, editable; at its start when it was off then), downloads and checks both setups, and only then the three apps show the gold **Update to x.y.z** button (permission `system.update`, given to everybody by default), from 00:00 to 07:00 (editable). One press: the server updates itself, then every station takes its setup from the server over the LAN.
 
 ### Parts
 
@@ -1153,8 +1154,18 @@ The gym's PCs take a new release with one press, nothing is lost, and a failed u
 | `src/Gym.Updater` | `Gym.Updater.exe` (Native AOT): the program that runs the setups as SYSTEM; the service `TitanFitUpdater` on the stations |
 | `src/Gym.Api/Updates` | The daily look, the button's API, the setup for the stations, the hold |
 | `src/Gym.UI/Updates`, `Shell/StationWindow.Updates.cs` | Button, question, the notice with **Now / Later** |
-| Admin → Settings → System → Updates | Version, last look, Check now, the hour, the addresses |
+| Admin → Settings → System → Updates | Version, last look and how it ended, Check now, the waiting version, the hour, the hours of the button, the addresses, the manager's **Update now** |
 | `installer/sign-update.ps1` | Makes `update.json` + `update.json.sig` of a release |
+
+### When
+
+- **Looking and downloading:** by itself, at any time of day. **Installing: only after a press.** Nothing installs by itself on the server; a station follows the server with **Now / Later**.
+- **The button** shows from 00:00 to 07:00, the server PC's time (Settings → System → Updates: "The button shows from / Until"; from included, until not; over midnight works; the same time twice: always). It comes and goes while the app is open: the server's answer says in how many seconds the hours change.
+- **The manager** starts the update at any hour with **Update now** in the same card (a holiday). It asks first and says that the gym's programs close for some minutes.
+- **The server decides:** `/api/updates/start` (the normal button, `system.update`) answers 409 `update_outside_hours` outside the hours, for everybody; `/api/updates/start-at-any-hour` (the manager's button) needs `system.update` and `settings`, and has no hours.
+- A press in the hours is finished also after them, on the server and on the stations.
+- `update-settings.json` in the data folder: `time`, `addresses`, `buttonFrom`, `buttonUntil`. A file without the hours means 00:00 to 07:00.
+- **The gym's work goes first:** a download measures the line for 5 seconds (at most 8 MB/s) and then takes half of what it got (at least 32 KB/s), over the internet and from the server to a station; checking a downloaded file reads at most 32 MB/s.
 
 ### Trust
 
@@ -1208,7 +1219,7 @@ Without these steps a build works, but updates are off (no public key), and a `v
 
 ### Tests
 
-`tests/Gym.Tests/Updates` (trust, download, a power cut at every step, one and two at a time, the two minutes), `tests/Gym.IntegrationTests/Updates` (API, permission, hold with an offline sale), and on a Windows runner `installer/tests/update-smoke.ps1` with real setups: the jobs `update-key`, `update-build` (0.8.101 to 0.8.103 of the same code; `installer/tests/migrations` adds a migration that works and one that damages the data and fails) and `update-test`. The station part uses the installed Cafeteria app itself (`installer/tests/cafeteria-ui.ps1`, Windows UI Automation): a sale made while the server is off, a station setup that fails half way (the way back leaves the station's data byte for byte as it was), the old station version sending that sale to the updated server, then the station update; the sale is on the server exactly once.
+`tests/Gym.Tests/Updates` (trust, download and its pace, a power cut at every step, one and two at a time, the two minutes, the hours of the button), `tests/Gym.IntegrationTests/Updates` (API, permission, hours, hold with an offline sale), and on a Windows runner `installer/tests/update-smoke.ps1` with real setups: the jobs `update-key`, `update-build` (0.8.101 to 0.8.103 of the same code; `installer/tests/migrations` adds a migration that works and one that damages the data and fails) and `update-test`. The station part uses the installed Cafeteria app itself (`installer/tests/cafeteria-ui.ps1`, Windows UI Automation): a sale made while the server is off, a station setup that fails half way (the way back leaves the station's data byte for byte as it was), the old station version sending that sale to the updated server, then the station update; the sale is on the server exactly once.
 
 ### Known limits
 

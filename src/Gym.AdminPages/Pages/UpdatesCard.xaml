@@ -1,6 +1,6 @@
 <!--
     Settings > Server & backup: the one-press update. The version, the last look for a new one and the last update; when and
-    where the server looks. The update itself is the gold button in the sidebar.
+    where the server looks; the hours of the gold button in the sidebar. The manager's own button here works at any hour.
 -->
 <UserControl x:Class="Gym.Admin.Pages.UpdatesCard"
              xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
@@ -16,13 +16,35 @@
                 <controls:Icon DockPanel.Dock="Left" Data="{x:Static ui:UiIcons.Sync}" Size="20" Foreground="{DynamicResource Brush.Accent}" VerticalAlignment="Center" />
                 <TextBlock Style="{DynamicResource Text.H2}" Margin="10,0,12,0" VerticalAlignment="Center" Text="{ui:Loc {x:Static pages:UpdatesText.Title}}" />
             </DockPanel>
-            <TextBlock x:Name="StateText" Style="{DynamicResource Text.Strong}" Margin="0,12,0,0" TextWrapping="Wrap" TextTrimming="None" />
+            <TextBlock x:Name="VersionText" Style="{DynamicResource Text.Strong}" Margin="0,12,0,0" TextWrapping="Wrap" TextTrimming="None" />
+            <TextBlock x:Name="StateText" Style="{DynamicResource Text.Strong}" Margin="0,6,0,0" TextWrapping="Wrap" TextTrimming="None" />
             <TextBlock x:Name="CheckText" Style="{DynamicResource Text.Caption}" Margin="0,6,0,0" TextWrapping="Wrap" TextTrimming="None" />
             <TextBlock x:Name="ResultText" Style="{DynamicResource Text.Caption}" Margin="0,6,0,0" TextWrapping="Wrap" TextTrimming="None" />
+
+            <StackPanel x:Name="AnyHourPanel" Margin="0,12,0,0" Visibility="Collapsed">
+                <Button x:Name="AnyHourButton" Style="{DynamicResource Button.Secondary}" HorizontalAlignment="Left" MinWidth="110" Click="OnAnyHourClick" />
+                <TextBlock Style="{DynamicResource Text.Caption}" Margin="0,6,0,0" TextWrapping="Wrap" TextTrimming="None"
+                           Text="{ui:Loc {x:Static pages:UpdatesText.AnyHourHint}}" />
+            </StackPanel>
 
             <controls:FormField x:Name="TimeField" Margin="0,14,0,0" Label="{ui:Loc {x:Static pages:UpdatesText.Time}}">
                 <ComboBox x:Name="TimeBox" FlowDirection="LeftToRight" />
             </controls:FormField>
+            <Grid Margin="0,14,0,0">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="*" />
+                    <ColumnDefinition Width="14" />
+                    <ColumnDefinition Width="*" />
+                </Grid.ColumnDefinitions>
+                <controls:FormField Label="{ui:Loc {x:Static pages:UpdatesText.ButtonFrom}}">
+                    <ComboBox x:Name="FromBox" FlowDirection="LeftToRight" />
+                </controls:FormField>
+                <controls:FormField Grid.Column="2" Label="{ui:Loc {x:Static pages:UpdatesText.ButtonUntil}}">
+                    <ComboBox x:Name="UntilBox" FlowDirection="LeftToRight" />
+                </controls:FormField>
+            </Grid>
+            <TextBlock Style="{DynamicResource Text.Caption}" Margin="0,6,0,0" TextWrapping="Wrap" TextTrimming="None"
+                       Text="{ui:Loc {x:Static pages:UpdatesText.HoursHint}}" />
             <controls:FormField x:Name="AddressField" Margin="0,14,0,0" Label="{ui:Loc {x:Static pages:UpdatesText.Addresses}}"
                                 Hint="{ui:Loc {x:Static pages:UpdatesText.AddressesHint}}">
                 <TextBox x:Name="AddressBox" FlowDirection="LeftToRight" AcceptsReturn="True" TextWrapping="Wrap" MinHeight="76" MaxLength="2600"

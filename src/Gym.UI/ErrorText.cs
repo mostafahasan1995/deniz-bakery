@@ -97,6 +97,7 @@ public static class ErrorText
         ["product_inactive"] = ProductInactive,
         ["update_running"] = Updates.UpdateText.Running,
         ["update_changed"] = Updates.UpdateText.Changed,
+        ["update_outside_hours"] = Updates.UpdateText.OutsideHours,
         ["update_address_invalid"] = Updates.UpdateText.AddressInvalid,
     };
 

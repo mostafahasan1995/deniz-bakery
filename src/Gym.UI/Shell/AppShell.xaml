@@ -62,7 +62,7 @@
                     <TextBlock x:Name="StationText" Style="{DynamicResource Text.Overline}" HorizontalAlignment="Left" />
                     <TextBlock x:Name="StaffText" Style="{DynamicResource Text.Strong}" FontSize="16" FontWeight="Bold" Margin="0,2,0,0" HorizontalAlignment="Left" />
                     <TextBlock x:Name="RoleText" Style="{DynamicResource Text.Caption}" Margin="0,1,0,0" />
-                    <!-- The one-press update: only while a checked release waits on the server, and with the permission. -->
+                    <!-- The one-press update: only while a checked release waits on the server, in its hours, and with the permission. -->
                     <Button x:Name="UpdateButton" Style="{DynamicResource Button.Gold}" Margin="0,12,0,0" MinHeight="44" Padding="10,0" FontSize="14"
                             HorizontalAlignment="Stretch" Visibility="Collapsed" ui:ThemeAssist.Icon="{x:Static ui:UiIcons.Sync}"
                             Click="OnUpdateClick" />

@@ -18,12 +18,28 @@ public static class UpdatesText
 
     public static LocalText Checking { get; } = new("Checking and downloading…", "جارٍ التحقق والتنزيل…");
 
-    /// <summary>{0} = the version.</summary>
-    public static LocalText UpToDate { get; } = new("Version {0} is installed. No newer version is ready.", "النسخة {0} مثبّتة. لا توجد نسخة أحدث جاهزة.");
+    /// <summary>{0} = the version, here and below.</summary>
+    public static LocalText Installed { get; } = new("Installed version: {0}", "النسخة المثبّتة: {0}");
+
+    public static LocalText UpToDate { get; } = new("No newer version is ready.", "لا توجد نسخة أحدث جاهزة.");
 
     public static LocalText Ready { get; } = new("Version {0} is ready. Press the update button in the menu.", "النسخة {0} جاهزة. اضغط زر التحديث في القائمة.");
 
+    /// <summary>Outside the hours of the button: {1} to {2}.</summary>
+    public static LocalText ReadyLater { get; } = new(
+        "Version {0} is ready. The update button shows from {1} to {2}.", "النسخة {0} جاهزة. يظهر زر التحديث من {1} إلى {2}.");
+
+    public static LocalText AnyHourHint { get; } = new(
+        "Works at any hour, for example on a holiday. The gym's programs close for some minutes.",
+        "يعمل في أي وقت، مثلًا في يوم عطلة. تُغلق برامج النادي بضع دقائق.");
+
+    public static LocalText AnyHourConfirm { get; } = new(
+        "The gym's programs close for some minutes, on the server first and then on every PC, and open again by themselves. All data and settings stay.",
+        "تُغلق برامج النادي بضع دقائق، على الخادم أولًا ثم على كل جهاز، وتُفتح من جديد تلقائيًا. تبقى كل البيانات والإعدادات.");
+
     public static LocalText LastCheck { get; } = new("Last check: {0}", "آخر تحقّق: {0}");
+
+    public static LocalText CheckWorked { get; } = new("It worked.", "تم بنجاح.");
 
     public static LocalText NeverChecked { get; } = new("Not checked yet.", "لم يتم التحقق بعد.");
 
@@ -31,6 +47,14 @@ public static class UpdatesText
     public static LocalText LastUpdate { get; } = new("Last update, {0}:", "آخر تحديث، {0}:");
 
     public static LocalText Time { get; } = new("Look for a new version every day at", "البحث عن نسخة جديدة كل يوم الساعة");
+
+    public static LocalText ButtonFrom { get; } = new("The button shows from", "يظهر الزر من");
+
+    public static LocalText ButtonUntil { get; } = new("Until", "حتى");
+
+    public static LocalText HoursHint { get; } = new(
+        "The server PC's time. The same time twice: always. Nothing is installed without a press.",
+        "بتوقيت جهاز الخادم. الوقت نفسه مرتين: دائمًا. لا يُثبَّت شيء بدون ضغط الزر.");
 
     public static LocalText Addresses { get; } = new("Update addresses", "عناوين التحديث");
 
@@ -92,11 +116,18 @@ public partial class UpdatesCard : UserControl
             return;
         }
 
-        var times = BackupTimes.Choices(s.Time).Select(t => new Choice(t, BackupTimes.Format(t))).ToList();
-        TimeBox.ItemsSource = times;
-        TimeBox.SelectedItem = times.First(c => Equals(c.Value, new TimeOnly(s.Time.Hour, s.Time.Minute)));
+        FillTimes(TimeBox, s.Time);
+        FillTimes(FromBox, s.ButtonFrom);
+        FillTimes(UntilBox, s.ButtonUntil);
         AddressBox.Text = string.Join(Environment.NewLine, s.Addresses);
         AddressField.Error = null;
+    }
+
+    private static void FillTimes(ComboBox box, TimeOnly time)
+    {
+        var times = BackupTimes.Choices(time).Select(t => new Choice(t, BackupTimes.Format(t))).ToList();
+        box.ItemsSource = times;
+        box.SelectedItem = times.First(c => Equals(c.Value, new TimeOnly(time.Hour, time.Minute)));
     }
 
     private void ShowStatus()
@@ -108,14 +139,20 @@ public partial class UpdatesCard : UserControl
 
         var language = context.Language;
         CheckButton.IsEnabled = s.IsOn && !s.IsChecking && !s.IsInstalling;
+        VersionText.Text = UpdateText.With(UpdatesText.Installed, s.CurrentVersion).For(language);
         StateText.Text = !s.IsOn ? UpdateText.NoKey.For(language)
             : s.IsInstalling ? UpdateText.Updating.For(language)
             : s.IsChecking ? UpdatesText.Checking.For(language)
-            : s.AvailableVersion is { } version ? UpdateText.With(UpdatesText.Ready, version).For(language)
-            : UpdateText.With(UpdatesText.UpToDate, s.CurrentVersion).For(language);
+            : s.AvailableVersion is not { } version ? UpdatesText.UpToDate.For(language)
+            : s.IsOutsideHours && settings is { } hours ? ReadyLater(version, hours).For(language)
+            : UpdateText.With(UpdatesText.Ready, version).For(language);
+        AnyHourPanel.Visibility = s is { IsOn: true, IsInstalling: false, AvailableVersion: not null }
+                                  && context.Session.Access.Allows(PermissionNames.SystemUpdate) && context.Session.Access.Allows(PermissionNames.Settings)
+            ? Visibility.Visible : Visibility.Collapsed;
+        AnyHourButton.Content = UpdateText.ConfirmButton.For(language);
         CheckText.Text = s.LastCheckAt is { } at
             ? BidiText.FixNumbers(UpdatesText.LastCheck.Format(language, DateText.DateAndTime(at, language)), language)
-              + (s.CheckError is { } error ? " · " + UpdateText.ForCode(error).For(language) : "")
+              + " · " + (s.CheckError is { } error ? UpdateText.ForCode(error) : UpdatesText.CheckWorked).For(language)
             : UpdatesText.NeverChecked.For(language);
         ResultText.Text = s.LastResult is { } last
             ? BidiText.FixNumbers(UpdatesText.LastUpdate.Format(language, DateText.DateAndTime(last.At, language)), language)
@@ -123,6 +160,50 @@ public partial class UpdatesCard : UserControl
               + (last.ErrorCode is "update_disk_full" ? " " + UpdateText.DiskFull.For(language) : "")
             : "";
         ResultText.Visibility = ResultText.Text.Length > 0 ? Visibility.Visible : Visibility.Collapsed;
+    }
+
+    private static LocalText ReadyLater(string version, UpdateSettingsDto hours)
+    {
+        string[] values = [version, BackupTimes.Format(hours.ButtonFrom), BackupTimes.Format(hours.ButtonUntil)];
+        return new LocalText(
+            UpdatesText.ReadyLater.Format(AppLanguage.English, [.. values]),
+            UpdatesText.ReadyLater.Format(AppLanguage.Arabic, [.. values.Select(BidiText.Ltr)]));
+    }
+
+    private async void OnAnyHourClick(object sender, RoutedEventArgs e) => await PressAnyHourAsync().ConfigureAwait(true);
+
+    /// <summary>The manager's button: asks once, then the server does the rest at whatever hour it is.</summary>
+    internal async Task PressAnyHourAsync()
+    {
+        if (context is not { } page || status is not { AvailableVersion: { } version, IsInstalling: false })
+        {
+            return;
+        }
+
+        await page.Ui.ShowDialogAsync(new DialogRequest
+        {
+            Title = UpdateText.With(UpdateText.ConfirmTitle, version),
+            Message = UpdatesText.AnyHourConfirm,
+            PrimaryText = UpdateText.ConfirmButton,
+            SecondaryText = CommonText.Cancel,
+            Tone = DialogTone.Gold,
+            OnPrimary = async () =>
+            {
+                try
+                {
+                    status = await page.Api.StartUpdateAtAnyHourAsync(new StartUpdateRequest(version)).ConfigureAwait(true);
+                }
+                catch (GymApiException ex) when (ex.Code is "update_changed" or "update_running")
+                {
+                    page.Ui.ShowError(ex);
+                    status = await page.Api.GetUpdateStatusAsync().ConfigureAwait(true);
+                }
+
+                ShowStatus();
+                return true;
+            },
+        }).ConfigureAwait(true);
+        await page.RefreshUpdateAsync().ConfigureAwait(true);
     }
 
     private async void OnCheckClick(object sender, RoutedEventArgs e)
@@ -172,7 +253,8 @@ public partial class UpdatesCard : UserControl
 
     private async void OnSaveClick(object sender, RoutedEventArgs e)
     {
-        if (context is not { } page || TimeBox.SelectedItem is not Choice { Value: TimeOnly time })
+        if (context is not { } page || TimeBox.SelectedItem is not Choice { Value: TimeOnly time }
+            || FromBox.SelectedItem is not Choice { Value: TimeOnly from } || UntilBox.SelectedItem is not Choice { Value: TimeOnly until })
         {
             return;
         }
@@ -182,9 +264,12 @@ public partial class UpdatesCard : UserControl
         try
         {
             var addresses = AddressBox.Text.Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
-            settings = await page.Api.SaveUpdateSettingsAsync(new SaveUpdateSettingsRequest(time, addresses)).ConfigureAwait(true);
+            settings = await page.Api.SaveUpdateSettingsAsync(new SaveUpdateSettingsRequest(time, addresses, from, until)).ConfigureAwait(true);
             FillForm();
             page.Ui.Toast(CommonText.SettingsSaved);
+            status = await page.Api.GetUpdateStatusAsync().ConfigureAwait(true);
+            ShowStatus();
+            await page.RefreshUpdateAsync().ConfigureAwait(true);
         }
         catch (GymApiException ex) when (ex.Code == "update_address_invalid")
         {

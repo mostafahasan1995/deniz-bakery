@@ -71,13 +71,17 @@ public static class UpdateText
     public static LocalText Changed { get; } = new(
         "Another version is ready now. Check the button and press again.", "توجد نسخة أخرى جاهزة الآن. تحقّق من الزر واضغط من جديد.");
 
+    public static LocalText OutsideHours { get; } = new(
+        "The update button does not work at this hour. The manager can update at any hour from the settings.",
+        "زر التحديث لا يعمل في هذه الساعة. يستطيع المدير التحديث في أي وقت من الإعدادات.");
+
     public static LocalText AddressInvalid { get; } = new(
         "Enter 1 to 5 addresses that start with https://, one per line, without a password in them.",
         "أدخل من 1 إلى 5 عناوين تبدأ بـ https://، كل عنوان في سطر، وبدون كلمة مرور فيها.");
 
     public static LocalText NoConnection { get; } = new(
-        "No update address could be reached. The server tries again by itself.",
-        "تعذّر الوصول إلى أي عنوان تحديث. يعيد الخادم المحاولة تلقائيًا.");
+        "No connection to the update address. The server PC may need another internet line. It tries again by itself.",
+        "لا يوجد اتصال بعنوان التحديث. قد يحتاج جهاز الخادم إلى خط إنترنت آخر. تُعاد المحاولة تلقائيًا.");
 
     public static LocalText NoKey { get; } = new(
         "This copy was made without update approval, so it cannot update by itself.",
@@ -108,6 +112,7 @@ public static class UpdateText
         "update_disk_full" => DiskFull,
         "update_running" => Running,
         "update_changed" => Changed,
+        "update_outside_hours" => OutsideHours,
         "update_address_invalid" => AddressInvalid,
         _ => Failed,
     };

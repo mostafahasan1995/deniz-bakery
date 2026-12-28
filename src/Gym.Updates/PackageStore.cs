@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using System.Net;
 using System.Net.Http.Headers;
 using System.Security.Cryptography;
@@ -6,7 +7,7 @@ namespace Gym.Updates;
 
 /// <summary>
 /// Downloads releases into the packages folder and hands out only what was checked. Used by the server (from GitHub or a
-/// second address) and by the stations (from the server).
+/// second address) and by the stations (from the server), both while the gym works: downloads and checks keep a pace.
 /// </summary>
 public sealed class PackageStore(HttpClient http, ProductInfo product, UpdateFolders folders, Action<string> log)
 {
@@ -115,10 +116,26 @@ public sealed class PackageStore(HttpClient http, ProductInfo product, UpdateFol
         }
     }
 
-    public static async Task<bool> MatchesAsync(string path, ManifestFile file, CancellationToken cancellationToken)
+    private static async Task<bool> MatchesAsync(string path, ManifestFile file, CancellationToken cancellationToken)
     {
-        await using var stream = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read, 1 << 20, useAsync: true);
-        return stream.Length == file.Size && Convert.ToHexStringLower(await SHA256.HashDataAsync(stream, cancellationToken)) == file.Sha256;
+        await using var stream = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read, 1, useAsync: true);
+        if (stream.Length != file.Size)
+        {
+            return false;
+        }
+
+        using var hash = IncrementalHash.CreateHash(HashAlgorithmName.SHA256);
+        var pace = new TransferPace(TransferPace.MaxCheck, shareLine: false);
+        var started = Stopwatch.GetTimestamp();
+        var buffer = new byte[1 << 20];
+        int read;
+        while ((read = await stream.ReadAsync(buffer, cancellationToken)) > 0)
+        {
+            hash.AppendData(buffer, 0, read);
+            await Task.Delay(pace.WaitAfter(read, Stopwatch.GetElapsedTime(started)), cancellationToken);
+        }
+
+        return Convert.ToHexStringLower(hash.GetHashAndReset()) == file.Sha256;
     }
 
     private List<ReleaseVersion> Versions()
@@ -210,6 +227,8 @@ public sealed class PackageStore(HttpClient http, ProductInfo product, UpdateFol
         await using var target = new FileStream(part, resumed ? FileMode.Append : FileMode.Create, FileAccess.Write, FileShare.Read, 1 << 16, useAsync: true);
         var total = resumed ? have : 0;
         var buffer = new byte[1 << 16];
+        var pace = new TransferPace(TransferPace.MaxDownload, shareLine: true);
+        var started = Stopwatch.GetTimestamp();
         while (true)
         {
             timeout.CancelAfter(ReadTimeout);
@@ -226,6 +245,7 @@ public sealed class PackageStore(HttpClient http, ProductInfo product, UpdateFol
             }
 
             await target.WriteAsync(buffer.AsMemory(0, read), timeout.Token);
+            await Task.Delay(pace.WaitAfter(read, Stopwatch.GetElapsedTime(started)), cancellationToken);
         }
 
         if (total < file.Size)

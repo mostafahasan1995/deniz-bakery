@@ -1,8 +1,9 @@
 using System.Globalization;
+using System.Text.Json.Serialization;
 
 namespace Gym.Updates;
 
-/// <summary>When and where the server looks for a new release (update-settings.json in the data folder).</summary>
+/// <summary>When and where the server looks for a new release, and when the update button shows (update-settings.json in the data folder).</summary>
 public sealed record UpdateSettings
 {
     public const string FileName = "update-settings.json";
@@ -10,19 +11,31 @@ public sealed record UpdateSettings
 
     public static readonly TimeOnly DefaultTime = new(6, 0);
 
+    public static readonly ButtonHours DefaultButtonHours = new(new TimeOnly(0, 0), new TimeOnly(7, 0));
+
     /// <summary>The daily time on the server PC, HH:mm. Null: 06:00.</summary>
     public string? Time { get; init; }
 
     /// <summary>The addresses in the order they are tried. Null: the ones this version came with.</summary>
     public IReadOnlyList<string>? Addresses { get; init; }
 
+    /// <summary>The update button shows from this time on the server PC, HH:mm. Null (also a file of an older version): 00:00.</summary>
+    public string? ButtonFrom { get; init; }
+
+    /// <summary>...until this time. Null: 07:00. The same as <see cref="ButtonFrom"/>: always.</summary>
+    public string? ButtonUntil { get; init; }
+
     public static UpdateSettings Load(string dataFolder) =>
         JsonFile.Read(Path.Combine(dataFolder, FileName), UpdateJson.Default.UpdateSettings) ?? new UpdateSettings();
 
     public void Save(string dataFolder) => JsonFile.Write(Path.Combine(dataFolder, FileName), this, UpdateJson.Default.UpdateSettings);
 
-    public TimeOnly DailyTime =>
-        TimeOnly.TryParseExact(Time, "HH:mm", CultureInfo.InvariantCulture, DateTimeStyles.None, out var time) ? time : DefaultTime;
+    public TimeOnly DailyTime => ParseTime(Time, DefaultTime);
+
+    [JsonIgnore]
+    public ButtonHours ButtonHours => new(ParseTime(ButtonFrom, DefaultButtonHours.From), ParseTime(ButtonUntil, DefaultButtonHours.Until));
+
+    public static string FormatTime(TimeOnly time) => time.ToString("HH:mm", CultureInfo.InvariantCulture);
 
     public IReadOnlyList<Uri> AddressesFor(ProductInfo product)
     {
@@ -37,6 +50,9 @@ public sealed record UpdateSettings
 
         return valid;
     }
+
+    private static TimeOnly ParseTime(string? text, TimeOnly otherwise) =>
+        TimeOnly.TryParseExact(text, "HH:mm", CultureInfo.InvariantCulture, DateTimeStyles.None, out var time) ? time : otherwise;
 
     /// <summary>An http or https folder address; no login in it (no secret belongs in the settings) and no query.</summary>
     public static bool TryNormalizeAddress(string? text, out Uri address)

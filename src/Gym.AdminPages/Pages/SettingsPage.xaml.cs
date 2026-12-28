@@ -356,6 +356,23 @@ public partial class SettingsPage : PageView
         SystemSection.ScrollToEnd();
     }
 
+    /// <summary>Smoke screenshots: a release waits outside the button's hours (with the manager's question open), or the last look failed.</summary>
+    internal async Task ShowUpdateStateForSmokeAsync(string? version, string? checkError = null, bool press = false)
+    {
+        var sample = Context.Api as SampleGymApi;
+        sample?.SimulateUpdate(version, outsideHours: true, checkError);
+        ShowSection(SettingsSection.System);
+        await OnShownAsync(CancellationToken.None).ConfigureAwait(true);
+        sample?.SimulateUpdate(null);
+        await System.Windows.Threading.Dispatcher.Yield(System.Windows.Threading.DispatcherPriority.ContextIdle);
+        SystemSection.UpdateLayout();
+        SystemSection.ScrollToVerticalOffset(SystemSection.VerticalOffset + UpdatesPart.TranslatePoint(default, SystemSection).Y);
+        if (press)
+        {
+            _ = UpdatesPart.PressAnyHourAsync();
+        }
+    }
+
     /// <summary>Smoke screenshots: an older rate (the Keep button and the banner) or no rate at all.</summary>
     internal async Task ShowRateStateForSmokeAsync(ExchangeRateState state)
     {

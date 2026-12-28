@@ -10,8 +10,8 @@ namespace Gym.UI.Shell;
 
 /// <summary>
 /// The one-press update in every app (docs/PLAN.md "One-press update"): the button (permission <c>system.update</c>, only
-/// while a checked release waits on the server), the warning before the server restarts, and the station's own two-minute
-/// notice, which never cuts off work that is not saved.
+/// while a checked release waits on the server, and in the button's hours), the warning before the server restarts, and
+/// the station's own two-minute notice, which never cuts off work that is not saved.
 /// </summary>
 public sealed partial class StationWindow
 {
@@ -27,7 +27,7 @@ public sealed partial class StationWindow
 
     private DateTime nextUpdatePoll;
     private bool updatePolling;
-    private UpdateStatusDto? updateStatus;
+    private readonly UpdateButtonHours updateHours = new();
     private (string Version, DateTimeOffset At)? serverUpdate;
 
     /// <summary>A dialog, a running call or a page with work that is not saved: this PC's update waits.</summary>
@@ -69,6 +69,7 @@ public sealed partial class StationWindow
         updateTimer.Tick += (_, _) =>
         {
             TickStationNotice();
+            TickUpdateHours(DateTime.UtcNow);
             if (DateTime.UtcNow >= nextUpdatePoll)
             {
                 _ = RefreshUpdateAsync();
@@ -175,7 +176,7 @@ public sealed partial class StationWindow
             return;
         }
 
-        nextUpdatePoll = DateTime.UtcNow + (updateStatus?.IsInstalling == true ? UpdatePollWhileInstalling : UpdatePoll);
+        nextUpdatePoll = DateTime.UtcNow + (updateHours.Status?.IsInstalling == true ? UpdatePollWhileInstalling : UpdatePoll);
         if (!MayUpdate)
         {
             shell.ShowUpdate(null);
@@ -204,14 +205,14 @@ public sealed partial class StationWindow
     private void ShowUpdateStatus(AppShell shell, UpdateStatusDto status)
     {
         // The result once: to those who saw the update run.
-        if (updateStatus is { IsInstalling: true } && !status.IsInstalling && status.LastResult is { } result && result.At != updateStatus.LastResult?.At)
+        if (updateHours.Status is { IsInstalling: true } before && !status.IsInstalling && status.LastResult is { } result && result.At != before.LastResult?.At)
         {
             Overlay.Toast(
                 UpdateText.With(UpdateText.ForOutcome(result.Outcome), result.To),
                 result.Outcome == UpdateOutcomeKind.Succeeded ? ToastKind.Success : ToastKind.Error);
         }
 
-        updateStatus = status;
+        updateHours.Take(status, DateTime.UtcNow);
         shell.ShowUpdate(status);
         if (status.IsInstalling)
         {
@@ -219,10 +220,20 @@ public sealed partial class StationWindow
         }
     }
 
+    /// <summary>The hours of the button began or ended while the app is open: it comes or goes now, and the server is asked again.</summary>
+    internal void TickUpdateHours(DateTime utcNow)
+    {
+        if (updateHours.Turn(utcNow) && MayUpdate && Shell is { } shell)
+        {
+            shell.ShowUpdate(updateHours.Status);
+            nextUpdatePoll = default;
+        }
+    }
+
     /// <summary>The button: asks once, then the server does the rest.</summary>
     internal async Task PressUpdateAsync()
     {
-        if (updateStatus is not { AvailableVersion: { } version, IsInstalling: false } || Overlay.HasDialog || Shell is not { } shell)
+        if (updateHours.Status is not { AvailableVersion: { } version, IsInstalling: false } || Overlay.HasDialog || Shell is not { } shell)
         {
             return;
         }
@@ -240,7 +251,7 @@ public sealed partial class StationWindow
                 {
                     ShowUpdateStatus(shell, await api.StartUpdateAsync(new StartUpdateRequest(version)).ConfigureAwait(true));
                 }
-                catch (GymApiException ex) when (ex.Code is "update_changed" or "update_running")
+                catch (GymApiException ex) when (ex.Code is "update_changed" or "update_running" or "update_outside_hours")
                 {
                     Overlay.ShowError(ex);
                     nextUpdatePoll = default;

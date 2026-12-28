@@ -313,10 +313,8 @@ public static class SmokeScreenshot
             host.Child = root;
         }
 
-        // The one-press update: the button, its question, and the notice on a station PC (first screen and login).
-        sample.SimulateUpdate("0.9.0");
-        await window.RefreshUpdateAsync().ConfigureAwait(true);
-        var updateError = await shell.ShowPageAsync(definition.Pages[0]).ConfigureAwait(true);
+        // The one-press update: the button (only in its hours), its question, and the notice on a station PC (first screen and login).
+        var updateError = await shell.ShowPageAsync(definition.Pages[0]).ConfigureAwait(true) ?? await UpdateHoursErrorAsync(window, shell, sample).ConfigureAwait(true);
         await CaptureAsync("update-button", updateError).ConfigureAwait(true);
         _ = window.PressUpdateAsync();
         await CaptureAsync("update-confirm", updateError).ConfigureAwait(true);
@@ -451,6 +449,31 @@ public static class SmokeScreenshot
     }
 
     /// <summary>Lets bindings, templates, Loaded handlers and queued work run, then lays out again.</summary>
+    /// <summary>
+    /// The button of the open app at the edges of its hours: hidden before them, there when they begin, gone when they end,
+    /// without a restart. Leaves the app with the button on screen (they end in a minute).
+    /// </summary>
+    private static async Task<Exception?> UpdateHoursErrorAsync(StationWindow window, AppShell shell, SampleGymApi sample)
+    {
+        foreach (var outside in new[] { true, false })
+        {
+            sample.SimulateUpdate("0.9.0", outsideHours: outside);
+            await window.RefreshUpdateAsync().ConfigureAwait(true);
+            var before = shell.ShowsUpdate;
+            window.TickUpdateHours(DateTime.UtcNow.AddSeconds(30));
+            var meanwhile = shell.ShowsUpdate;
+            window.TickUpdateHours(DateTime.UtcNow.AddSeconds(61));
+            if (before == outside || meanwhile == outside || shell.ShowsUpdate != outside)
+            {
+                return new InvalidOperationException(
+                    $"The update button does not follow its hours (outside: {outside}): shown {before}, after 30 s {meanwhile}, after 61 s {shell.ShowsUpdate}.");
+            }
+        }
+
+        await window.RefreshUpdateAsync().ConfigureAwait(true);
+        return shell.ShowsUpdate ? null : new InvalidOperationException("The update button does not show in its hours.");
+    }
+
     private static async Task SettleAsync(FrameworkElement host, Size client)
     {
         for (var i = 0; i < 4; i++)

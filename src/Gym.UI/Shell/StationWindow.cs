@@ -521,6 +521,7 @@ public sealed partial class StationWindow : Window
         context = new PageContext(App, api, live, new UserSession(response), Settings, Overlay, services.IsSample)
         {
             StationSaver = SaveStationSettings,
+            UpdateRefresher = RefreshUpdateAsync,
             Sync = api is ILocalFirstApi localFirst ? localFirst.Sync : services.SampleSync,
         };
         if (api is ILocalFirstApi local)
@@ -537,7 +538,7 @@ public sealed partial class StationWindow : Window
         shell.MuteRequested += (_, muted) => SetMuted(muted);
         shell.UpdateRequested += async (_, _) => await PressUpdateAsync().ConfigureAwait(true);
         context.Session.AccessChanged += (_, _) => _ = Dispatcher.InvokeAsync(RefreshUpdateAsync);
-        updateStatus = null;
+        updateHours.Take(null, DateTime.UtcNow);
         Login = null;
         Shell = shell;
         viewHost.Content = shell;

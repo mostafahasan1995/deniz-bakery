@@ -238,16 +238,19 @@ public partial class AppShell : UserControl
     /// <summary>Shows the station name from the settings (after the server settings were saved).</summary>
     internal void UpdateStation() => BidiText.SetText(StationText, Context.StationName);
 
-    /// <summary>The update button: "Update to 0.9.0" while a release waits, "Updating…" while the server installs it, else hidden.</summary>
+    /// <summary>The update button: "Update to 0.9.0" while a release waits (in its hours), "Updating…" while the server installs it, else hidden.</summary>
     internal void ShowUpdate(UpdateStatusDto? status)
     {
         update = status;
         var installing = status?.IsInstalling == true;
-        UpdateButton.Visibility = installing || status?.AvailableVersion is not null ? Visibility.Visible : Visibility.Collapsed;
+        UpdateButton.Visibility = UpdateButtonHours.Shows(status) ? Visibility.Visible : Visibility.Collapsed;
         UpdateButton.IsEnabled = !installing;
         UpdateButton.Content = installing ? UpdateText.Updating.Current
             : status?.AvailableVersion is { } version ? UpdateText.With(UpdateText.Button, version).Current : null;
     }
+
+    /// <summary>Smoke screenshots: the update button is on screen.</summary>
+    internal bool ShowsUpdate => UpdateButton.Visibility == Visibility.Visible;
 
     /// <summary>The status light in the header.</summary>
     internal void SetLiveStatus(LiveStatus status)

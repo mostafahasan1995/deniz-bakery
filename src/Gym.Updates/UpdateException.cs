@@ -28,6 +28,9 @@ public static class UpdateErrors
     /// <summary>The setup of the installed version is not on this PC, so there is nothing to go back to.</summary>
     public const string NoPreviousSetup = "update_no_previous_setup";
 
+    /// <summary>The update button was pressed outside its hours.</summary>
+    public const string OutsideHours = "update_outside_hours";
+
     public const string DiskFull = "update_disk_full";
     public const string UnsafeFolder = "update_unsafe_folder";
     public const string SetupFailed = "update_setup_failed";

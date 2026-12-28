@@ -8,27 +8,40 @@ public sealed partial class SampleGymApi
 {
     private const string SampleUpdateAddress = "https://updates.example.com/titanfit/";
 
-    private UpdateSettingsDto updateSettings = new(new TimeOnly(6, 0), [SampleUpdateAddress], [SampleUpdateAddress]);
+    private UpdateSettingsDto updateSettings = new(new TimeOnly(6, 0), [SampleUpdateAddress], [SampleUpdateAddress], new TimeOnly(0, 0), new TimeOnly(7, 0));
     private string? availableUpdate;
     private bool updateInstalling;
+    private bool outsideUpdateHours;
+    private string? updateCheckError;
 
-    /// <summary>Smoke screenshots: this release waits on the server (null: none).</summary>
-    public void SimulateUpdate(string? version)
+    /// <summary>
+    /// Smoke screenshots: this release waits on the server (null: none), in the hours of the button (they change in a
+    /// minute) or outside them; and how the last look ended.
+    /// </summary>
+    public void SimulateUpdate(string? version, bool outsideHours = false, string? checkError = null)
     {
         availableUpdate = version;
         updateInstalling = false;
+        outsideUpdateHours = outsideHours;
+        updateCheckError = checkError;
     }
 
     public Task<UpdateStatusDto> GetUpdateStatusAsync(CancellationToken ct = default)
     {
         var checkedAt = DateTime.Today.AddHours(6).AddMinutes(1).ToUniversalTime();
         var last = new UpdateResultDto("0.7.0", "0.8.0", UpdateOutcomeKind.Succeeded, DateTime.Today.AddDays(-9).AddHours(9).AddMinutes(12).ToUniversalTime(), null, null);
-        return Task.FromResult(new UpdateStatusDto("0.8.0", availableUpdate, true, false, updateInstalling, checkedAt, checkedAt, null, last));
+        return Task.FromResult(new UpdateStatusDto(
+            "0.8.0", availableUpdate, true, false, updateInstalling, checkedAt, updateCheckError is null ? checkedAt : checkedAt.AddDays(-1), updateCheckError, last,
+            outsideUpdateHours, 60));
     }
 
     public Task<UpdateStatusDto> CheckForUpdateAsync(CancellationToken ct = default) => GetUpdateStatusAsync(ct);
 
-    public Task<UpdateStatusDto> StartUpdateAsync(StartUpdateRequest request, CancellationToken ct = default)
+    public Task<UpdateStatusDto> StartUpdateAsync(StartUpdateRequest request, CancellationToken ct = default) => outsideUpdateHours
+        ? throw new GymApiException(HttpStatusCode.Conflict, "update_outside_hours", "The update button does not work at this hour.")
+        : StartUpdateAtAnyHourAsync(request, ct);
+
+    public Task<UpdateStatusDto> StartUpdateAtAnyHourAsync(StartUpdateRequest request, CancellationToken ct = default)
     {
         ArgumentNullException.ThrowIfNull(request);
         if (availableUpdate is null || request.Version != availableUpdate)
@@ -45,7 +58,13 @@ public sealed partial class SampleGymApi
     public Task<UpdateSettingsDto> SaveUpdateSettingsAsync(SaveUpdateSettingsRequest request, CancellationToken ct = default)
     {
         ArgumentNullException.ThrowIfNull(request);
-        updateSettings = updateSettings with { Time = request.Time, Addresses = request.Addresses.Count > 0 ? request.Addresses : updateSettings.DefaultAddresses };
+        updateSettings = updateSettings with
+        {
+            Time = request.Time,
+            Addresses = request.Addresses.Count > 0 ? request.Addresses : updateSettings.DefaultAddresses,
+            ButtonFrom = request.ButtonFrom ?? updateSettings.ButtonFrom,
+            ButtonUntil = request.ButtonUntil ?? updateSettings.ButtonUntil,
+        };
         return Task.FromResult(updateSettings);
     }
 }

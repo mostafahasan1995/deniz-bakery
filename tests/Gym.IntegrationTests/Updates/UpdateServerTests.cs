@@ -73,11 +73,20 @@ namespace Gym.IntegrationTests.Updates
             Directory.Delete(app, recursive: true);
         }
 
-        private async Task<GymApiClient> AdminWithAddressesAsync()
+        /// <summary>The button always works (the same time twice), unless the test gives its hours.</summary>
+        private async Task<GymApiClient> AdminWithAddressesAsync((TimeOnly From, TimeOnly Until) hours = default)
         {
             var admin = await fx.AdminAsync();
-            await admin.SaveUpdateSettingsAsync(new SaveUpdateSettingsRequest(new TimeOnly(6, 0), ["http://127.0.0.1:9/nobody/", Address]));
+            await admin.SaveUpdateSettingsAsync(
+                new SaveUpdateSettingsRequest(new TimeOnly(6, 0), ["http://127.0.0.1:9/nobody/", Address], hours.From, hours.Until));
             return admin;
+        }
+
+        /// <summary>Hours of the button around the server's time now, or two hours away from it (also over midnight).</summary>
+        private static (TimeOnly From, TimeOnly Until) HoursAround(bool now)
+        {
+            var time = TimeOnly.FromDateTime(DateTime.Now);
+            return now ? (time.AddHours(-2), time.AddHours(2)) : (time.AddHours(2), time.AddHours(4));
         }
 
         private static async Task<UpdateStatusDto> CheckAsync(GymApiClient client)
@@ -212,6 +221,80 @@ namespace Gym.IntegrationTests.Updates
             Assert.Equal(HttpStatusCode.Forbidden, (await RefusedAsync(() => reception.StartUpdateAsync(new StartUpdateRequest("1.1.0")))).StatusCode);
             Assert.Equal(HttpStatusCode.Unauthorized, (await RefusedAsync(() => fx.Anonymous().StartUpdateAsync(new StartUpdateRequest("1.1.0")))).StatusCode);
             Assert.Null(fx.UpdateTask.Started);
+        }
+
+        [Fact]
+        public async Task Outside_its_hours_the_server_refuses_the_button_and_takes_the_managers()
+        {
+            files = release.Files("1.1.0");
+            var admin = await AdminWithAddressesAsync(HoursAround(now: false));
+            var press = new StartUpdateRequest("1.1.0");
+            var status = await CheckAsync(admin); // the download has no hours
+            Assert.Equal(("1.1.0", true), (status.AvailableVersion, status.IsOutsideHours));
+            Assert.InRange(status.HoursChangeInSeconds!.Value, 7000, 7201);
+
+            // Nobody's normal button works, not even the manager's; and only the manager has the other one.
+            var reception = await fx.ReceptionAsync();
+            foreach (var client in new[] { reception, admin })
+            {
+                var refused = await RefusedAsync(() => client.StartUpdateAsync(press));
+                Assert.Equal((HttpStatusCode.Conflict, UpdateErrors.OutsideHours), (refused.StatusCode, refused.Code));
+            }
+
+            Assert.Equal(HttpStatusCode.Forbidden, (await RefusedAsync(() => reception.StartUpdateAtAnyHourAsync(press))).StatusCode);
+            Assert.Equal(HttpStatusCode.Unauthorized, (await RefusedAsync(() => fx.Anonymous().StartUpdateAtAnyHourAsync(press))).StatusCode);
+
+            // Both permissions: the settings alone do not start it when the manager took the update away.
+            var position = (await admin.GetPositionPermissionsAsync()).Single(p => p.Code == PositionCodes.Receptionist);
+            string[] without = [.. position.Permissions.Where(p => p != PermissionNames.SystemUpdate)];
+            await admin.SetPositionPermissionsAsync(position.PositionId, new SetPositionPermissionsRequest([.. without, PermissionNames.Settings]));
+            Assert.Equal(HttpStatusCode.Forbidden, (await RefusedAsync(() => reception.StartUpdateAtAnyHourAsync(press))).StatusCode);
+            Assert.False((await admin.GetUpdateStatusAsync()).IsInstalling);
+            Assert.Null(fx.UpdateTask.Started);
+
+            await admin.SetPositionPermissionsAsync(position.PositionId, new SetPositionPermissionsRequest([.. position.Permissions, PermissionNames.Settings]));
+            Assert.Equal("update_changed", (await RefusedAsync(() => reception.StartUpdateAtAnyHourAsync(new StartUpdateRequest("1.2.0")))).Code);
+            Assert.True((await reception.StartUpdateAtAnyHourAsync(press)).IsInstalling);
+            for (var i = 0; fx.UpdateTask.Started is null && i < 100; i++)
+            {
+                await Task.Delay(100);
+            }
+
+            Assert.Equal("1.1.0", UpdateLauncher.ReadJob(folders)?.To);
+            Assert.Equal("update_running", (await RefusedAsync(() => reception.StartUpdateAsync(press))).Code);
+        }
+
+        [Fact]
+        public async Task In_its_hours_the_button_works_for_the_reception()
+        {
+            files = release.Files("1.1.0");
+            var status = await CheckAsync(await AdminWithAddressesAsync(HoursAround(now: true)));
+            Assert.False(status.IsOutsideHours);
+            Assert.InRange(status.HoursChangeInSeconds!.Value, 7000, 7201);
+            Assert.True((await (await fx.ReceptionAsync()).StartUpdateAsync(new StartUpdateRequest("1.1.0"))).IsInstalling);
+        }
+
+        [Fact]
+        public async Task The_hours_are_midnight_to_seven_until_the_manager_changes_them()
+        {
+            // The file of a version without the hours.
+            Directory.CreateDirectory(fx.DataPath);
+            await File.WriteAllTextAsync(Path.Combine(fx.DataPath, UpdateSettings.FileName), """{ "time": "05:15" }""");
+            var admin = await fx.AdminAsync();
+            var settings = await admin.GetUpdateSettingsAsync();
+            Assert.Equal((new TimeOnly(5, 15), new TimeOnly(0, 0), new TimeOnly(7, 0)), (settings.Time, settings.ButtonFrom, settings.ButtonUntil));
+
+            settings = await admin.SaveUpdateSettingsAsync(new SaveUpdateSettingsRequest(new TimeOnly(5, 15), [], new TimeOnly(22, 0), new TimeOnly(6, 30)));
+            Assert.Equal((new TimeOnly(22, 0), new TimeOnly(6, 30)), (settings.ButtonFrom, settings.ButtonUntil));
+
+            // An app that does not know the hours changes the rest only.
+            settings = await admin.SaveUpdateSettingsAsync(new SaveUpdateSettingsRequest(new TimeOnly(4, 0), []));
+            Assert.Equal((new TimeOnly(4, 0), new TimeOnly(22, 0), new TimeOnly(6, 30)), (settings.Time, settings.ButtonFrom, settings.ButtonUntil));
+
+            settings = await admin.SaveUpdateSettingsAsync(new SaveUpdateSettingsRequest(new TimeOnly(4, 0), [], new TimeOnly(9, 0), new TimeOnly(9, 0)));
+            Assert.Equal(settings.ButtonFrom, settings.ButtonUntil);
+            var always = await admin.GetUpdateStatusAsync();
+            Assert.Equal((false, (int?)null), (always.IsOutsideHours, always.HoursChangeInSeconds));
         }
 
         [Fact]

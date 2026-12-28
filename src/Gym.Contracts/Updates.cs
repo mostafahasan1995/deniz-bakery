@@ -22,6 +22,8 @@ public sealed record UpdateResultDto(string From, string To, UpdateOutcomeKind O
 /// The gym's version and the release that waits. <see cref="AvailableVersion"/> is set only when a newer release is on the
 /// server PC, complete, with a good signature: then the apps show the update button. <see cref="IsOn"/> false: this
 /// installation cannot look for updates (a development copy, or built without the owner's key). Times in UTC.
+/// <see cref="IsOutsideHours"/>: the button does not show now, only the manager may start (Settings); it changes in
+/// <see cref="HoursChangeInSeconds"/> (null: never).
 /// </summary>
 public sealed record UpdateStatusDto(
     string CurrentVersion,
@@ -32,16 +34,24 @@ public sealed record UpdateStatusDto(
     DateTime? LastCheckAt,
     DateTime? LastGoodCheckAt,
     string? CheckError,
-    UpdateResultDto? LastResult);
+    UpdateResultDto? LastResult,
+    bool IsOutsideHours = false,
+    int? HoursChangeInSeconds = null);
 
-/// <summary>When the server looks for a new release, and where, in this order. <see cref="DefaultAddresses"/> came with this version.</summary>
-public sealed record UpdateSettingsDto(TimeOnly Time, IReadOnlyList<string> Addresses, IReadOnlyList<string> DefaultAddresses);
+/// <summary>
+/// When the server looks for a new release, and where, in this order. <see cref="DefaultAddresses"/> came with this version.
+/// The update button shows from <see cref="ButtonFrom"/> until <see cref="ButtonUntil"/>, the server's local time, also over
+/// midnight; the same time twice: always.
+/// </summary>
+public sealed record UpdateSettingsDto(
+    TimeOnly Time, IReadOnlyList<string> Addresses, IReadOnlyList<string> DefaultAddresses, TimeOnly ButtonFrom = default, TimeOnly ButtonUntil = default);
 
 /// <summary>
 /// Saves the update settings. One to five http(s) addresses (<c>update_address_invalid</c>: no login and no query in them);
-/// an empty list goes back to the default ones.
+/// an empty list goes back to the default ones. A button hour that is left out stays as it is.
 /// </summary>
-public sealed record SaveUpdateSettingsRequest(TimeOnly Time, IReadOnlyList<string> Addresses);
+public sealed record SaveUpdateSettingsRequest(
+    TimeOnly Time, IReadOnlyList<string> Addresses, TimeOnly? ButtonFrom = null, TimeOnly? ButtonUntil = null);
 
 /// <summary>Moves the gym to this version: the one the button showed.</summary>
 public sealed record StartUpdateRequest(string Version);

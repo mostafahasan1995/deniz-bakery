@@ -125,6 +125,12 @@ public sealed class PageContext
     /// <summary>Set by the window: applies a change to its settings and writes the file.</summary>
     internal Func<Func<StationSettings, StationSettings>, bool>? StationSaver { get; set; }
 
+    /// <summary>After the update card changed the button's hours or started an update: the button of this app follows at once.</summary>
+    public Task RefreshUpdateAsync() => origin is not null ? origin.RefreshUpdateAsync() : UpdateRefresher?.Invoke() ?? Task.CompletedTask;
+
+    /// <summary>Set by the window: asks the server which release waits.</summary>
+    internal Func<Task>? UpdateRefresher { get; set; }
+
     /// <summary>The station name to send with check-ins, sales and shifts (at most <see cref="StationSettings.StationNameMaxLength"/> characters).</summary>
     public string StationName
     {

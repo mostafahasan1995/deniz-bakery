@@ -8,8 +8,8 @@ internal static class UpdateEndpoints
 {
     /// <summary>
     /// The one-press update (docs/PLAN.md "One-press update"): the status, "Check now" and the button for the permission
-    /// system.update, the settings for the permission settings, and the station setup for the gym's PCs without a login
-    /// (the same public file as on the release page; the station checks its signature).
+    /// system.update, the settings for the permission settings, the manager's start at any hour for both, and
+    /// the station setup for the gym's PCs without a login (the same public file as on the release page; the station checks its signature).
     /// </summary>
     public static void MapUpdateEndpoints(this RouteGroupBuilder api)
     {
@@ -27,9 +27,14 @@ internal static class UpdateEndpoints
             return center.GetStatus();
         }).RequirePermission(PermissionNames.SystemUpdate, PermissionNames.Settings);
 
-        // 409 update_changed (another release waits, or none), 409 update_running.
-        updates.MapPost("/start", (StartUpdateRequest request, ClaimsPrincipal user, UpdateCenter center) => center.Start(request, user.StaffId()))
+        // 409 update_changed (another release waits, or none), 409 update_running, 409 update_outside_hours.
+        updates.MapPost("/start", (StartUpdateRequest request, ClaimsPrincipal user, UpdateCenter center) => center.Start(request, user.StaffId(), atAnyHour: false))
             .RequirePermission(PermissionNames.SystemUpdate);
+
+        // The manager's button in the settings: whoever may change the hours needs no hours. Both permissions.
+        updates.MapPost("/start-at-any-hour", (StartUpdateRequest request, ClaimsPrincipal user, UpdateCenter center) => center.Start(request, user.StaffId(), atAnyHour: true))
+            .RequirePermission(PermissionNames.SystemUpdate)
+            .RequirePermission(PermissionNames.Settings);
 
         updates.MapGet("/settings", (UpdateCenter center) => center.GetSettings()).RequirePermission(PermissionNames.Settings);
         updates.MapPut("/settings", (SaveUpdateSettingsRequest request, UpdateCenter center) => center.SaveSettings(request))
