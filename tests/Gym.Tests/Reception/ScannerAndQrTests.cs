@@ -125,7 +125,7 @@ public sealed class ScannerAndQrTests
     [InlineData(6)]
     public void The_member_QR_reads_back_as_the_same_code(int pixelsPerModule)
     {
-        var code = MemberQrCode.Generate();
+        const string code = "TF1-00WFSH03DCW0HHWT6SEN1D2S"; // hard to read (QrReaderTests)
 
         var (pixels, size) = MemberQr.CreateGray(code, pixelsPerModule + 1);
 
@@ -135,7 +135,7 @@ public sealed class ScannerAndQrTests
     [Fact]
     public void The_member_QR_PNG_reads_back_as_the_same_code()
     {
-        var code = MemberQrCode.Generate();
+        const string code = "TF1-00WFSH03DCW0HHWT6SEN1D2S"; // hard to read (QrReaderTests)
         var png = MemberQr.CreatePng(code);
 
         Assert.Equal(new byte[] { 0x89, 0x50, 0x4E, 0x47 }, png.Take(4).ToArray());

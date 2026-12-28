@@ -342,7 +342,7 @@ public sealed class HrLogicTests
     [Fact]
     public void The_staff_QR_card_reads_back_as_the_same_code()
     {
-        var code = StaffCardCode.Generate();
+        const string code = "TFS-T39N97JA5JZMEJ4N0366B4D9"; // hard to read (QrReaderTests)
         var png = StaffCardQr.CreatePng(code);
 
         Assert.Equal(new byte[] { 0x89, 0x50, 0x4E, 0x47 }, png.Take(4).ToArray());

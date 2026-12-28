@@ -3,7 +3,6 @@ using System.Runtime.InteropServices;
 using System.Text;
 using System.Windows.Media;
 using System.Windows.Media.Imaging;
-using Gym.Domain;
 using Gym.Camera;
 using Gym.Reception.Logic;
 using Gym.UI;
@@ -19,6 +18,9 @@ namespace Gym.Reception;
 /// </summary>
 internal static class ReceptionSelfTest
 {
+    /// <summary>Always the same code, one that needs the reader's complete search (see <see cref="QrDecoder"/>).</summary>
+    private const string Code = "TF1-00WFSH03DCW0HHWT6SEN1D2S";
+
     public static IReadOnlyList<SelfTestCheck> Checks { get; } =
     [
         new("OpenCV native library", OpenCvLibrary),
@@ -40,8 +42,7 @@ internal static class ReceptionSelfTest
     /// <summary>The camera path of <see cref="CameraFeed"/>: a BGR frame, OpenCV's grey conversion, ZXing (camera settings).</summary>
     internal static string FrameToMemberCode()
     {
-        var code = MemberQrCode.Generate();
-        var (pixels, size) = MemberQr.CreateGray(code, 6);
+        var (pixels, size) = MemberQr.CreateGray(Code, 6);
         using var source = new Mat(size, size, MatType.CV_8UC1);
         Marshal.Copy(pixels, 0, source.Data, pixels.Length);
         using var frame = new Mat();
@@ -56,7 +57,7 @@ internal static class ReceptionSelfTest
         var buffer = new byte[gray.Width * gray.Height];
         Marshal.Copy(gray.Data, buffer, 0, buffer.Length);
         var read = new QrDecoder().DecodeGray(buffer, gray.Width, gray.Height);
-        return read == code
+        return read == Code
             ? $"{frame.Width}x{frame.Height} BGR frame, the code read back"
             : throw new InvalidOperationException($"ZXing read \"{read}\" instead of the code.");
     }
@@ -64,15 +65,14 @@ internal static class ReceptionSelfTest
     /// <summary>The QR image staff copy, save and print, decoded by WPF and read by ZXing.</summary>
     internal static string MemberQrPng()
     {
-        var code = MemberQrCode.Generate();
-        var png = MemberQr.CreatePng(code);
+        var png = MemberQr.CreatePng(Code);
         using var stream = new MemoryStream(png);
         var image = BitmapDecoder.Create(stream, BitmapCreateOptions.PreservePixelFormat, BitmapCacheOption.OnLoad).Frames[0];
         var gray = new FormatConvertedBitmap(image, PixelFormats.Gray8, null, 0);
         var pixels = new byte[gray.PixelWidth * gray.PixelHeight];
         gray.CopyPixels(pixels, gray.PixelWidth, 0);
         var read = new QrDecoder(tryHarder: true).DecodeGray(pixels, gray.PixelWidth, gray.PixelHeight);
-        return read == code
+        return read == Code
             ? $"{png.Length}-byte PNG, {gray.PixelWidth}x{gray.PixelHeight}, the code read back"
             : throw new InvalidOperationException($"ZXing read \"{read}\" instead of the code.");
     }
