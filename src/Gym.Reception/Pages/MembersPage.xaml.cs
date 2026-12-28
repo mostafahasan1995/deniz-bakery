@@ -225,12 +225,12 @@ public partial class MembersPage : PageView
     }
 
     /// <summary>Smoke screenshots: an expired member with the renew dialog open (paid in <paramref name="currency"/>).</summary>
-    internal async Task ShowRenewSampleAsync(Currency currency = Currency.Usd)
+    internal async Task ShowRenewSampleAsync(Currency currency = Currency.Usd, bool fromToday = false)
     {
         await SelectSampleAsync(SubscriptionStatus.Expired).ConfigureAwait(true);
         if (member is not null)
         {
-            _ = ReceptionDialogs.RenewAsync(Context, member, memberPhoto, currency);
+            _ = ReceptionDialogs.RenewAsync(Context, member, memberPhoto, currency, fromToday);
         }
     }
 

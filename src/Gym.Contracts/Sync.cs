@@ -137,8 +137,19 @@ public sealed record MemberCreateOp(Guid MemberId, string QrCode, CreateMemberRe
 /// <summary>An edit of the member data. <see cref="BaseVersion"/>: the version of the member row the station edited.</summary>
 public sealed record MemberUpdateOp(Guid MemberId, UpdateMemberRequest Member, long? BaseVersion = null);
 
-/// <summary>A renewal. <see cref="ExpectedStart"/>: the start the station showed (another renewal first changes it).</summary>
-public sealed record MemberRenewOp(Guid MemberId, int PlanId, PaymentRequest? Payment = null, DateOnly? ExpectedStart = null, PinnedPrice? Price = null);
+/// <summary>
+/// A renewal. <see cref="ExpectedStart"/>: the start the station showed (another renewal first changes it).
+/// <see cref="StartDate"/>: the same day, sent by the stations that know the unpaid visits rule; null from a v0.8 station.
+/// </summary>
+public sealed record MemberRenewOp(
+    Guid MemberId, int PlanId, PaymentRequest? Payment = null, DateOnly? ExpectedStart = null, PinnedPrice? Price = null, DateOnly? StartDate = null)
+{
+    /// <summary>
+    /// The start day to keep. A v0.8 station sends none: a renewal it made offline keeps the day on the member's receipt
+    /// (like the price it charged); one it made online has no receipt yet, so the rule decides (null).
+    /// </summary>
+    public DateOnly? ChosenStart(bool offline) => StartDate ?? (offline ? ExpectedStart : null);
+}
 
 /// <summary>A new QR code made on the station.</summary>
 public sealed record MemberQrOp(Guid MemberId, string QrCode);
@@ -247,7 +258,8 @@ public sealed record AlertDto(
 /// <summary>
 /// One edit of a member's data in the change log: when, where and by whom, what it set (<see cref="Values"/>), the data
 /// before (<see cref="Previous"/>), and the <see cref="Outcome"/>: Applied, Overwritten (a later edit from another PC
-/// replaced it) or Overridden (a later edit had already been applied; kept here only).
+/// replaced it) or Overridden (a later edit had already been applied; kept here only). A renewal whose start day was chosen
+/// is in the same log: <see cref="RenewalStart"/>, with no edited data.
 /// </summary>
 public sealed record MemberChangeDto(
     long Id,
@@ -258,4 +270,11 @@ public sealed record MemberChangeDto(
     string? StaffName,
     string Outcome,
     UpdateMemberRequest Values,
-    UpdateMemberRequest? Previous);
+    UpdateMemberRequest? Previous,
+    RenewalStartChangeDto? RenewalStart = null);
+
+/// <summary>A renewal that started on another day than the rule's (today chosen instead of the first unpaid visit).</summary>
+/// <param name="Start">The start day used.</param>
+/// <param name="Rule">The start day by the rule.</param>
+/// <param name="UnpaidDays">How many days he had come without paying.</param>
+public sealed record RenewalStartChangeDto(DateOnly Start, DateOnly Rule, int UnpaidDays);

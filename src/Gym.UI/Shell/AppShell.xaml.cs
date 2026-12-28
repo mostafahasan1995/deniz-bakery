@@ -608,7 +608,7 @@ public partial class AppShell : UserControl
     }
 
     /// <summary>H2: whether the login may open the page (<see cref="AppDefinition.CanOpenPage"/>; every page without it).</summary>
-    private bool CanOpen(ShellPage page) => App.CanOpenPage?.Invoke(page.Id, Context.Session.Access) ?? true;
+    internal bool CanOpen(ShellPage page) => App.CanOpenPage?.Invoke(page.Id, Context.Session.Access) ?? true;
 
     /// <summary>
     /// Hides the pages the login may not open; a group's header shows above the first page of the group still shown, and

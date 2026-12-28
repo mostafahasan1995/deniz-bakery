@@ -147,6 +147,12 @@ public sealed class AppDefinition
     public Func<string, AccessDto, bool>? CanOpenPage { get; init; }
 
     /// <summary>
+    /// Optional: the notice of the day's first opening of the app on this PC (Admin, Reception: who attends without renewing).
+    /// Never shown by itself in the smoke screenshots.
+    /// </summary>
+    public DailyNoticeSource? DailyNotice { get; init; }
+
+    /// <summary>
     /// v0.8 part 4: more assemblies whose strings the smoke screenshots check (<see cref="LocalTextAudit"/>), besides the app's
     /// own and Gym.UI: the shared Admin pages (Gym.AdminPages) of the Admin app and the Reception app's Management group.
     /// </summary>

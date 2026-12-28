@@ -245,8 +245,12 @@ public sealed class SyncApplyService(GymDbContext db, GymClock clock, PhotoStore
             {
                 var renew = Payload<MemberRenewOp>(c.Op);
                 await AlertClosedMonthAsync(c, renew.MemberId, ct);
-                var subscription = await Members(c.Clock).RenewAsync(renew.MemberId, renew.PlanId, renew.Payment, c.StaffId, Pinned(c, renew.Price), ct);
-                CheckChained(c, renew.MemberId, renew.ExpectedStart, subscription);
+                var subscription = await Members(c.Clock).RenewAsync(
+                    renew.MemberId, renew.PlanId, renew.Payment, c.StaffId, Pinned(c, renew.Price), renew.ChosenStart(c.Op.Offline), c.Request.StationName, ct);
+
+                // An online v0.8 station does not know the first unpaid visit: an earlier start is that rule, not a second renewal.
+                var byRule = renew.StartDate is null && subscription.StartDate < renew.ExpectedStart;
+                CheckChained(c, renew.MemberId, byRule ? null : renew.ExpectedStart, subscription);
                 c.Effects.Members.Add((renew.MemberId, MemberChangeKind.Renewed));
                 return new SyncOpOutcome(MemberId: renew.MemberId, SubscriptionId: subscription.Id, StartDate: subscription.StartDate, EndDate: subscription.EndDate);
             }

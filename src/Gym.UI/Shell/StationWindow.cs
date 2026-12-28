@@ -33,6 +33,7 @@ public sealed class StationWindow : Window
     private ILiveConnection? live;
     private DispatcherTimer? rateTimer;
     private PageContext? context;
+    private bool noticeRunning;
 
     public StationWindow(AppDefinition app, StationServices services, AppLanguage? language = null, AppTheme? theme = null)
     {
@@ -545,6 +546,53 @@ public sealed class StationWindow : Window
         await ExchangeRates.Current.RefreshAsync(api).ConfigureAwait(true);
         StartRateTimer();
         await shell.ShowPageAsync(shell.FirstPage).ConfigureAwait(true);
+        _ = ShowDailyNoticeAsync();
+    }
+
+    /// <summary>
+    /// The app's notice of the day (<see cref="AppDefinition.DailyNotice"/>), once per day on this PC: after the first login
+    /// that may open its page, or in the morning on a PC left signed in overnight. It waits for an open dialog, and a failed
+    /// load is tried again at the next timer tick.
+    /// </summary>
+    private async Task ShowDailyNoticeAsync()
+    {
+        if (services.IsSample || noticeRunning || Overlay.HasDialog || context is not { } current || Shell is not { } shell
+            || App.DailyNotice is not { } source || !DailyNoticeRule.IsDue(Settings.NoticeDayOf(App.App), DateTime.Now)
+            || App.Pages.FirstOrDefault(p => p.Id == source.PageId) is not { } page || !shell.CanOpen(page))
+        {
+            return;
+        }
+
+        noticeRunning = true;
+        try
+        {
+            var notice = await source.LoadAsync(current).ConfigureAwait(true);
+            if (!ReferenceEquals(context, current) || Overlay.HasDialog)
+            {
+                return;
+            }
+
+            Settings = Settings.WithNoticeDay(App.App, DailyNoticeRule.DayOf(DateTime.Now));
+            current.Station = Settings;
+            if (services.Store.Exists)
+            {
+                services.Store.TrySave(Settings);
+            }
+
+            if (notice is not null && await Overlay.ShowDialogAsync(notice.ToDialog()).ConfigureAwait(true) && ReferenceEquals(Shell, shell))
+            {
+                await shell.ShowPageAsync(page).ConfigureAwait(true);
+            }
+        }
+#pragma warning disable CA1031 // A notice that cannot be loaded (the server is away) must not disturb the work: tried again later.
+        catch (Exception)
+#pragma warning restore CA1031
+        {
+        }
+        finally
+        {
+            noticeRunning = false;
+        }
     }
 
     /// <summary>Reloads the exchange rate every few minutes (a rate from yesterday turns stale after midnight; a missed live event).</summary>
@@ -562,6 +610,7 @@ public sealed class StationWindow : Window
             if (context is not null)
             {
                 await ExchangeRates.Current.RefreshAsync(api).ConfigureAwait(true);
+                await ShowDailyNoticeAsync().ConfigureAwait(true);
             }
         };
         rateTimer.Start();

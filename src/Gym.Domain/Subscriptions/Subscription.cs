@@ -66,9 +66,10 @@ public class Subscription
 
     /// <summary>
     /// Creates a new period that follows <paramref name="currentEndDate"/> (see
-    /// <see cref="SubscriptionRules.GetRenewalStartDate"/>), for a first subscription as well as a renewal.
+    /// <see cref="SubscriptionRules.GetRenewalStartDate(DateOnly?, DateOnly)"/>), for a first subscription as well as a renewal.
     /// </summary>
     /// <param name="length">A membership: the plan's days; the private training service: months.</param>
+    /// <param name="startDate">The start day already decided (<see cref="SubscriptionRules.ResolveRenewalStartDate"/>); null: from the current end date.</param>
     public static Subscription Start(
         Guid memberId,
         SubscriptionKind kind,
@@ -79,12 +80,13 @@ public class Subscription
         int createdById,
         DateTime createdAtUtc,
         int? planId = null,
-        PaymentAmount? payment = null)
+        PaymentAmount? payment = null,
+        DateOnly? startDate = null)
     {
         ArgumentOutOfRangeException.ThrowIfLessThan(length, 1);
         ArgumentOutOfRangeException.ThrowIfNegative(price);
 
-        var start = SubscriptionRules.GetRenewalStartDate(currentEndDate, today);
+        var start = startDate ?? SubscriptionRules.GetRenewalStartDate(currentEndDate, today);
         var inMonths = kind == SubscriptionKind.PrivateTraining;
         return new Subscription
         {

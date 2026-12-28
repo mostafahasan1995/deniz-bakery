@@ -568,8 +568,11 @@ public partial class CheckInPage : PageView
 
         ResultHeadline.Text = card.Headline;
 
-        // Under the headline: today's earlier entries (orange), or when and by whom a deleted member was deleted.
-        RepeatText.Text = card.IsDeleted ? CheckInCard.DeletedText(shownMember?.Deleted, language) : card.RepeatText;
+        // Under the headline: today's earlier entries (orange), the days attended since the membership ended, or when and by
+        // whom a deleted member was deleted.
+        RepeatText.Text = card.IsDeleted ? CheckInCard.DeletedText(shownMember?.Deleted, language)
+            : card.UnpaidText.Length > 0 ? card.UnpaidText
+            : card.RepeatText;
         RepeatText.SetResourceReference(TextBlock.ForegroundProperty, card.IsDeleted ? "Brush.TextTertiary" : "Brush.Warning");
         RepeatText.Visibility = RepeatText.Text.Length > 0 ? Visibility.Visible : Visibility.Collapsed;
         ResultTime.Text = DateText.Time(result.At);

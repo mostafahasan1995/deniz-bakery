@@ -44,7 +44,8 @@ internal static class LocalOperations
             case SyncOpKinds.MemberRenew:
             {
                 var renew = Read<MemberRenewOp>(payload);
-                return await members.RenewAsync(renew.MemberId, renew.PlanId, renew.Payment, entry.StaffId, Pinned(entry, renew.Price), ct);
+                return await members.RenewAsync(
+                    renew.MemberId, renew.PlanId, renew.Payment, entry.StaffId, Pinned(entry, renew.Price), renew.ChosenStart(entry.Offline), null, ct);
             }
 
             case SyncOpKinds.TrainerService:

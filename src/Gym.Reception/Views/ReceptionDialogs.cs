@@ -37,13 +37,19 @@ internal static class ReceptionDialogs
 
     /// <summary>
     /// Renew a membership: choose the plan, see the new dates and the price, pay in dollars or pounds
-    /// (<paramref name="currency"/> preselected), confirm. The new subscription, or null.
+    /// (<paramref name="currency"/> preselected), confirm. The new subscription, or null. A member who came after his
+    /// membership ended starts on the first day he came, or today when that is chosen (<paramref name="fromToday"/>: chosen
+    /// already, for the smoke screenshots).
     /// </summary>
-    public static async Task<SubscriptionDto?> RenewAsync(PageContext context, MemberDto member, ImageSource? photo, Currency currency = Currency.Usd)
+    public static async Task<SubscriptionDto?> RenewAsync(
+        PageContext context, MemberDto member, ImageSource? photo, Currency currency = Currency.Usd, bool fromToday = false)
     {
         ArgumentNullException.ThrowIfNull(context);
         ArgumentNullException.ThrowIfNull(member);
         var language = context.Language;
+
+        // As it is now: a check-in on another PC since the page loaded him may be his first unpaid day (the start day shown).
+        member = await context.Api.GetMemberAsync(member.Id).ConfigureAwait(true);
         var plans = await context.Api.GetPlansAsync().ConfigureAwait(true);
         var methods = await OfferedMethodsAsync(context).ConfigureAwait(true);
         var choices = plans.Select(p => new PeriodChoice(p.Days, p.Price, p.Id)).ToList();
@@ -52,7 +58,8 @@ internal static class ReceptionDialogs
             Parts.IdLine(member.MemberNoText, member.Phone, language),
             photo,
             CurrentLine(member.Membership, language));
-        var view = new PeriodChoiceView(person, ReceptionText.Duration, choices, member.Membership?.EndDate, Today, preselect: DefaultPlanDays, currency: currency, methods: methods);
+        var view = new PeriodChoiceView(person, ReceptionText.Duration, choices, member.Membership?.EndDate, Today, preselect: DefaultPlanDays, currency: currency, methods: methods,
+            unpaid: member.UnpaidVisits, fromToday: fromToday);
         SubscriptionDto? renewed = null;
         await context.Ui.ShowDialogAsync(new DialogRequest
         {
@@ -68,7 +75,7 @@ internal static class ReceptionDialogs
                     return false;
                 }
 
-                renewed = await context.Api.RenewMemberAsync(member.Id, planId, view.Payment).ConfigureAwait(true);
+                renewed = await context.Api.RenewMemberAsync(member.Id, planId, view.Payment, view.StartDate).ConfigureAwait(true);
                 return true;
             }),
         }).ConfigureAwait(true);

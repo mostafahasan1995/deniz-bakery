@@ -13,6 +13,7 @@ internal static class AdminAccess
     {
         ["dashboard"] = [PermissionNames.Dashboard],
         ["members"] = [PermissionNames.MembersView],
+        [Pages.UnpaidVisitsPage.Id] = [PermissionNames.MembersView],
         ["plans"] = [PermissionNames.Plans],
         ["cafeteria-items"] = [PermissionNames.CafeteriaItems],
         ["settings"] = [PermissionNames.Settings, PermissionNames.ExchangeRate],

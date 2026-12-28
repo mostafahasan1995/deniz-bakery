@@ -103,12 +103,18 @@ internal sealed class PeriodChoiceView : UserControl
     private readonly TextBlock totalOther;
     private readonly CurrencyPicker currencyPicker;
     private readonly PaymentMethodPicker methodPicker;
+    private readonly UnpaidVisitsDto? unpaid;
+    private readonly StackPanel startChoice;
+    private bool fromToday;
 
+    /// <param name="unpaid">A membership: the days the member came after it ended, without paying; he starts on the first one or, when chosen, today.</param>
     public PeriodChoiceView(
         FrameworkElement person, LocalText choiceLabel, IReadOnlyList<PeriodChoice> choices, DateOnly? currentEnd, DateOnly today, int? preselect,
-        Currency currency = Currency.Usd, IReadOnlyList<PaymentMethodDto>? methods = null)
+        Currency currency = Currency.Usd, IReadOnlyList<PaymentMethodDto>? methods = null, UnpaidVisitsDto? unpaid = null, bool fromToday = false)
     {
         ArgumentNullException.ThrowIfNull(choices);
+        this.unpaid = unpaid;
+        this.fromToday = fromToday;
         this.choices = choices;
         this.currentEnd = currentEnd;
         this.today = today;
@@ -151,6 +157,8 @@ internal sealed class PeriodChoiceView : UserControl
         Grid.SetColumn(end, 1);
         facts.Children.Add(end);
         root.Children.Add(facts);
+        startChoice = StartChoice(language);
+        root.Children.Add(startChoice);
 
         // H2: how the member pays (cash, card, transfer, the manager's own methods); hidden when only cash exists.
         methodPicker = new PaymentMethodPicker { Margin = new Thickness(0, 6, 0, 0) };
@@ -207,6 +215,9 @@ internal sealed class PeriodChoiceView : UserControl
     /// <summary>Smoke screenshots: another payment method than cash.</summary>
     public void ChooseMethod(int index) => methodPicker.Choose(index);
 
+    /// <summary>The start day shown, for a member who came without paying; null: the renewal rule decides (after the end, or today).</summary>
+    public DateOnly? StartDate => unpaid is not null && Selected is { Kind: SubscriptionKind.Membership } choice ? Preview(choice).Start : null;
+
     /// <summary>False (and a red line) when nothing is chosen.</summary>
     public bool Validate()
     {
@@ -235,15 +246,72 @@ internal sealed class PeriodChoiceView : UserControl
             startText.Text = "—";
             endText.Text = "—";
             startNote.Text = "";
+            startChoice.Visibility = Visibility.Collapsed;
             ShowTotal();
             return;
         }
 
-        var preview = RenewPreview.For(currentEnd, today, choice.Kind, choice.Length);
+        var preview = Preview(choice);
         startText.Text = DateText.ShortDate(preview.Start, language);
         endText.Text = DateText.ShortDate(preview.End, language);
-        startNote.Text = (preview.ContinuesCurrent ? ReceptionText.StartsAfterCurrent : ReceptionText.StartsToday).For(language);
+        startNote.Text = (preview.ContinuesCurrent ? ReceptionText.StartsAfterCurrent
+            : preview.Start < today ? ReceptionText.StartsFirstVisit
+            : ReceptionText.StartsToday).For(language);
+
+        // The choice only when the days attended change the start: not on the first day itself, nor for a plan already over by now.
+        var offered = unpaid is not null && choice.Kind == SubscriptionKind.Membership && FromVisit(choice).Start < today;
+        startChoice.Visibility = offered ? Visibility.Visible : Visibility.Collapsed;
+        if (!offered && unpaid is { } visits && choice.Kind == SubscriptionKind.Membership && visits.FirstDay < today)
+        {
+            startNote.Text = BidiText.FixNumbers(ReceptionText.StartsTodayPeriodOver.Format(language, DateText.ShortDate(visits.FirstDay, language)), language);
+        }
+
         ShowTotal();
+    }
+
+    private PeriodPreview FromVisit(PeriodChoice choice) => RenewPreview.For(currentEnd, today, choice.Length, unpaid?.FirstDay, fromToday: false);
+
+    private PeriodPreview Preview(PeriodChoice choice) => choice.Kind == SubscriptionKind.Membership
+        ? RenewPreview.For(currentEnd, today, choice.Length, unpaid?.FirstDay, fromToday)
+        : RenewPreview.For(currentEnd, today, choice.Kind, choice.Length);
+
+    /// <summary>"Start day": two cards, from the first day attended (with how many days without paying) or from today.</summary>
+    private StackPanel StartChoice(AppLanguage language)
+    {
+        var panel = new StackPanel { Visibility = Visibility.Collapsed, Margin = new Thickness(0, 14, 0, 0) };
+        if (unpaid is not { } visits)
+        {
+            return panel;
+        }
+
+        var label = Parts.Text(ReceptionText.StartDay.For(language), "Text.Label");
+        label.Margin = new Thickness(2, 0, 2, 8);
+        panel.Children.Add(label);
+        var grid = new UniformGrid { Columns = 2 };
+        grid.Children.Add(Card(
+            ReceptionText.FromFirstVisit.Format(language, DateText.ShortDate(visits.FirstDay, language)),
+            ReceptionText.FromFirstVisitText.Format(language, ReceptionFormat.Days(visits.Days, language)),
+            isToday: false));
+        grid.Children.Add(Card(ReceptionText.FromToday.For(language), ReceptionText.FromTodayText.For(language), isToday: true));
+        panel.Children.Add(grid);
+        return panel;
+
+        RadioButton Card(string title, string text, bool isToday)
+        {
+            var content = new StackPanel();
+            content.Children.Add(new TextBlock { Text = BidiText.FixNumbers(title, language), FontWeight = FontWeights.SemiBold, FontSize = 15, TextWrapping = TextWrapping.Wrap });
+            var caption = Parts.Text(BidiText.FixNumbers(text, language), "Text.Caption", 12);
+            caption.Margin = new Thickness(0, 2, 0, 0);
+            content.Children.Add(caption);
+            var button = new RadioButton { Content = content, Margin = new Thickness(0, 0, 8, 0), IsChecked = isToday == fromToday };
+            button.SetResourceReference(StyleProperty, "Choice.Card");
+            button.Checked += (_, _) =>
+            {
+                fromToday = isToday;
+                ShowDates(Selected);
+            };
+            return button;
+        }
     }
 
     private void OnRateChanged(object? sender, PropertyChangedEventArgs e) => ShowTotal();

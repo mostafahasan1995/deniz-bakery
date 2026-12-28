@@ -54,7 +54,7 @@ public sealed class AdminNavTests
         string[] Of(NavGroup group) => AdminApp.Definition.Pages.Where(p => p.Group == group).Select(p => p.Id).ToArray();
 
         Assert.Equal(["dashboard"], Of(AdminNav.Home));
-        Assert.Equal(["members", "plans"], Of(AdminNav.Members));
+        Assert.Equal(["members", "unpaid-visits", "plans"], Of(AdminNav.Members));
         Assert.Equal(["staff", "positions", "schedule", "attendance", "overtime", "leave", "contracts"], Of(AdminNav.Staff));
         Assert.Equal(["payroll", "pay-adjustments", "pay-rules", "penalties", "expenses", "profit"], Of(AdminNav.Finance));
         Assert.Equal(["cash-boxes", "cash-collections", "vouchers", "suppliers", "purchases", "debts", "refunds", "warehouses", "section-profit", "month-close", "accounting-setup"], Of(AdminNav.Accounting));

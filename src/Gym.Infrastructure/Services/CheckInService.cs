@@ -110,7 +110,9 @@ public sealed class CheckInService(GymDbContext db, GymClock clock, SettingsServ
         db.CheckIns.Add(checkIn);
         await db.SaveChangesAsync(ct);
 
-        return ToDto(checkIn, member, membershipEnd, privateService) with { EarlierToday = earlier };
+        // An ended membership: the days he came since, this scan included (the card says them).
+        var unpaid = result == CheckInResult.Expired ? await UnpaidVisitQueries.OfMemberAsync(db, clock, member!.Id, membershipEnd, ct) : null;
+        return ToDto(checkIn, member, membershipEnd, privateService) with { EarlierToday = earlier, UnpaidVisits = unpaid.ToDto() };
     }
 
     public async Task<IReadOnlyList<CheckInResultDto>> ListAsync(DateOnly from, DateOnly to, Guid? memberId, CancellationToken ct = default)

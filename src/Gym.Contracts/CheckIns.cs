@@ -47,4 +47,7 @@ public sealed record CheckInResultDto(
     /// QR twice): nothing new was recorded; this result is that entry (its id, time and station).
     /// </summary>
     public bool SameEntry { get; init; }
+
+    /// <summary>For an expired membership: the days he came since it ended, this scan included. Null otherwise.</summary>
+    public UnpaidVisitsDto? UnpaidVisits { get; init; }
 }

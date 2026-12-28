@@ -15,6 +15,7 @@ public sealed class ReceptionPermissionsTests
     [InlineData("check-in", PermissionNames.CheckIn)]
     [InlineData("new-member", PermissionNames.MembersCreate)]
     [InlineData("members", PermissionNames.MembersView)]
+    [InlineData("unpaid-visits", PermissionNames.MembersView)]
     [InlineData("private-trainers", PermissionNames.PrivateTrainers)]
     [InlineData("staff-attendance", PermissionNames.StaffAttendance)]
     [InlineData("shift", PermissionNames.ReceptionShift)]

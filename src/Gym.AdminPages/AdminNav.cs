@@ -77,7 +77,7 @@ internal static class AdminNav
     public static IReadOnlyList<NavSection> Layout { get; } =
     [
         new(Home, ["dashboard"]),
-        new(Members, ["members", "plans"]),
+        new(Members, ["members", UnpaidVisitsPage.Id, "plans"]),
         new(Staff, ["staff", "positions", "schedule", "attendance", "overtime", "leave", AdminDocuments.ContractsId]),
         new(Finance, ["payroll", "pay-adjustments", "pay-rules", "penalties", "expenses", "profit"]),
         new(Accounting, AdminAccounting.Order),

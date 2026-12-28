@@ -8,6 +8,9 @@ public sealed class AlertService(GymDbContext db, GymClock clock)
     public const int MaxAlerts = 200;
     public const int MaxChanges = 200;
 
+    /// <summary>The data of an entry that edits nothing (an older Admin app shows it as "no field changed").</summary>
+    private static readonly UpdateMemberRequest NoEdit = new("", "");
+
     /// <summary>The alerts, newest first; without <paramref name="includeResolved"/> only the ones not marked as seen.</summary>
     public async Task<IReadOnlyList<AlertDto>> ListAsync(bool includeResolved, CancellationToken ct = default)
     {
@@ -69,7 +72,7 @@ public sealed class AlertService(GymDbContext db, GymClock clock)
         }
     }
 
-    /// <summary>The member's change log, newest edit first.</summary>
+    /// <summary>The member's change log, newest first: the edits of his data, and the renewals whose start day was chosen.</summary>
     public async Task<IReadOnlyList<MemberChangeDto>> MemberChangesAsync(Guid memberId, CancellationToken ct = default)
     {
         if (!await db.Members.AnyAsync(m => m.Id == memberId, ct))
@@ -82,7 +85,13 @@ public sealed class AlertService(GymDbContext db, GymClock clock)
             .OrderByDescending(c => c.EditedAt).ThenByDescending(c => c.Id)
             .Take(MaxChanges)
             .ToListAsync(ct);
-        var staffIds = changes.Where(c => c.StaffId is not null).Select(c => c.StaffId!.Value).Distinct().ToList();
+        var entityId = memberId.ToString();
+        var starts = await db.AuditLog.AsNoTracking()
+            .Where(a => a.Entity == AuditEntities.Member && a.EntityId == entityId && a.Action == AuditActions.RenewalStart)
+            .OrderByDescending(a => a.At).ThenByDescending(a => a.Id)
+            .Take(MaxChanges)
+            .ToListAsync(ct);
+        var staffIds = changes.Select(c => c.StaffId).Concat(starts.Select(a => a.StaffId)).OfType<int>().Distinct().ToList();
         var staff = await db.Staff.AsNoTracking()
             .Where(s => staffIds.Contains(s.Id))
             .ToDictionaryAsync(s => s.Id, s => s.FullName, ct);
@@ -96,6 +105,22 @@ public sealed class AlertService(GymDbContext db, GymClock clock)
                 c.Outcome,
                 JsonSerializer.Deserialize<UpdateMemberRequest>(c.Values, GymJson.Options)!,
                 c.Previous is { } previous ? JsonSerializer.Deserialize<UpdateMemberRequest>(previous, GymJson.Options) : null))
+            .Concat(starts
+                .Select(a => (Entry: a, Start: RenewalStartDetail.Read(a.Detail)))
+                .Where(x => x.Start is not null)
+                .Select(x => new MemberChangeDto(
+                    x.Entry.Id,
+                    memberId,
+                    x.Entry.At,
+                    x.Entry.At,
+                    x.Entry.Station,
+                    x.Entry.StaffId is { } by ? staff.GetValueOrDefault(by) : null,
+                    MemberChangeOutcomes.Applied,
+                    NoEdit,
+                    NoEdit,
+                    x.Start)))
+            .OrderByDescending(c => c.EditedAt)
+            .Take(MaxChanges)
             .ToList();
     }
 }

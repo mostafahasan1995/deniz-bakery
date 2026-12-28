@@ -295,17 +295,22 @@ public sealed partial class LocalFirstGymApi : ILocalFirstApi, IAsyncDisposable
         return await GetMemberAsync(id, ct);
     }
 
-    public async Task<SubscriptionDto> RenewMemberAsync(Guid id, int planId, PaymentRequest? payment = null, CancellationToken ct = default)
+    public async Task<SubscriptionDto> RenewMemberAsync(Guid id, int planId, PaymentRequest? payment = null, DateOnly? startDate = null, CancellationToken ct = default)
     {
-        var expected = await ExpectedStartAsync(id, SubscriptionKind.Membership, ct);
+        // The day is decided here, by the rule or as chosen on the screen, so the server keeps what the member's receipt says.
+        var start = await ReadAsync((db, clock) => Members(db, clock).RenewalStartAsync(id, planId, startDate, ct), ct);
         var result = await WriteAsync(
-            SyncOpKinds.MemberRenew, new MemberRenewOp(id, planId, await AtThisPcAsync(payment, ct), expected, await PlanPriceAsync(planId, ct)), await NameOfAsync(id, ct), ct: ct);
+            SyncOpKinds.MemberRenew, new MemberRenewOp(id, planId, await AtThisPcAsync(payment, ct), start, await PlanPriceAsync(planId, ct), start), await NameOfAsync(id, ct), ct: ct);
         Announce(result, () => live?.PublishMemberChanged(id, MemberChangeKind.Renewed));
         return await ServerSubscriptionAsync(id, result, ct);
     }
 
     public Task<IReadOnlyList<SubscriptionDto>> GetMemberSubscriptionsAsync(Guid id, CancellationToken ct = default) =>
         ReadAsync((db, clock) => Members(db, clock).GetSubscriptionsAsync(id, ct), ct);
+
+    /// <summary>From this PC's copy: works offline too.</summary>
+    public Task<IReadOnlyList<UnpaidMemberDto>> GetUnpaidVisitsAsync(CancellationToken ct = default) =>
+        ReadAsync((db, clock) => Members(db, clock).ListUnpaidVisitsAsync(ct), ct);
 
     public async Task<QrCodeResponse> ReissueQrCodeAsync(Guid id, CancellationToken ct = default)
     {

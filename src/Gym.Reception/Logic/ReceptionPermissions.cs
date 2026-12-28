@@ -15,7 +15,7 @@ public static class ReceptionPermissions
     {
         "check-in" => PermissionNames.CheckIn,
         "new-member" => PermissionNames.MembersCreate,
-        "members" => PermissionNames.MembersView,
+        "members" or Gym.Admin.Pages.UnpaidVisitsPage.Id => PermissionNames.MembersView,
         "private-trainers" => PermissionNames.PrivateTrainers,
         "shift" => PermissionNames.ReceptionShift,
         "staff-attendance" => PermissionNames.StaffAttendance,

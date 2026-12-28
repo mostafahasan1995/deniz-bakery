@@ -37,6 +37,9 @@ public sealed partial class SampleGymApi
         new("مصطفى", "رياض", "الحسن", "أمل", 1983, "إدلب", "11010034125", "0958884411", 1, -90, Photo: false),
     ];
 
+    /// <summary>The expired sample members (index) who came without renewing, and how many days ago they came.</summary>
+    private static readonly (int Member, int[] DaysBack)[] UnpaidDaysBack = [(2, [5, 3, 1]), (7, [6]), (15, [1, 0]), (18, [12, 9, 6, 4, 2]), (23, [11])];
+
     private void Seed()
     {
         var random = new Random(20261126);
@@ -158,6 +161,16 @@ public sealed partial class SampleGymApi
                 {
                     checkIns.Add(checkIn);
                 }
+            }
+        }
+
+        // Who still comes after his membership ended: planned days instead of the random ones, so the list has 1, 2 and 3+ days.
+        checkIns.RemoveAll(c => c.Result == CheckInResult.Expired && c.EndDate is { } end && LocalDay(c.At) > end);
+        foreach (var (index, daysBack) in UnpaidDaysBack)
+        {
+            foreach (var back in daysBack)
+            {
+                checkIns.Add(NewCheckIn(members[index], At(Today.AddDays(-back), 17 + (index % 3), 10 + back), stations[back % stations.Length], CheckInMethod.QrCode));
             }
         }
 

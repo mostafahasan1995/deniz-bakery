@@ -49,6 +49,26 @@ public sealed partial class SampleGymApi
         return Task.FromResult<IReadOnlyList<MemberChangeDto>>(list.OrderByDescending(c => c.EditedAt).ToList());
     }
 
+    /// <summary>A renewal whose start day was chosen, in the member's change log like the server's.</summary>
+    private void LogRenewalStart(Guid memberId, RenewalStartChangeDto start)
+    {
+        EnsureAlerts();
+        if (!memberChanges.TryGetValue(memberId, out var list))
+        {
+            list = SampleChanges(Member(memberId));
+            memberChanges[memberId] = list;
+        }
+
+        var now = DateTime.UtcNow;
+        list.Add(RenewalStartEntry(list.Max(c => c.Id) + 1, memberId, now, Me.FullName, start));
+    }
+
+    private static MemberChangeDto RenewalStartEntry(long id, Guid memberId, DateTime at, string by, RenewalStartChangeDto start)
+    {
+        var none = new UpdateMemberRequest("", "");
+        return new MemberChangeDto(id, memberId, at, at, "Reception 1", by, "Applied", none, none, start);
+    }
+
     /// <summary>The sample alerts and change log, built once on first use (after the members and items exist).</summary>
     private void EnsureAlerts()
     {
@@ -89,7 +109,10 @@ public sealed partial class SampleGymApi
         memberChanges[edited.Id] = SampleChanges(edited);
     }
 
-    /// <summary>A member edited on two reception PCs offline (the later edit applied, the other replaced) and once by the admin.</summary>
+    /// <summary>
+    /// A member edited on two reception PCs offline (the later edit applied, the other replaced) and once by the admin; and a
+    /// renewal that started on the payment day instead of the first day he came.
+    /// </summary>
     private List<MemberChangeDto> SampleChanges(MemberRow member)
     {
         var morning = At(Today, 9, 40);
@@ -100,6 +123,7 @@ public sealed partial class SampleGymApi
         [
             new MemberChangeDto(3, member.Id, morning.AddMinutes(12), morning.AddMinutes(20), "Reception 1", "سارة منصور", "Applied", second, before),
             new MemberChangeDto(2, member.Id, morning.AddMinutes(5), morning.AddMinutes(14), "Reception 2", "رنا يوسف", "Overwritten", third, before),
+            RenewalStartEntry(4, member.Id, At(Today.AddDays(-4), 18, 20), "سارة منصور", new RenewalStartChangeDto(Today.AddDays(-4), Today.AddDays(-7), 3)),
             new MemberChangeDto(1, member.Id, At(Today.AddDays(-30), 10, 0), At(Today.AddDays(-30), 10, 0), "Admin", "خالد الأحمد", "Applied", before, before with { Phone = "0944000000" }),
         ];
     }

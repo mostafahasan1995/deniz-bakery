@@ -67,6 +67,29 @@ public sealed record StationSettings
     /// </summary>
     public Guid? ServerId { get; init; }
 
+    /// <summary>The day the Admin app last showed its first-opening notice on this PC (<see cref="Shell.DailyNoticeRule"/>).</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public DateOnly? AdminNoticeDay { get; init; }
+
+    /// <summary>The same for the Reception app.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public DateOnly? ReceptionNoticeDay { get; init; }
+
+    /// <summary>The day <paramref name="app"/> last showed its notice here, or null.</summary>
+    public DateOnly? NoticeDayOf(Shell.GymApp app) => app switch
+    {
+        Shell.GymApp.Admin => AdminNoticeDay,
+        Shell.GymApp.Reception => ReceptionNoticeDay,
+        _ => null,
+    };
+
+    public StationSettings WithNoticeDay(Shell.GymApp app, DateOnly day) => app switch
+    {
+        Shell.GymApp.Admin => this with { AdminNoticeDay = day },
+        Shell.GymApp.Reception => this with { ReceptionNoticeDay = day },
+        _ => this,
+    };
+
     /// <summary>The server as a URI with a trailing slash, for <see cref="System.Net.Http.HttpClient.BaseAddress"/>.</summary>
     [JsonIgnore]
     public Uri ServerUri => TryNormalizeServerUrl(ServerUrl, out var url) ? new Uri(url + "/") : new Uri(DefaultServerUrl + "/");

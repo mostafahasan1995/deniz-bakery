@@ -108,6 +108,12 @@ public static class AlertMessages
 
     public static LocalText OutcomeOverridden { get; } = new("Not applied: a later edit came first", "لم يُعتمد: سبقه تعديل لاحق");
 
+    public static LocalText RenewalStartTitle { get; } = new("Renewal: the start day was chosen", "تجديد: اختيار يوم البداية");
+
+    public static LocalText RenewalStartText { get; } = new(
+        "Started on {0} instead of {1} · days attended without paying: {2}",
+        "بدأ في {0} بدل {1} · أيام الدوام بلا دفع: {2}");
+
     public static LocalText NoFieldChanged { get; } = new("No field changed", "لم يتغير أي حقل");
 
     public static LocalText FieldFirstName { get; } = new("First name", "الاسم");
@@ -225,6 +231,15 @@ public static class AlertMessages
     public static IReadOnlyList<string> ChangedFields(MemberChangeDto change, AppLanguage language)
     {
         ArgumentNullException.ThrowIfNull(change);
+        if (change.RenewalStart is { } start)
+        {
+            return
+            [
+                RenewalStartText.Format(
+                    language, DateText.ShortDate(start.Start, language), DateText.ShortDate(start.Rule, language), NumberText.Format(start.UnpaidDays)),
+            ];
+        }
+
         var now = change.Values;
         var before = change.Previous;
         var fields = new (LocalText Label, string? After, string? Before)[]

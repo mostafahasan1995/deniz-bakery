@@ -81,8 +81,11 @@ public sealed partial class GymApiClient(HttpClient http) : IGymApi, ISyncTransp
     public Task<MemberDto> UpdateMemberAsync(Guid id, UpdateMemberRequest request, CancellationToken ct = default) =>
         SendAsync<MemberDto>(HttpMethod.Put, $"api/members/{id}", request, ct);
 
-    public Task<SubscriptionDto> RenewMemberAsync(Guid id, int planId, PaymentRequest? payment = null, CancellationToken ct = default) =>
-        PostAsync<SubscriptionDto>($"api/members/{id}/renew", new RenewRequest(planId, payment), ct);
+    public Task<SubscriptionDto> RenewMemberAsync(Guid id, int planId, PaymentRequest? payment = null, DateOnly? startDate = null, CancellationToken ct = default) =>
+        PostAsync<SubscriptionDto>($"api/members/{id}/renew", new RenewRequest(planId, payment, startDate), ct);
+
+    public Task<IReadOnlyList<UnpaidMemberDto>> GetUnpaidVisitsAsync(CancellationToken ct = default) =>
+        GetAsync<IReadOnlyList<UnpaidMemberDto>>("api/members/unpaid-visits", ct);
 
     public Task<IReadOnlyList<SubscriptionDto>> GetMemberSubscriptionsAsync(Guid id, CancellationToken ct = default) =>
         GetAsync<IReadOnlyList<SubscriptionDto>>($"api/members/{id}/subscriptions", ct);

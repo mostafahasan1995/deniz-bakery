@@ -11,6 +11,7 @@ public sealed record DayCount(DateOnly Date, int Count, int Repeats = 0);
 /// <param name="CheckInsToday">The people let in today: different members, not entries (owner, 2026-12-02).</param>
 /// <param name="CheckInsByHour">The people let in per hour (a member counts once in an hour).</param>
 /// <param name="RepeatEntriesToday">Today's repeat entries (a member let in again the same day).</param>
+/// <param name="AttendingUnpaid">The members who came after their membership ended and did not renew.</param>
 public sealed record DashboardDto(
     DateOnly Date,
     int CheckInsToday,
@@ -26,7 +27,8 @@ public sealed record DashboardDto(
     IReadOnlyList<StockLevelDto> LowStock,
     IReadOnlyList<MemberSummary> ExpiringSoon,
     Currency Currency = Currency.Usd,
-    int RepeatEntriesToday = 0);
+    int RepeatEntriesToday = 0,
+    int AttendingUnpaid = 0);
 
 /// <summary>
 /// The payments of one plan length: a membership by its <see cref="Days"/> (v0.8; <see cref="Months"/> 0), the private

@@ -35,6 +35,9 @@ internal static class AdminApp
         // H2: the sidebar shows only the pages the login may open (docs/PLAN.md "Dynamic staff, lists and network (H2)").
         CanOpenPage = AdminAccess.CanOpen,
 
+        // The day's first opening: who attends without renewing.
+        DailyNotice = UnpaidVisitsNotice.Source,
+
         // Smoke screenshots only: the dialogs and the warning states, so CI shows them too.
         SmokeStates =
         [
@@ -51,6 +54,7 @@ internal static class AdminApp
             new("dashboard-alerts", "dashboard", view => ((DashboardPage)view).ShowAlertsForSmokeAsync()),
             new("members-refund", "members", view => Open(() => ((MembersPage)view).RefundForSmoke())),
             new("members-change-log", "members", view => Open(() => ((MembersPage)view).ChangeLogForSmoke())),
+            new("unpaid-visits-notice", UnpaidVisitsPage.Id, view => ((UnpaidVisitsPage)view).ShowNoticeForSmokeAsync()),
             new("backups-failed", "backups", _ => Task.CompletedTask),
             new("settings-rules", "settings", view => Open(() => ((SettingsPage)view).ShowSectionForSmoke(SettingsSection.Rules))),
             new("settings-system", "settings", view => Open(() => ((SettingsPage)view).ShowSectionForSmoke(SettingsSection.System))),

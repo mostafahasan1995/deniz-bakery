@@ -5,7 +5,7 @@ namespace Gym.Reception.Logic;
 /// <summary>The dates a new membership or private training period would get (shown before confirming).</summary>
 /// <param name="Start">First valid day.</param>
 /// <param name="End">Last valid day (inclusive).</param>
-/// <param name="ContinuesCurrent">True when it starts the day after the current period (early renewal), false when it starts today.</param>
+/// <param name="ContinuesCurrent">True when it starts the day after the current period (early renewal), false when it starts today or on the first unpaid visit.</param>
 public readonly record struct PeriodPreview(DateOnly Start, DateOnly End, bool ContinuesCurrent);
 
 /// <summary>The server's renewal rule (docs/PLAN.md, "Renewal"), for the preview on screen. The server decides the real dates.</summary>
@@ -20,7 +20,18 @@ public static class RenewPreview
     public static PeriodPreview For(DateOnly? currentEnd, DateOnly today, SubscriptionKind kind, int length)
     {
         var start = SubscriptionRules.GetRenewalStartDate(currentEnd, today);
-        return new PeriodPreview(start, Subscription.EndDateOf(kind, start, length), start != today);
+        return new PeriodPreview(start, Subscription.EndDateOf(kind, start, length), start > today);
+    }
+
+    /// <summary>
+    /// A renewed membership with the days the member came without paying: from the first of them, or from today when that was
+    /// chosen on the screen (<paramref name="fromToday"/>).
+    /// </summary>
+    /// <param name="firstUnpaidVisit">The first day he came after <paramref name="currentEnd"/>, or null.</param>
+    public static PeriodPreview For(DateOnly? currentEnd, DateOnly today, int days, DateOnly? firstUnpaidVisit, bool fromToday)
+    {
+        var start = SubscriptionRules.ResolveRenewalStartDate(fromToday ? today : null, currentEnd, today, firstUnpaidVisit, days);
+        return new PeriodPreview(start, SubscriptionRules.CalculateEndDate(start, days), start > today);
     }
 
     /// <summary>The part of the period used up to and including today, 0 to 1 (for the progress bar on the check-in card).</summary>

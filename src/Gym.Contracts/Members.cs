@@ -25,7 +25,8 @@ public sealed record MemberDto(
     long Version = 0,
     int FingerprintCount = 0,
     DeletedInfoDto? Deleted = null,
-    IReadOnlyList<CustomFieldValueDto>? Fields = null)
+    IReadOnlyList<CustomFieldValueDto>? Fields = null,
+    UnpaidVisitsDto? UnpaidVisits = null)
 {
     /// <summary>Deleted (soft, H2): hidden from searches, refused at check-in, Restore brings him back.</summary>
     public bool IsDeleted => Deleted is not null;
@@ -81,7 +82,27 @@ public sealed record UpdateMemberRequest(
     long? BaseVersion = null,
     IReadOnlyList<CustomFieldValueDto>? Fields = null);
 
-public sealed record RenewRequest(int PlanId, PaymentRequest? Payment = null);
+/// <param name="StartDate">
+/// The start day shown on the screen: the first unpaid visit, or today when that was chosen. Used only between the day after
+/// the latest end and today; otherwise, and when missing (a v0.8 station), the server decides by the renewal rule.
+/// </param>
+public sealed record RenewRequest(int PlanId, PaymentRequest? Payment = null, DateOnly? StartDate = null);
+
+/// <summary>The days a member came after his membership ended, without renewing (several scans a day are one day).</summary>
+public sealed record UnpaidVisitsDto(DateOnly FirstDay, DateOnly LastDay, int Days);
+
+/// <summary>One row of "attending without renewing": the member, when his membership ended, and the days he came since.</summary>
+public sealed record UnpaidMemberDto(
+    Guid MemberId,
+    int MemberNo,
+    string MemberNoText,
+    string FullName,
+    string? Phone,
+    string? PhotoUrl,
+    DateOnly EndDate,
+    DateOnly FirstVisit,
+    DateOnly LastVisit,
+    int Days);
 
 public sealed record QrCodeResponse(string QrCode);
 

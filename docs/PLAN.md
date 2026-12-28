@@ -25,6 +25,7 @@ The single source of truth for this project. Any session that continues the work
 | V8 | v0.8 (owner, 2026-12-09): Admin sidebar groups, staff photo and fingerprint reader, plans in days and receipts in SYP, Reception permissions with a Management group, the two Arabic guides, Reset data | ✅ Done, released in **v0.8.0** (branch `v08` merged into `master`; the Arabic guides are made outside the repo) (see "v0.8 (owner, 2026-12-09)"): **part 1 done** (1. the Admin sidebar in collapsible groups, 6. Reset data); **part 2 done** (3. plans in days, printed receipts in SYP; migration `PlansInDays`); **part 3 done** (2. staff photo, the printed staff card, fingerprint only with a real reader, ZKTeco ZK9500 through ZKTeco's SDK, untested on a real device; migration `StaffPhotos`); **part 4 done** (4. Reception permissions: an audit of every permission, the Admin pages a Reception login may open in the Reception app's group إدارة / Management, the same pages from the new shared library `Gym.AdminPages`, on the server's data with a "needs a connection to the server" state, the server's reads by each page's own permission); to do: 5 (the guides) by the coordinator after the release |
 | A1 | Accounting (owner, 2026-12-27): cash boxes, vouchers, suppliers and bills, debts, warehouses, handover, section profit, refunds, month close | 🔨 On branch `accounting` (see "Accounting (A1)"): backend, stations, sample data and CSV tables done; the pages of the three apps to do. Not merged: waits for the owner's "انشر" |
 | A2 | Accounting, second round (owner, 2026-12-27): goods carry their cost, emptying the boxes, the full log of the boxes, refund at the till, difference at the opening, goods movement | 🔨 On branch `accounting-a2` (see "Accounting (A2)"): server, stations, sample data done; the screens on `accounting-a2-ui`. Not merged |
+| LV | Late payment (owner, 2026-12-27): a renewal starts on the first day attended after the end; who attends without renewing | 🔨 On branch `late-visits` (see "Attending without renewing"), no migration. Not merged |
 
 **Next action:** the on-site test at the gym (follow "First install at the gym"; hardware in open items 2, 4, 13 and 14), and the owner's inputs: an ID card scan sample (open item 1), the receipt printer model (2), the fingerprint reader model (10), the position salaries (Admin > Positions, seeded at 0), the backup drive (8), plan names and member deactivation (15). The owner said on 2026-11-26 to execute all steps without stopping; report at milestones.
 
@@ -123,8 +124,9 @@ docs/PLAN.md          this file
   - The end date itself is still valid ("expires today").
   - Check-in, search and the admin lists all use `GetStatus`.
   - Unit tests must cover 1-day plans, month-end and leap-year cases.
-  - **Renewal (decided, open item 5):** while the current period is still valid (up to and including its end date), the new period starts the day after the old end date, so no paid day is lost or counted twice. After expiry (or for a first subscription) it starts today. The same rule chains private training services. Two stations renewing the same member at once still chain (the member row is locked).
-    - Example: 30 days bought on 26 Nov → valid up to and including 25 Dec. Renewed on 20 Dec for 30 days → 26 Dec to 24 Jan. Renewed only on 5 Jan (expired) → 5 Jan to 3 Feb. A 1-day plan bought twice the same day: today, then tomorrow.
+  - **Renewal (decided, open item 5):** while the current period is still valid (up to and including its end date), the new period starts the day after the old end date, so no paid day is lost or counted twice. The same rule chains private training services. Two stations renewing the same member at once still chain (the member row is locked).
+  - **Renewal after expiry (owner, 2026-12-27):** a membership starts on the first day the member came after the old one ended, whatever the payment day; when he did not come, today (also a first subscription, and the private training service). Days away are never charged. When the period from that first day would already be over, it starts today. The desk may choose today instead. See "Attending without renewing".
+    - Example: 30 days bought on 26 Nov → valid up to and including 25 Dec. Renewed on 20 Dec for 30 days → 26 Dec to 24 Jan. Renewed only on 5 Jan: away until then → 5 Jan to 3 Feb; came on 1 Jan → 1 Jan to 30 Jan. A 1-day plan bought twice the same day: today, then tomorrow.
   - A member's status is the status of his latest membership end date. A member who never paid has no status (check-in result "no subscription").
 - **Plans (v0.8, owner 2026-12-09):** a plan's length is a number of days the admin types (1, 7, 15, 30, 90, 365, …: any whole number from 1 to 3,650), its price in the input currency (US dollars by default; the input currency setting keeps working). The default plans are 30 / 90 / 180 / 365 days at the sample prices $20 / $55 / $100 / $180 (the old 1 / 3 / 6 / 12 months, migration `PlansInDays`: each whole year 365 days, any other number of months × 30). The price paid is copied into the subscription; later price changes do not touch it. A membership stores its days (`subscriptions.days`); every screen shows the length in days with the counted Arabic form ("يوم واحد"، "يومان"، "7 أيام"، "30 يومًا"، "100 يوم"; "1 day", "30 days"; `PlanLengthText`).
 - **Private trainer:** a member of type `PrivateTrainer`. He pays the normal membership, and for training clients the "private training service": price = months × one fixed monthly fee from the settings (default $25, sample; admin edits it). The fee is read at the time of payment and stored with it (decided). The service stays in **calendar months** (v0.8 changed only the plans): `EndDate = StartDate.AddMonths(months)` (`PrivateTrainingRules.CalculateEndDate`), 1 / 3 / 6 / 12 months offered. A new private trainer registered at reception pays the service with his first plan for the plan's length in months (before v0.8 the plan's months; now `PrivateTrainingRules.MonthsForPlanDays`: whole years × 12, otherwise days ÷ 30 rounded, at least 1, at most 36: 30 / 90 / 180 / 365 days = 1 / 3 / 6 / 12 months, a 1- or 7-day plan = 1 month). Only a private trainer can be linked as a client's trainer; each client keeps his own membership. A private trainer with linked clients cannot be changed to regular until they are unlinked.
@@ -683,6 +685,31 @@ Second round, asked by the owner on 2026-12-27 after the review of A1: the boxes
 
 **Smoke screenshots**: Admin `cash-boxes-all`, `-all-filtered`, `-all-kinds`, `-sale`, `cash-collections`, `-new`, `-receipt`, `-syp`, `warehouses-goods`, `-goods-value`; Cafeteria `receipts-refund`, `receipts-refunded`, `shift-close-refund`, `shift-open-offline`, `shift-opened-short`; Reception `shift-open-offline`.
 
+## Attending without renewing (late payment)
+
+Asked by the owner on 2026-12-27. Branch `late-visits` (from `accounting`). No migration: nothing new is stored.
+
+**Unpaid days** (`UnpaidVisits`, Gym.Domain): the different local days with a check-in refused as expired, after the latest membership end through today. Several scans in one day are one day. Computed from the check-ins each time, so a scan that arrives late from another PC counts as soon as it is there. Memberships only; the private training service is unchanged.
+
+**Start of a renewal** (`SubscriptionRules.ResolveRenewalStartDate`):
+- Valid: the day after the end. Ended: the first unpaid day. None: today.
+- The period from the first unpaid day would already be over (one visit months ago, or a one-day plan and a visit yesterday): today.
+- Whoever may renew can choose today. A choice that differs from the rule is in the member's change log (`audit_log`, `member.renewal-start`), with who, when and which desk.
+- A start day sent by a client counts only from the day after the latest end through today, for a period that is not over; otherwise the rule decides. Periods never overlap.
+
+**Stations:** the same rule on the PC's own copy, also offline. The queued renewal carries its start day (`MemberRenewOp.StartDate`), so the server keeps what the receipt says, even when an earlier scan arrives later. A v0.8 station sends no start day: a renewal it made offline keeps the day it showed (`ExpectedStart`), one made online follows the rule.
+
+**Screens** (nobody is blocked):
+- **Renew**: with unpaid days, two choices "Start day": from the first day attended (chosen) or from today; the period follows.
+- **Check-in card** of an ended membership: "Attended without paying: 3 days · first day …", this scan included.
+- **Attending without renewing** (`unpaid-visits`, "عم يداوموا بلا تجديد", `members.view`): Admin > Members and the Reception sidebar, from the PC's copy there. Number, name, phone, end, first day, days, last day; groups 3 days or more, 2 days, 1 day. He leaves the list when he renews or is deleted.
+- **Dashboard**: the count, with "Show the list".
+- **Notice** at the day's first opening of Admin and Reception (`AppDefinition.DailyNotice`): the count per group and "Show the list". Once per app, PC and day (`station.json`); a day starts at 05:00; a PC left signed in overnight gets it in the morning.
+
+**Tests:** `UnpaidVisitsTests`, `UnpaidVisitsStationTests`, `UnpaidVisitsScreenTests` (unit), `Sync/UnpaidVisitsTests` (server, late scans, offline renewals, v0.8 requests).
+
+**Smoke screenshots:** Admin and Reception `unpaid-visits-notice`, Admin `unpaid-visits`; Reception `unpaid-visits`, `members-renew`, `members-renew-today`.
+
 ## UI and theme (TITANFIT)
 
 - **Design files:** `design/*.dc.html`.
@@ -937,7 +964,8 @@ Roles: **A** = Admin, **R** = Reception, **C** = Cashier. Admin can call everyth
 | `GET/PUT /api/members/{id}`, `POST /api/members` | A R | get, update (logged in the change log), register (optional `planId` pays the first month(s)) |
 | `PUT/GET /api/members/{id}/photo` | A R | photo upload (raw image/jpeg or image/png, max 5 MB) and download |
 | `PUT/DELETE /api/staff/{id}/photo`, `GET /api/staff/{id}/photo` | `staff` (change), `app.admin` / `staff` / `app.reception` / `staff-attendance` (read) | v0.8: the staff photo (raw image/jpeg or image/png, max 5 MB; PUT and DELETE return the staff member) |
-| `POST /api/members/{id}/renew` | A R | renew with a plan (early renewal rule) |
+| `POST /api/members/{id}/renew` | A R | renew with a plan (renewal rule; optional `startDate`: the day chosen at the desk) |
+| `GET /api/members/unpaid-visits` | `app.reception` / `members.view` | who came after his membership ended and did not renew: first and last day, days |
 | `POST /api/members/{id}/qr-code` | A R | reissue the QR code (old one stops working) |
 | `GET /api/members/{id}/subscriptions` | A R | payment history |
 | `POST /api/check-ins`, `GET /api/check-ins?from=&to=&memberId=` | A R | check in by QR code or member no (logged with station) → status, days, photo URL, `earlierToday` (UTC times of the member's earlier admitted entries that day), `isRepeat`, `sameEntry` (a scan within 2 minutes of an entry: that entry, nothing recorded, no live event); check-in log, each entry with `isRepeat` and `earlierToday` |

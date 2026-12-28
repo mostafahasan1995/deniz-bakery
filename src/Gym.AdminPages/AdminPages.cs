@@ -14,11 +14,16 @@ namespace Gym.Admin;
 /// </summary>
 internal static class AdminPages
 {
+    /// <summary>Who attends without renewing: also a page of the Reception app itself (on this PC's copy, so it works offline).</summary>
+    public static ShellPage UnpaidVisits { get; } =
+        new(UnpaidVisitsPage.Id, UiIcons.Alert, UnpaidVisitsText.Page, context => new UnpaidVisitsPage(context)) { Title = UnpaidVisitsText.Title };
+
     /// <summary>Every Admin page in the owner's sidebar order and groups.</summary>
     public static IReadOnlyList<ShellPage> All { get; } = AdminNav.Arrange(
     [
         new("dashboard", UiIcons.Dashboard, AdminText.Dashboard, context => new DashboardPage(context)),
         new("members", UiIcons.Users, AdminText.Members, context => new MembersPage(context)),
+        UnpaidVisits,
         new("plans", UiIcons.Tag, AdminText.Plans, context => new PlansPage(context)),
         new("cafeteria-items", UiIcons.Box, AdminText.CafeteriaItems, context => new CafeteriaItemsPage(context)),
         new("settings", UiIcons.Settings, AdminText.Settings, context => new SettingsPage(context)),
@@ -53,7 +58,7 @@ internal static class AdminPages
 /// order and with its names; the group is hidden when none is allowed. Each page is the Admin app's own page, held by a
 /// <see cref="ServerPage"/>: it works on the server's data (never the station's copy) and shows "Needs a connection to the
 /// server" while the server cannot be reached. Left out: Reset data (full administrators only, on the server PC) and the
-/// Admin Members page (the Reception app has its own Members page for <c>members.view</c>).
+/// Admin Members and Attending unpaid pages (the Reception app has its own for <c>members.view</c>).
 /// </summary>
 internal static class StationManagement
 {
@@ -61,7 +66,7 @@ internal static class StationManagement
     public const string GroupId = "management";
 
     /// <summary>The Admin pages a station never shows (see the class summary).</summary>
-    public static IReadOnlyList<string> LeftOut { get; } = ["members", ResetDataPage.Id];
+    public static IReadOnlyList<string> LeftOut { get; } = ["members", UnpaidVisitsPage.Id, ResetDataPage.Id];
 
     /// <summary>إدارة / Management.</summary>
     public static NavGroup Group { get; } = new(GroupId, NetworkText.Management, HrIcons.Briefcase);

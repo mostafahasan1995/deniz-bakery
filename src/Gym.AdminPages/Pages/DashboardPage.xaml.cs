@@ -425,6 +425,7 @@ public partial class DashboardPage : PageView
         ExpiringValue.Value = d.ExpiringSoonMembers;
         ExpiringSub.Text = DashboardText.WithinDays.Format(language, AdminText.Days(threshold, language));
         ExpiredValue.Value = d.ExpiredMembers;
+        UnpaidVisits.Show(Context, d.AttendingUnpaid);
 
         // Money in the gym's input currency (the server converts payments recorded before a currency change).
         RevenueValue.Currency = d.Currency;

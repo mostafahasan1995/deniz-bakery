@@ -48,6 +48,9 @@ public sealed record CheckInCardModel(
 
     public bool IsRepeat => RepeatText.Length > 0;
 
+    /// <summary>An ended membership: "Attended without paying: 3 days · first day 21 Dec 2026" (today included). Empty otherwise.</summary>
+    public string UnpaidText { get; init; } = "";
+
     /// <summary>H2: a deleted member (red "Member deleted", never let in); Restore for a login with <c>members.delete</c>.</summary>
     public bool IsDeleted { get; init; }
 }
@@ -88,6 +91,16 @@ public static class CheckInCard
         var ago = ReceptionFormat.Duration(checkIn.At - checkIn.EarlierToday[^1], language);
         var text = (checkIn.EarlierToday.Count == 1 ? ReceptionText.RepeatOnce : ReceptionText.RepeatMany).Format(language, times, ago);
         return BidiText.FixNumbers(text, language);
+    }
+
+    /// <summary>The days he came since his membership ended and the first of them (numbers in order for Arabic), or empty.</summary>
+    public static string UnpaidText(CheckInResultDto checkIn, AppLanguage language)
+    {
+        ArgumentNullException.ThrowIfNull(checkIn);
+        return checkIn is { Result: CheckInResult.Expired, UnpaidVisits: { } visits }
+            ? BidiText.FixNumbers(
+                ReceptionText.UnpaidDays.Format(language, ReceptionFormat.Days(visits.Days, language), DateText.ShortDate(visits.FirstDay, language)), language)
+            : "";
     }
 
     /// <summary>The status line: "Active · 25 days left", "Expires in 2 days", "Expires today", "Expired 6 days ago".</summary>
@@ -187,7 +200,7 @@ public static class CheckInCard
                 result.DaysOverdue.ToString(System.Globalization.CultureInfo.InvariantCulture),
                 (result.DaysOverdue == 1 ? ReceptionText.DayOverdueCaption : ReceptionText.DaysOverdueCaption).For(language),
                 ReceptionText.NoteExpired.For(language),
-                true),
+                true) { UnpaidText = UnpaidText(result, language) },
             CheckInResult.NoSubscription => new CheckInCardModel(
                 CardTone.Bad,
                 ReceptionText.HeadlineDenied.For(language),

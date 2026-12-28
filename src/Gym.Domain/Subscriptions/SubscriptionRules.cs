@@ -65,4 +65,26 @@ public static class SubscriptionRules
     /// <param name="currentEndDate">The latest end date of the same kind of subscription, or null.</param>
     public static DateOnly GetRenewalStartDate(DateOnly? currentEndDate, DateOnly today) =>
         currentEndDate is { } end && end >= today ? end.AddDays(1) : today;
+
+    /// <summary>
+    /// Start date of a renewed membership (owner, 2026-12-27): while the current one is valid, the day after its end; after
+    /// it ended, the first day the member came without paying (<see cref="UnpaidVisits"/>), whatever the payment day; when
+    /// he did not come, today. Days away are never charged. When the period from that first day would already be over (one
+    /// visit months ago), it starts today: nobody buys a period that is already used up.
+    /// </summary>
+    /// <param name="firstUnpaidVisit">The first day he came after <paramref name="currentEndDate"/>, or null.</param>
+    /// <param name="days">The days of the plan he buys.</param>
+    public static DateOnly GetRenewalStartDate(DateOnly? currentEndDate, DateOnly today, DateOnly? firstUnpaidVisit, int days) =>
+        firstUnpaidVisit is { } visit && CanStartOn(visit, currentEndDate, today, days) ? visit : GetRenewalStartDate(currentEndDate, today);
+
+    /// <summary>
+    /// The start date of a renewal with the day chosen on the screen (the first unpaid visit, or today), as it was printed
+    /// for the member. The chosen day counts only from the day after the latest end through today, for a period that is not
+    /// over yet; otherwise, and without one, the rule decides. So a period never overlaps another one.
+    /// </summary>
+    public static DateOnly ResolveRenewalStartDate(DateOnly? chosen, DateOnly? currentEndDate, DateOnly today, DateOnly? firstUnpaidVisit, int days) =>
+        chosen is { } day && CanStartOn(day, currentEndDate, today, days) ? day : GetRenewalStartDate(currentEndDate, today, firstUnpaidVisit, days);
+
+    private static bool CanStartOn(DateOnly day, DateOnly? currentEndDate, DateOnly today, int days) =>
+        currentEndDate is { } end && end < today && day > end && day <= today && CalculateEndDate(day, days) >= today;
 }

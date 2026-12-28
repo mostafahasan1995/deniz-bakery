@@ -51,8 +51,14 @@ public partial interface IGymApi
 
     Task<MemberDto> UpdateMemberAsync(Guid id, UpdateMemberRequest request, CancellationToken ct = default);
 
-    /// <summary>Renews with a plan; <paramref name="payment"/> says the currency (null = US dollars).</summary>
-    Task<SubscriptionDto> RenewMemberAsync(Guid id, int planId, PaymentRequest? payment = null, CancellationToken ct = default);
+    /// <summary>
+    /// Renews with a plan; <paramref name="payment"/> says the currency (null = US dollars), <paramref name="startDate"/> the
+    /// start day chosen on the screen (null = by the renewal rule).
+    /// </summary>
+    Task<SubscriptionDto> RenewMemberAsync(Guid id, int planId, PaymentRequest? payment = null, DateOnly? startDate = null, CancellationToken ct = default);
+
+    /// <summary>Who came after his membership ended and did not renew, most days first.</summary>
+    Task<IReadOnlyList<UnpaidMemberDto>> GetUnpaidVisitsAsync(CancellationToken ct = default);
 
     Task<IReadOnlyList<SubscriptionDto>> GetMemberSubscriptionsAsync(Guid id, CancellationToken ct = default);
 

@@ -226,15 +226,25 @@ public sealed partial class SampleGymApi : IGymApi
         return Task.FromResult(ToDto(row));
     }
 
-    public Task<SubscriptionDto> RenewMemberAsync(Guid id, int planId, PaymentRequest? payment = null, CancellationToken ct = default)
+    public Task<SubscriptionDto> RenewMemberAsync(Guid id, int planId, PaymentRequest? payment = null, DateOnly? startDate = null, CancellationToken ct = default)
     {
         var row = Member(id);
         var plan = Plan(planId);
-        var subscription = AddMembership(row.Id, plan, DateTime.UtcNow, Due(plan.Price, plan.PriceCurrency, payment), MethodOf(payment));
+        var subscription = AddMembership(row.Id, plan, DateTime.UtcNow, Due(plan.Price, plan.PriceCurrency, payment), MethodOf(payment), startDate);
         RecordCash(subscription, Me, payment?.CashBoxId);
         Live.PublishMemberChanged(new MemberChangedEvent(id, MemberChangeKind.Renewed));
         return Task.FromResult(subscription);
     }
+
+    public Task<IReadOnlyList<UnpaidMemberDto>> GetUnpaidVisitsAsync(CancellationToken ct = default) =>
+        ListOf(members
+            .Where(m => m.Deleted is null)
+            .Select(m => (Member: m, Visits: UnpaidOf(m.Id)))
+            .Where(x => x.Visits is not null)
+            .OrderByDescending(x => x.Visits!.Days).ThenByDescending(x => x.Visits!.LastDay).ThenBy(x => x.Member.MemberNo)
+            .Select(x => new UnpaidMemberDto(
+                x.Member.Id, x.Member.MemberNo, MemberNumber.Format(x.Member.MemberNo), x.Member.FullName, x.Member.Phone, PhotoUrl(x.Member),
+                StatusOf(x.Member.Id, SubscriptionKind.Membership)!.EndDate, x.Visits!.FirstDay, x.Visits.LastDay, x.Visits.Days)));
 
     public Task<IReadOnlyList<SubscriptionDto>> GetMemberSubscriptionsAsync(Guid id, CancellationToken ct = default)
     {
@@ -316,6 +326,11 @@ public sealed partial class SampleGymApi : IGymApi
 
         checkIns.Add(result);
         result = WithRepeat(result);
+        if (result is { Result: CheckInResult.Expired, MemberId: { } expired })
+        {
+            result = result with { UnpaidVisits = UnpaidOf(expired) };
+        }
+
         Live.PublishCheckIn(result);
         return Task.FromResult(result);
     }
@@ -817,7 +832,8 @@ public sealed partial class SampleGymApi : IGymApi
             products.Where(p => p.IsActive).Select(ToLevel).Where(l => l.IsLow).OrderBy(l => l.NameEn, StringComparer.OrdinalIgnoreCase).ToList(),
             expiring,
             money.Target,
-            admitted.Count - people));
+            admitted.Count - people,
+            members.Count(m => m.Deleted is null && UnpaidOf(m.Id) is not null)));
     }
 
     public Task<SubscriptionReportDto> GetSubscriptionReportAsync(DateOnly from, DateOnly to, CancellationToken ct = default)
@@ -1074,7 +1090,17 @@ public sealed partial class SampleGymApi : IGymApi
         m.CreatedAt,
         FingerprintCount: fingerprints.Count(f => f.MemberId == m.Id),
         Deleted: m.Deleted,
-        Fields: MemberFields(m.Id));
+        Fields: MemberFields(m.Id),
+        UnpaidVisits: UnpaidOf(m.Id));
+
+    /// <summary>The days a member came after his membership ended (the server's rule), or null.</summary>
+    private UnpaidVisitsDto? UnpaidOf(Guid memberId) =>
+        UnpaidVisits.Of(
+            StatusOf(memberId, SubscriptionKind.Membership)?.EndDate,
+            Today,
+            checkIns.Where(c => c.MemberId == memberId && c.Result == CheckInResult.Expired).Select(c => LocalDay(c.At))) is { } visits
+            ? new UnpaidVisitsDto(visits.First, visits.Last, visits.Days)
+            : null;
 
     private decimal StockOf(int productId) => QuantityRules.Trim(movements.Where(m => m.ProductId == productId).Sum(m => m.Quantity));
 
@@ -1130,10 +1156,17 @@ public sealed partial class SampleGymApi : IGymApi
             row.Type == MemberType.PrivateTrainer ? StatusOf(row.Id, SubscriptionKind.PrivateTraining) : null);
     }
 
-    private SubscriptionDto AddMembership(Guid memberId, PlanDto plan, DateTime createdAt, PaymentAmount payment, int? methodId = null)
+    private SubscriptionDto AddMembership(Guid memberId, PlanDto plan, DateTime createdAt, PaymentAmount payment, int? methodId = null, DateOnly? chosenStart = null)
     {
         var latest = subscriptions.Where(s => s.MemberId == memberId && s.Kind == SubscriptionKind.Membership).Select(s => (DateOnly?)s.EndDate).Max();
-        var start = SubscriptionRules.GetRenewalStartDate(latest, Today);
+        var unpaid = UnpaidOf(memberId);
+        var rule = SubscriptionRules.GetRenewalStartDate(latest, Today, unpaid?.FirstDay, plan.Days);
+        var start = SubscriptionRules.ResolveRenewalStartDate(chosenStart, latest, Today, unpaid?.FirstDay, plan.Days);
+        if (start != rule)
+        {
+            LogRenewalStart(memberId, new RenewalStartChangeDto(start, rule, unpaid?.Days ?? 0));
+        }
+
         return AddSubscription(memberId, SubscriptionKind.Membership, plan.Id, plan.Days, start, plan.Price, createdAt, payment, methodId);
     }
 

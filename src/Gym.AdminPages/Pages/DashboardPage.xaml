@@ -152,6 +152,9 @@
                 </DockPanel>
             </Border>
 
+            <!-- Members who come after their membership ended and did not renew ("Show the list") -->
+            <pages:UnpaidVisitsCard x:Name="UnpaidVisits" />
+
             <!-- H3: staff contracts expiring or expired without a renewal (a notice; "Open contracts") -->
             <pages:ContractReminderCard x:Name="ContractReminders" />
         </StackPanel>

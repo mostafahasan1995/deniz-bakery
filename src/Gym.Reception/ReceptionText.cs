@@ -132,6 +132,8 @@ public static class ReceptionText
 
     public static LocalText NoteExpired { get; } = new("Not let in. Renew the subscription to let them in.", "لم يُسمح بالدخول. جدّد الاشتراك ليتمكّن من الدخول.");
 
+    public static LocalText UnpaidDays { get; } = new("Attended without paying: {0} · first day {1}", "داوم بلا دفع: {0} · أول يوم {1}");
+
     public static LocalText NoteNoSubscription { get; } = new(
         "This member has not paid yet. Take the first payment to let them in.",
         "لم يدفع هذا المشترك بعد. استلم الدفعة الأولى ليتمكّن من الدخول.");
@@ -420,6 +422,24 @@ public static class ReceptionText
     public static LocalText StartsAfterCurrent { get; } = new("The day after the current end", "في اليوم التالي لانتهاء الاشتراك الحالي");
 
     public static LocalText StartsToday { get; } = new("Today", "اليوم");
+
+    // Came after the end without paying: the start day of the renewal (the first day attended, or today)
+
+    public static LocalText StartsFirstVisit { get; } = new("The first day attended after the end", "أول يوم دوام بعد الانتهاء");
+
+    public static LocalText StartsTodayPeriodOver { get; } = new(
+        "Today: from the first day attended ({0}) this plan would be over by now",
+        "اليوم: لو بدأ من أول يوم دوام ({0}) لكانت هذه المدة قد انتهت");
+
+    public static LocalText StartDay { get; } = new("Start day", "يوم البداية");
+
+    public static LocalText FromFirstVisit { get; } = new("From {0}", "من {0}");
+
+    public static LocalText FromFirstVisitText { get; } = new("First day attended · without paying: {0}", "أول يوم دوام · بلا دفع: {0}");
+
+    public static LocalText FromToday { get; } = new("From today", "من اليوم");
+
+    public static LocalText FromTodayText { get; } = new("The days attended before are not counted", "بلا احتساب أيام الدوام السابقة");
 
     public static LocalText ChooseDuration { get; } = new("Choose a duration.", "اختر المدة.");
 

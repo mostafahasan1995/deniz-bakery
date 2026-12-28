@@ -73,6 +73,7 @@ public sealed class DashboardService(GymDbContext db, GymClock clock, SettingsSe
             lowStock,
             expiringList,
             money.Target,
-            admitted.Count - people);
+            admitted.Count - people,
+            (await UnpaidVisitQueries.ListAsync(db, clock, ct)).Count);
     }
 }

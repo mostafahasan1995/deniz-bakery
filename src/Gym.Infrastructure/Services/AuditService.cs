@@ -1,3 +1,5 @@
+using System.Globalization;
+
 namespace Gym.Infrastructure.Services;
 
 /// <summary>What <see cref="AuditEntry.Action"/> says (H2).</summary>
@@ -5,6 +7,9 @@ public static class AuditActions
 {
     public const string MemberDelete = "member.delete";
     public const string MemberRestore = "member.restore";
+
+    /// <summary>A renewal that started on another day than the rule's (<see cref="RenewalStartDetail"/>).</summary>
+    public const string RenewalStart = "member.renewal-start";
     public const string StaffDelete = "staff.delete";
     public const string StaffRestore = "staff.restore";
     public const string PositionPermissions = "permissions.position";
@@ -32,6 +37,28 @@ public static class AuditEntities
     /// <summary>A1.</summary>
     public const string Month = "month";
     public const string Expense = "expense";
+}
+
+/// <summary>The detail of <see cref="AuditActions.RenewalStart"/>: <c>start=2026-12-28;rule=2026-12-21;days=3</c>.</summary>
+public static class RenewalStartDetail
+{
+    public static string Write(RenewalStartChangeDto change)
+    {
+        ArgumentNullException.ThrowIfNull(change);
+        return string.Create(CultureInfo.InvariantCulture, $"start={change.Start:yyyy-MM-dd};rule={change.Rule:yyyy-MM-dd};days={change.UnpaidDays}");
+    }
+
+    /// <summary>Null for a text of another form.</summary>
+    public static RenewalStartChangeDto? Read(string? detail)
+    {
+        var parts = (detail ?? "").Split(';').Select(p => p.Split('=', 2)).Where(p => p.Length == 2).ToDictionary(p => p[0], p => p[1], StringComparer.Ordinal);
+        return Day("start") is { } start && Day("rule") is { } rule && int.TryParse(parts.GetValueOrDefault("days"), CultureInfo.InvariantCulture, out var days)
+            ? new RenewalStartChangeDto(start, rule, days)
+            : null;
+
+        DateOnly? Day(string key) =>
+            DateOnly.TryParseExact(parts.GetValueOrDefault(key), "yyyy-MM-dd", CultureInfo.InvariantCulture, DateTimeStyles.None, out var day) ? day : null;
+    }
 }
 
 /// <summary>The audit log (H2): deletes, restores and permission changes, with who, when, where and a note. Server only.</summary>

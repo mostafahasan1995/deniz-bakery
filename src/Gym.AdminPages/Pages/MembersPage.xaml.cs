@@ -555,9 +555,9 @@ public partial class MembersPage : PageView
             var card = new Border { Margin = new Thickness(0, 0, 0, 10) };
             card.SetResourceReference(StyleProperty, "Card.Inset");
             var lines = new StackPanel();
-            var outcome = new TextBlock { Text = AlertMessages.Outcome(change.Outcome, language), TextWrapping = TextWrapping.Wrap };
+            var outcome = new TextBlock { Text = change.RenewalStart is null ? AlertMessages.Outcome(change.Outcome, language) : AlertMessages.RenewalStartTitle.For(language), TextWrapping = TextWrapping.Wrap };
             outcome.SetResourceReference(StyleProperty, "Text.Strong");
-            outcome.SetResourceReference(TextBlock.ForegroundProperty, change.Outcome switch
+            outcome.SetResourceReference(TextBlock.ForegroundProperty, change.RenewalStart is not null ? "Brush.Text" : change.Outcome switch
             {
                 "Applied" => "Brush.Good",
                 "Overwritten" => "Brush.Warning",

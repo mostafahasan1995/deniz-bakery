@@ -47,6 +47,9 @@ internal static class ReceptionApp
             new("check-in", UiIcons.Scan, ReceptionText.CheckIn, context => new CheckInPage(context)),
             new("new-member", UiIcons.UserPlus, ReceptionText.NewMember, context => new NewMemberPage(context)),
             new("members", UiIcons.Users, ReceptionText.Members, context => new MembersPage(context)) { Title = ReceptionText.MembersTitle },
+
+            // Who attends without renewing (the Admin app's page, here on this PC's own copy: it works offline).
+            Gym.Admin.AdminPages.UnpaidVisits,
             new("private-trainers", UiIcons.Dumbbell, ReceptionText.PrivateTrainers, context => new PrivateTrainersPage(context)),
 
             // H1: the staff attendance kiosk (every employee clocks in and out here, the receptionist too).
@@ -65,6 +68,9 @@ internal static class ReceptionApp
         // not allowed any more also says so in its place. v0.8 part 4: the Management pages by their Admin app permission.
         CanOpenPage = ReceptionPermissions.CanOpenPage,
 
+        // The day's first opening: who attends without renewing.
+        DailyNotice = Gym.Admin.Pages.UnpaidVisitsNotice.Source,
+
         // H2: the sample receptionist may delete and restore members (the manager ticked it for her), so the screenshots
         // show Delete and Restore.
         SampleSetup = api => api.SetStaffPermissionsAsync(
@@ -80,6 +86,8 @@ internal static class ReceptionApp
             new("new-member-filled", "new-member", view => ((NewMemberPage)view).FillSampleAsync()),
             new("new-member-saved", "new-member", view => ((NewMemberPage)view).SaveSampleAsync()),
             new("members-renew", "members", view => ((MembersPage)view).ShowRenewSampleAsync()),
+            new("members-renew-today", "members", view => ((MembersPage)view).ShowRenewSampleAsync(fromToday: true)),
+            new("unpaid-visits-notice", Gym.Admin.Pages.UnpaidVisitsPage.Id, view => ((Gym.Admin.Pages.UnpaidVisitsPage)view).ShowNoticeForSmokeAsync()),
             new("members-renew-syp", "members", view => ((MembersPage)view).ShowRenewSampleAsync(Currency.Syp)),
             new("members-paid-syp", "members", view => ((MembersPage)view).ShowSypPaymentSampleAsync()),
             new("members-qr", "members", view => ((MembersPage)view).ShowQrSampleAsync()),

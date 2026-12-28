@@ -23,6 +23,9 @@ internal static class MemberEndpoints
 
         members.MapGet("/{id:guid}", (Guid id, MemberService service, CancellationToken ct) => service.GetAsync(id, ct)).RequirePermission(MemberReaders);
 
+        // Who came after his membership ended and did not renew (most days first); nobody is blocked.
+        members.MapGet("/unpaid-visits", (MemberService service, CancellationToken ct) => service.ListUnpaidVisitsAsync(ct)).RequirePermission(MemberReaders);
+
         // H2: soft delete (hidden, refused at check-in, history kept) and restore; audited.
         members.MapPost("/{id:guid}/delete", async (Guid id, DeleteRequest? request, ClaimsPrincipal user, MemberService service, LiveUpdates live, CancellationToken ct) =>
         {
@@ -67,7 +70,7 @@ internal static class MemberEndpoints
         members.MapPost("/{id:guid}/renew", async (Guid id, RenewRequest request, ClaimsPrincipal user, MemberService service, LiveUpdates live, GymDbContext db, GymClock clock, CancellationToken ct) =>
         {
             await MonthGuard.EnsureOpenAsync(db, ct, clock.Today);
-            var subscription = await service.RenewAsync(id, request.PlanId, request.Payment, user.StaffId(), ct);
+            var subscription = await service.RenewAsync(id, request.PlanId, request.Payment, user.StaffId(), null, request.StartDate, null, ct);
             await live.MemberChangedAsync(id, MemberChangeKind.Renewed);
             return subscription;
         }).RequirePermission(PermissionNames.MembersRenew);

@@ -111,8 +111,12 @@ public sealed class MemberService(GymDbContext db, GymClock clock, SettingsServi
             m.DeletedAt is { } deletedAt
                 ? new DeletedInfoDto(deletedAt, m.DeletedById, m.DeletedById is { } by ? await db.Staff.AsNoTracking().Where(s => s.Id == by).Select(s => s.FullName).FirstOrDefaultAsync(ct) : null, m.DeleteNote)
                 : null,
-            await CustomFieldValues.OfMemberAsync(db, id, ct));
+            await CustomFieldValues.OfMemberAsync(db, id, ct),
+            (await UnpaidVisitQueries.OfMemberAsync(db, clock, id, row.MembershipEnd, ct)).ToDto());
     }
+
+    /// <summary>The members who came after their membership ended and did not renew, most days first.</summary>
+    public Task<IReadOnlyList<UnpaidMemberDto>> ListUnpaidVisitsAsync(CancellationToken ct = default) => UnpaidVisitQueries.ListAsync(db, clock, ct);
 
     /// <summary>
     /// Deletes a member (soft, H2): hidden from searches and refused at check-in; his payments and check-ins stay in the
@@ -188,16 +192,19 @@ public sealed class MemberService(GymDbContext db, GymClock clock, SettingsServi
 
     /// <summary>Renews with a plan, paid in dollars or pounds (<paramref name="payment"/>; null = dollars).</summary>
     public Task<SubscriptionDto> RenewAsync(Guid memberId, int planId, PaymentRequest? payment, int staffId, CancellationToken ct = default) =>
-        RenewAsync(memberId, planId, payment, staffId, null, ct);
+        RenewAsync(memberId, planId, payment, staffId, null, null, null, ct);
 
     /// <param name="price">The plan price a station charged offline (kept; otherwise the plan's price now).</param>
-    public async Task<SubscriptionDto> RenewAsync(Guid memberId, int planId, PaymentRequest? payment, int staffId, PinnedPrice? price, CancellationToken ct = default)
+    /// <param name="startDate">The start day chosen on the screen (<see cref="SubscriptionRules.ResolveRenewalStartDate"/>); null: the rule's.</param>
+    /// <param name="station">Where it was made, for the change log.</param>
+    public async Task<SubscriptionDto> RenewAsync(
+        Guid memberId, int planId, PaymentRequest? payment, int staffId, PinnedPrice? price, DateOnly? startDate, string? station, CancellationToken ct = default)
     {
         var plan = await FindActivePlanAsync(planId, ct);
         var (amount, currency) = Price(price, plan.Price, plan.PriceCurrency);
         var due = await rates.GetDueAsync(amount, currency, payment, ct);
         var method = await ListService.PaymentMethodOfAsync(db, payment, ct);
-        return await AddSubscriptionAsync(memberId, SubscriptionKind.Membership, plan.Days, amount, plan.Id, staffId, check: null, due, ct, method, payment?.CashBoxId);
+        return await AddSubscriptionAsync(memberId, SubscriptionKind.Membership, plan.Days, amount, plan.Id, staffId, check: null, due, ct, method, payment?.CashBoxId, startDate, station);
     }
 
     /// <summary>Buys or renews a private trainer's private training service (months × the fixed monthly fee).</summary>
@@ -348,7 +355,7 @@ public sealed class MemberService(GymDbContext db, GymClock clock, SettingsServi
     /// <param name="length">A membership: the plan's days; the private training service: months.</param>
     private async Task<SubscriptionDto> AddSubscriptionAsync(
         Guid memberId, SubscriptionKind kind, int length, decimal price, int? planId, int staffId, Action<Member>? check, PaymentAmount payment, CancellationToken ct,
-        int? paymentMethodId = null, int? cashBoxId = null)
+        int? paymentMethodId = null, int? cashBoxId = null, DateOnly? chosenStart = null, string? station = null)
     {
         await using var transaction = await Transactions.BeginAsync(db, ct);
 
@@ -363,7 +370,21 @@ public sealed class MemberService(GymDbContext db, GymClock clock, SettingsServi
             .Where(s => s.MemberId == memberId && s.Kind == kind)
             .MaxAsync(s => (DateOnly?)s.EndDate, ct);
         var now = clock.UtcNow;
-        var subscription = Subscription.Start(memberId, kind, length, price, currentEnd, clock.Today, staffId, now, planId, payment);
+        var today = clock.Today;
+        DateOnly? start = null;
+        if (kind == SubscriptionKind.Membership)
+        {
+            // From the first day he came without paying, or the day chosen at the desk (that choice goes to the change log).
+            (start, var rule, var unpaid) = await RenewalStartAsync(memberId, currentEnd, length, chosenStart, ct);
+            if (start != rule)
+            {
+                AuditService.Add(
+                    db, now, staffId, AuditActions.RenewalStart, AuditEntities.Member, memberId.ToString(), station, null,
+                    RenewalStartDetail.Write(new RenewalStartChangeDto(start.Value, rule, unpaid?.Days ?? 0)));
+            }
+        }
+
+        var subscription = Subscription.Start(memberId, kind, length, price, currentEnd, today, staffId, now, planId, payment, start);
         subscription.PaymentMethodId = paymentMethodId;
         db.Subscriptions.Add(subscription);
         member.UpdatedAt = now;
@@ -399,6 +420,27 @@ public sealed class MemberService(GymDbContext db, GymClock clock, SettingsServi
         var movement = await book.AddAsync(box, type, payment.Currency, payment.PaidAmount, payment.CreatedById, rate: payment.ExchangeRate, ct: ct);
         movement.SubscriptionId = payment.Id;
         await db.SaveChangesOrConflictAsync(ct);
+    }
+
+    /// <summary>The day a renewal with this plan would start now (<paramref name="chosen"/>: the day chosen on the screen).</summary>
+    public async Task<DateOnly> RenewalStartAsync(Guid memberId, int planId, DateOnly? chosen, CancellationToken ct = default)
+    {
+        var plan = await FindActivePlanAsync(planId, ct);
+        var end = await db.Subscriptions.AsNoTracking()
+            .Where(s => s.MemberId == memberId && s.Kind == SubscriptionKind.Membership)
+            .MaxAsync(s => (DateOnly?)s.EndDate, ct);
+        return (await RenewalStartAsync(memberId, end, plan.Days, chosen, ct)).Start;
+    }
+
+    private async Task<(DateOnly Start, DateOnly Rule, UnpaidVisits? Unpaid)> RenewalStartAsync(
+        Guid memberId, DateOnly? currentEnd, int days, DateOnly? chosen, CancellationToken ct)
+    {
+        var today = clock.Today;
+        var unpaid = await UnpaidVisitQueries.OfMemberAsync(db, clock, memberId, currentEnd, ct);
+        return (
+            SubscriptionRules.ResolveRenewalStartDate(chosen, currentEnd, today, unpaid?.First, days),
+            SubscriptionRules.GetRenewalStartDate(currentEnd, today, unpaid?.First, days),
+            unpaid);
     }
 
     private static IQueryable<SubscriptionDto> ProjectSubscriptions(IQueryable<Subscription> query) =>
