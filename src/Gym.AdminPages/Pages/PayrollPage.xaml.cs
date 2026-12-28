@@ -15,7 +15,8 @@ namespace Gym.Admin.Pages;
 
 /// <summary>
 /// Finance > Payroll (H1): the months, a month's sheet with its notices, the payslip (view, print A5 / A4, EN / AR),
-/// Export CSV and "Mark as paid" (recorded as one Salaries expense; 409 payroll_paid when another PC paid it first).
+/// Export CSV, "Mark as paid" (recorded as one Salaries expense; 409 payroll_paid when another PC paid it first) and "Cancel
+/// the payment" of a paid month (it is a draft again; the cancelled payment stays listed).
 /// </summary>
 public partial class PayrollPage : PageView
 {
@@ -62,6 +63,45 @@ public partial class PayrollPage : PageView
             selected = (paid.Year, paid.Month);
             RenderMonths();
             await LoadSheetAsync(CancellationToken.None).ConfigureAwait(true);
+        }
+    }
+
+    /// <summary>Smoke screenshots (changes the sample): one person's deductions are 50 above the pay, so they are carried over.</summary>
+    internal async Task CarryForSmokeAsync()
+    {
+        await ShowDefaultForSmokeAsync().ConfigureAwait(true);
+        if (payroll is { Status: PayrollStatus.Draft } p && p.Lines.Where(l => l.Net > 0).OrderBy(l => l.Net).FirstOrDefault() is { } line)
+        {
+            await Context.Api.CreatePayAdjustmentAsync(
+                new SavePayAdjustmentRequest(line.StaffId, p.Year, p.Month, PayAdjustmentKind.Deduction, line.Net + 50m, new LocalText("Broken equipment", "جهاز مكسور").For(Context.Language))).ConfigureAwait(true);
+            await LoadSheetAsync(CancellationToken.None).ConfigureAwait(true);
+        }
+    }
+
+    /// <summary>Smoke screenshots: the payslip of a line that is carried over.</summary>
+    internal void CarriedPayslipForSmoke()
+    {
+        if (payroll?.Lines.FirstOrDefault(l => l.CarriedOver > 0m) is { } line)
+        {
+            _ = PayslipAsync(line);
+        }
+    }
+
+    /// <summary>Smoke screenshots: the question before a payment is cancelled.</summary>
+    internal async Task CancelForSmokeAsync()
+    {
+        await ShowPaidForSmokeAsync().ConfigureAwait(true);
+        _ = CancelAsync();
+    }
+
+    /// <summary>Smoke screenshots (changes the sample): the month after its payment was cancelled.</summary>
+    internal async Task CancelledForSmokeAsync()
+    {
+        await ShowPaidForSmokeAsync().ConfigureAwait(true);
+        if (payroll is { Status: PayrollStatus.Paid } p)
+        {
+            await Context.Api.CancelPayrollAsync(p.Year, p.Month, new CancelPayrollRequest(new LocalText("A bonus was missing", "نقصت مكافأة").For(Context.Language), p.RunId)).ConfigureAwait(true);
+            await OnShownAsync(CancellationToken.None).ConfigureAwait(true);
         }
     }
 
@@ -150,6 +190,8 @@ public partial class PayrollPage : PageView
             EmptyText.Visibility = Visibility.Visible;
             NoticesButton.Visibility = Visibility.Collapsed;
             PayButton.Visibility = Visibility.Collapsed;
+            CancelButton.Visibility = Visibility.Collapsed;
+            CancelledList.Visibility = Visibility.Collapsed;
             PayslipButton.IsEnabled = false;
             ExportButton.IsEnabled = false;
             return;
@@ -175,9 +217,12 @@ public partial class PayrollPage : PageView
         DebtsTotal.Text = Money.Format(currency, p.TotalDebtDeductions, language);
         ToPayTotal.Text = Money.Format(currency, p.TotalToPay, language);
         DebtsPanel.Visibility = hasDebts ? Visibility.Visible : Visibility.Collapsed;
-        ToPayPanel.Visibility = DebtsPanel.Visibility;
-        DebtColumn.Visibility = DebtsPanel.Visibility;
-        ToPayColumn.Visibility = DebtsPanel.Visibility;
+        var carries = p.TotalCarriedOver != 0m;
+        CarriedTotal.Text = Money.Format(currency, p.TotalCarriedOver, language);
+        CarriedPanel.Visibility = carries ? Visibility.Visible : Visibility.Collapsed;
+        ToPayPanel.Visibility = hasDebts || carries ? Visibility.Visible : Visibility.Collapsed;
+        DebtColumn.Visibility = ToPayPanel.Visibility;
+        ToPayColumn.Visibility = ToPayPanel.Visibility;
         CurrencyText.Text = (currency == Currency.Syp ? PayrollText.AmountsInSyp : PayrollText.AmountsInUsd).For(language);
 
         var notices = PayrollSheet.Notices(p);
@@ -185,6 +230,14 @@ public partial class PayrollPage : PageView
         NoticesButton.Content = PayrollText.Notices.Format(language, NumberText.Format(notices.Count));
         PayButton.Visibility = paid ? Visibility.Collapsed : Visibility.Visible;
         PayButton.IsEnabled = p.Lines.Count > 0;
+        CancelButton.Visibility = paid && p.RunId is not null ? Visibility.Visible : Visibility.Collapsed;
+        CancelledPanel.Children.Clear();
+        foreach (var payment in p.Cancelled ?? [])
+        {
+            CancelledPanel.Children.Add(FinanceUi.Caption(PayrollSheet.CancelledPayment(payment, language)));
+        }
+
+        CancelledList.Visibility = CancelledPanel.Children.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
         PayslipButton.IsEnabled = p.Lines.Count > 0;
         ExportButton.IsEnabled = true;
 
@@ -225,9 +278,9 @@ public partial class PayrollPage : PageView
             string.IsNullOrEmpty(deductionsDetail) ? null : deductionsDetail,
             line.TotalDeductions != 0m,
             Number(line.Net, dashWhenZero: false),
-            Number(line.DebtDeduction, dashWhenZero: false),
-            line.Debt is { } debt ? PayrollText.DebtOwed.Format(language, AccountingFormat.Pair(debt, language)) : null,
-            line.Debt is { IsZero: false } || line.DebtDeduction != 0m ? Visibility.Visible : Visibility.Collapsed,
+            Number(line.DebtDeduction - line.CarriedOver, dashWhenZero: false), // net − this = to pay, also for what is carried over
+            PayrollSheet.DebtDetail(line, currency, language),
+            line.Debt is { IsZero: false } || line.DebtDeduction != 0m || line.CarriedOver != 0m ? Visibility.Visible : Visibility.Collapsed,
             Number(line.ToPay, dashWhenZero: false),
             NumberText.Format(noticeNames.Count),
             noticeNames.Count > 0 ? Visibility.Visible : Visibility.Collapsed,
@@ -370,6 +423,46 @@ public partial class PayrollPage : PageView
         }).ConfigureAwait(true);
     }
 
+    /// <summary>
+    /// "Cancel the payment" of a paid month, with the reason: the cash goes back, the month is a draft again. When another PC was
+    /// first, the month is loaded again.
+    /// </summary>
+    private async Task CancelAsync()
+    {
+        if (payroll is not { Status: PayrollStatus.Paid, RunId: { } run } p)
+        {
+            return;
+        }
+
+        var changed = false;
+        var done = await AccountingUi.CancelAsync(
+            this,
+            FinanceUi.Both(l => PayrollText.CancelPaymentTitle.Format(l, FinanceMonths.Name(p.Year, p.Month, l))),
+            PayrollText.CancelPayment,
+            async request =>
+            {
+                try
+                {
+                    return await Context.Api.CancelPayrollAsync(p.Year, p.Month, new CancelPayrollRequest(request.Reason, run)).ConfigureAwait(true);
+                }
+                catch (GymApiException ex) when (ex.Code is "already_cancelled" or "payroll_not_paid")
+                {
+                    changed = true;
+                    throw;
+                }
+            },
+            FinanceUi.Both(l => PayrollText.CancelPaymentMessage.Format(l, Money.Format(p.Currency, p.TotalToPay, l)))).ConfigureAwait(true);
+        if (done is { Warnings.Count: > 0 })
+        {
+            AccountingUi.Saved(Context, "", done.Warnings);
+        }
+
+        if (done is not null || changed)
+        {
+            await ReloadAsync(withMonths: true).ConfigureAwait(true);
+        }
+    }
+
     /// <summary>A1: how much of the person's debt this month's draft takes; empty goes back to what the salary covers.</summary>
     private async Task DebtAsync(PayrollLineDto line)
     {
@@ -494,6 +587,8 @@ public partial class PayrollPage : PageView
     private async void OnNoticesClick(object sender, RoutedEventArgs e) => await NoticesAsync().ConfigureAwait(true);
 
     private async void OnPayClick(object sender, RoutedEventArgs e) => await PayAsync().ConfigureAwait(true);
+
+    private async void OnCancelClick(object sender, RoutedEventArgs e) => await CancelAsync().ConfigureAwait(true);
 
     private async void OnExportClick(object sender, RoutedEventArgs e)
     {

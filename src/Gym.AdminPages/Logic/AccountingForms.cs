@@ -25,10 +25,10 @@ public sealed record VoucherInput(
 /// <summary>The forms of the accounting screens (A1): checks what was typed and builds the request.</summary>
 public static class AccountingForms
 {
-    /// <summary>What money goes out for, the most common first.</summary>
+    /// <summary>What money goes out for, the most common first (without the old "other payment": it is a withdrawal).</summary>
     public static IReadOnlyList<VoucherPurpose> PaymentPurposes { get; } =
     [
-        VoucherPurpose.SupplierPayment, VoucherPurpose.Expense, VoucherPurpose.StaffAdvance, VoucherPurpose.ManagementWithdrawal, VoucherPurpose.OtherPayment,
+        VoucherPurpose.SupplierPayment, VoucherPurpose.Expense, VoucherPurpose.StaffAdvance, VoucherPurpose.ManagementWithdrawal,
     ];
 
     /// <summary>What money comes in for, the most common first (sales and subscriptions need no voucher).</summary>

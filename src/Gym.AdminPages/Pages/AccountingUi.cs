@@ -113,9 +113,9 @@ internal static class AccountingUi
 
     /// <summary>
     /// "Cancel …?" with the reason to write. <paramref name="run"/> does it; the result is what it gave, or null when the
-    /// person changed their mind.
+    /// person changed their mind. <paramref name="message"/>: what it does, instead of the usual words.
     /// </summary>
-    public static async Task<T?> CancelAsync<T>(PageView page, LocalText title, LocalText button, Func<CancelRequest, Task<T>> run)
+    public static async Task<T?> CancelAsync<T>(PageView page, LocalText title, LocalText button, Func<CancelRequest, Task<T>> run, LocalText? message = null)
         where T : class
     {
         var context = page.Context;
@@ -125,7 +125,7 @@ internal static class AccountingUi
         await context.Ui.ShowDialogAsync(new DialogRequest
         {
             Title = title,
-            Message = AccountingUiText.CancelMessage,
+            Message = message ?? AccountingUiText.CancelMessage,
             Content = reason.Field,
             PrimaryText = button,
             SecondaryText = AccountingUiText.KeepIt,

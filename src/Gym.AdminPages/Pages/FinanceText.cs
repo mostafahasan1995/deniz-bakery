@@ -71,8 +71,8 @@ public static class FinanceText
     public static LocalText MonthWithStatus { get; } = new("{0} · {1}", "{0} · {1}");
 
     public static LocalText PaidMonthLocked { get; } = new(
-        "{0} is paid: its bonuses and deductions do not change any more.",
-        "رواتب {0} مدفوعة: لم تعد مكافآتها وخصوماتها تتغيّر.");
+        "{0} is paid: its bonuses and deductions do not change. To correct them, cancel the payment on the Payroll page.",
+        "رواتب {0} مدفوعة: لا تتغيّر مكافآتها وخصوماتها. لتصحيحها ألغِ الدفع من صفحة الرواتب.");
 
     public static LocalText HoursMinutes { get; } = new("{0} h {1} min", "{0} س {1} د");
 
@@ -89,8 +89,10 @@ public static class FinanceText
 public static class FinanceErrorText
 {
     public static LocalText PayrollPaid { get; } = new(
-        "This month's payroll is paid: it does not change any more.",
-        "رواتب هذا الشهر مدفوعة: لم تعد تتغيّر.");
+        "This month's payroll is paid. To change it, cancel the payment on the Payroll page first.",
+        "رواتب هذا الشهر مدفوعة. لتغييرها ألغِ الدفع من صفحة الرواتب أولًا.");
+
+    public static LocalText PayrollNotPaid { get; } = new("This month's payroll is not paid.", "رواتب هذا الشهر غير مدفوعة.");
 
     public static LocalText ExpenseFromPayroll { get; } = new(
         "This expense comes from a paid payroll: it changes only with the payroll.",
@@ -269,8 +271,8 @@ public static class PayAdjustmentsText
     public static LocalText HowTitle { get; } = new("How they are paid", "كيف تُدفع");
 
     public static LocalText HowText { get; } = new(
-        "Each entry goes into the payroll of its month: bonuses add to the net, deductions take from it. Once the month is paid, its entries stay as they are.",
-        "يدخل كل قيد في رواتب شهره: المكافآت تُضاف إلى الصافي والخصومات تُطرح منه. بعد دفع الشهر تبقى قيوده كما هي.");
+        "Each entry goes into the payroll of its month: bonuses add to the net, deductions take from it. Once the month is paid, its entries change only after its payment is cancelled.",
+        "يدخل كل قيد في رواتب شهره: المكافآت تُضاف إلى الصافي والخصومات تُطرح منه. بعد دفع الشهر لا تتغيّر قيوده إلا بعد إلغاء دفعه.");
 }
 
 public static class PayrollText
@@ -286,6 +288,35 @@ public static class PayrollText
     public static LocalText TotalToPay { get; } = new("To pay out", "المدفوع فعليًا");
 
     public static LocalText CsvDebt { get; } = new("Taken for debt", "المخصوم للدَّين");
+
+    // What is deducted above the salary: he gets 0 and owes the rest, which the next payroll takes.
+
+    public static LocalText CarriedOver { get; } = new("Carried to next month", "مُرحَّل إلى الشهر القادم");
+
+    /// <summary>0 = the amount.</summary>
+    public static LocalText CarriedOverDetail { get; } = new(
+        "The deductions are above the salary by {0}. It is carried to next month as a debt.",
+        "الخصومات أعلى من الراتب بمقدار {0}، ويُرحَّل إلى الشهر القادم كدَين.");
+
+    // Cancelling a payment: the month is a draft again.
+
+    public static LocalText CancelPayment { get; } = new("Cancel the payment", "إلغاء الدفع");
+
+    /// <summary>0 = the month.</summary>
+    public static LocalText CancelPaymentTitle { get; } = new("Cancel the payment of {0}?", "إلغاء دفع رواتب {0}؟");
+
+    /// <summary>0 = the cash paid out.</summary>
+    public static LocalText CancelPaymentMessage { get; } = new(
+        "The cash paid out ({0}) goes back into its box, the debts are as they were before, and the month is a draft again: correct it, then pay it again. The cancelled payment stays on record. Write why.",
+        "يعود المبلغ المدفوع ({0}) إلى صندوقه، وتعود الديون كما كانت، ويرجع الشهر مسودة: صحّحه ثم ادفعه من جديد. ويبقى الدفع الملغى محفوظًا في السجل. اكتب السبب.");
+
+    /// <summary>0 = the day it was paid, 1 = who paid it, 2 = "Cancelled on … by …: why".</summary>
+    public static LocalText CancelledPayment { get; } = new("Payment of {0} by {1}. {2}", "دفع بتاريخ {0} من قبل {1}. {2}");
+
+    /// <summary>0 = the salary cost, 1 = the cash paid out, 2 = taken for debts, 3 = carried over.</summary>
+    public static LocalText CancelledAmounts { get; } = new(
+        "Net {0} · paid out {1} · taken for debts {2} · carried over {3}",
+        "الصافي {0} · المدفوع فعليًا {1} · المخصوم للديون {2} · المُرحَّل {3}");
 
     /// <summary>0 = what the person owes.</summary>
     public static LocalText DebtOwed { get; } = new("Owes: {0}. Press to change what is taken.", "عليه: {0}. اضغط لتغيير المخصوم.");
@@ -315,8 +346,8 @@ public static class PayrollText
         "مسودة: تتغيّر مع كل تصحيح حتى تحدّدها كمدفوعة.");
 
     public static LocalText PaidHint { get; } = new(
-        "Paid on {0} by {1} · recorded as a Salaries expense. It does not change any more.",
-        "دُفعت بتاريخ {0} من قبل {1} · سُجّلت كمصروف رواتب، ولم تعد تتغيّر.");
+        "Paid on {0} by {1} · recorded as a Salaries expense. To correct it, cancel the payment while its month is open.",
+        "دُفعت بتاريخ {0} من قبل {1} · سُجّلت كمصروف رواتب. لتصحيحها ألغِ الدفع ما دام شهره مفتوحًا.");
 
     public static LocalText AmountsInUsd { get; } = new("Amounts in US dollars", "المبالغ بالدولار الأمريكي");
 
@@ -361,8 +392,8 @@ public static class PayrollText
     public static LocalText PayTitle { get; } = new("Mark {0} as paid?", "تحديد رواتب {0} كمدفوعة؟");
 
     public static LocalText PayMessage { get; } = new(
-        "Net {0} for {1} staff. It is recorded as one expense in the Salaries category on the date below. A paid month never changes: its bonuses, deductions and corrections stay as they are.",
-        "الصافي {0} لـ{1} موظفين. يُسجَّل كمصروف واحد في فئة الرواتب بالتاريخ أدناه. الشهر المدفوع لا يتغيّر أبدًا: تبقى مكافآته وخصوماته وتصحيحاته كما هي.");
+        "Net {0} for {1} staff. It is recorded as one expense in the Salaries category on the date below. A paid month changes only after its payment is cancelled.",
+        "الصافي {0} لـ{1} موظفين. يُسجَّل كمصروف واحد في فئة الرواتب بالتاريخ أدناه. الشهر المدفوع لا يتغيّر إلا بعد إلغاء دفعه.");
 
     public static LocalText PaidOnLabel { get; } = new("Paid on", "تاريخ الدفع");
 
@@ -598,7 +629,17 @@ public static class ProfitText
 
     public static LocalText ExpensesByCategory { get; } = new("Expenses by category", "المصاريف حسب الفئة");
 
-    public static LocalText Formula { get; } = new("Revenue − purchases − expenses = profit", "الإيرادات − المشتريات − المصاريف = الربح");
+    public static LocalText Formula { get; } = new(
+        "Revenue − purchases − expenses ± cash differences = profit", "الإيرادات − المشتريات − المصاريف ± فروقات الصندوق = الربح");
+
+    /// <summary>What the counts of the boxes found less (−) or more (+) than there should be.</summary>
+    public static LocalText CashDifferences { get; } = new("Cash differences", "فروقات الصندوق");
+
+    /// <summary>0 = the amount.</summary>
+    public static LocalText WithdrawalsNote { get; } = new(
+        "Management's own withdrawals: {0} (not part of the profit).", "سحوبات خاصة للإدارة: {0} (ليست ضمن الربح).");
+
+    public static LocalText Withdrawals { get; } = new("Management's own withdrawals (not part of the profit)", "سحوبات خاصة للإدارة (ليست ضمن الربح)");
 
     /// <summary>A1, 0 = the amount.</summary>
     public static LocalText RefundsNote { get; } = new("Refunds of {0} are already taken off the revenue.", "المسترجعات {0} محسومة من الإيرادات.");

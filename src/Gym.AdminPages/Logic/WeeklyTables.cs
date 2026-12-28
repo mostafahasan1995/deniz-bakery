@@ -96,6 +96,13 @@ public static class WeeklyTables
         return report.Week.Purchases != 0m || report.PreviousWeek.Purchases != 0m;
     }
 
+    /// <summary>A count of a box found a difference in either week: it changes the profit too.</summary>
+    public static bool HasCashDifferences(WeeklyReportDto report)
+    {
+        ArgumentNullException.ThrowIfNull(report);
+        return report.Week.CashDifferences != 0m || report.PreviousWeek.CashDifferences != 0m;
+    }
+
     /// <summary>"+2" or "-1" (pieces), kept left to right.</summary>
     public static string DifferenceText(decimal difference) =>
         (difference > 0 ? "+" : "") + difference.ToString("0.###", CultureInfo.InvariantCulture);
@@ -131,6 +138,9 @@ public static class WeeklyTables
             Line(new WeekLine(ProfitText.Revenue.For(language), report.Week.Revenue, report.PreviousWeek.Revenue)),
             Line(new WeekLine(ProfitText.Expenses.For(language), report.Week.Expenses, report.PreviousWeek.Expenses)),
             .. HasPurchases(report) ? [Line(new WeekLine(ProfitText.Purchases.For(language), report.Week.Purchases, report.PreviousWeek.Purchases))] : Array.Empty<IReadOnlyList<ReportCell>>(),
+            .. HasCashDifferences(report)
+                ? [Line(new WeekLine(ProfitText.CashDifferences.For(language), report.Week.CashDifferences, report.PreviousWeek.CashDifferences))]
+                : Array.Empty<IReadOnlyList<ReportCell>>(),
             Line(new WeekLine(ProfitTables.ProfitLabel(report.Week.Profit).For(language), report.Week.Profit, report.PreviousWeek.Profit)),
         ];
         var countRows = report.CountDifferences
@@ -167,6 +177,7 @@ public static class WeeklyTables
                 Total(ProfitText.Revenue, report.Week.Revenue, currency, language),
                 Total(ProfitText.Expenses, report.Week.Expenses, currency, language),
                 .. HasPurchases(report) ? [Total(ProfitText.Purchases, report.Week.Purchases, currency, language)] : Array.Empty<ReportTotal>(),
+                .. HasCashDifferences(report) ? [Total(ProfitText.CashDifferences, report.Week.CashDifferences, currency, language)] : Array.Empty<ReportTotal>(),
                 Total(ProfitTables.ProfitLabel(report.Week.Profit), report.Week.Profit, currency, language),
                 Total(WeeklyText.RevenueBefore, report.PreviousWeek.Revenue, currency, language),
                 Total(WeeklyText.ExpensesBefore, report.PreviousWeek.Expenses, currency, language),

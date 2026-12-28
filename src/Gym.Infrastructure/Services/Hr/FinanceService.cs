@@ -133,12 +133,14 @@ public sealed class FinanceService(GymDbContext db, GymClock clock, SettingsServ
             .ToList();
         var categories = await db.ExpenseCategories.AsNoTracking().ToDictionaryAsync(c => c.Id, ct);
         var spent = (await db.Expenses.AsNoTracking().Where(x => x.Date >= from && x.Date <= to).ToListAsync(ct))
-            .Select(x => (x.CategoryId, x.Date, Value: money.Amount(x.Currency, x.Amount, x.ExchangeRate, x.Date, x.CreatedAt)))
+            .Select(x => (x.CategoryId, x.Date, Value: money.Amount(x.Currency, x.Cost, x.ExchangeRate, x.Date, x.CreatedAt)))
             .ToList();
 
         // A1: refunds lower the revenue of the day they are made; purchases are a cost on the bill's day, paid or not.
         var refunds = await RefundService.ValuesAsync(db, from, to, money, ct);
         var purchases = await PurchaseService.CostsAsync(db, from, to, money, ct);
+        var differences = await CashDifferences.ValuesAsync(db, clock, from, to, money, ct);
+        decimal Counted(DateOnly a, DateOnly b) => differences.Where(d => d.Day >= a && d.Day <= b).Sum(d => d.Value);
         decimal Back(SubscriptionKind? kind, DateOnly a, DateOnly b) => refunds.Where(r => r.Kind == kind && r.Day >= a && r.Day <= b).Sum(r => r.Value);
         decimal Refunds(DateOnly a, DateOnly b) => refunds.Where(r => r.Day >= a && r.Day <= b).Sum(r => r.Value);
         decimal Bought(DateOnly a, DateOnly b) => purchases.Where(p => p.Date >= a && p.Date <= b).Sum(p => p.Value);
@@ -159,13 +161,13 @@ public sealed class FinanceService(GymDbContext db, GymClock clock, SettingsServ
             var b = monthEnd > to ? to : monthEnd;
             months.Add(new ProfitMonthDto(
                 month.Year, month.Month, Paid(SubscriptionKind.Membership, a, b), Paid(SubscriptionKind.PrivateTraining, a, b), CafeteriaIn(a, b),
-                spent.Where(x => x.Date >= a && x.Date <= b).Sum(x => x.Value), Bought(a, b), Refunds(a, b)));
+                spent.Where(x => x.Date >= a && x.Date <= b).Sum(x => x.Value), Bought(a, b), Refunds(a, b), Counted(a, b)));
         }
 
         return new ProfitReportDto(
             from, to, target, Paid(SubscriptionKind.Membership, from, to), Paid(SubscriptionKind.PrivateTraining, from, to), CafeteriaIn(from, to), byCategory, months,
             Bought(from, to), Refunds(from, to), await new WarehouseService(db, clock).StockValueAsync(money, ct),
-            await SectionReportService.RawMaterialsAsync(db, from, to, money, ct));
+            await SectionReportService.RawMaterialsAsync(db, from, to, money, ct), Counted(from, to), await VoucherService.WithdrawalsAsync(db, from, to, money, ct));
     }
 
     private async Task ApplyAsync(Expense expense, SaveExpenseRequest request, CancellationToken ct)
@@ -221,7 +223,7 @@ public sealed class FinanceService(GymDbContext db, GymClock clock, SettingsServ
 
     private static IQueryable<ExpenseRow> Project(IQueryable<Expense> query) =>
         query.Select(x => new ExpenseRow(
-            x.Id, x.CategoryId, x.Category!.NameEn, x.Category!.NameAr, x.Date, x.Amount, x.Currency, x.Note, x.CreatedById, x.CreatedAt, x.PayrollRunId, x.PaymentMethodId, x.SectionId, x.CashBoxId, x.VoucherId,
+            x.Id, x.CategoryId, x.Category!.NameEn, x.Category!.NameAr, x.Date, x.Amount - x.Credit, x.Currency, x.Note, x.CreatedById, x.CreatedAt, x.PayrollRunId, x.PaymentMethodId, x.SectionId, x.CashBoxId, x.VoucherId,
             x.ExchangeRate));
 
     private async Task<List<ExpenseDto>> WithPayrollMonthsAsync(List<ExpenseRow> rows, CancellationToken ct)

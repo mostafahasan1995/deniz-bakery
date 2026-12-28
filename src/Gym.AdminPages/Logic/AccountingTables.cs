@@ -313,11 +313,11 @@ public static class AccountingTables
     {
         ArgumentNullException.ThrowIfNull(report);
         ReportCell Amount(decimal value) => ReportTables.MoneyCell(value, report.Currency, language);
-        IReadOnlyList<ReportCell> Line(string name, decimal subscriptions, decimal training, decimal sales, decimal purchases, decimal goodsMoved, decimal salaries, decimal expenses, decimal profit) =>
-            Row(ReportTables.TextCell(name), Amount(subscriptions), Amount(training), Amount(sales), Amount(purchases), Amount(goodsMoved), Amount(salaries), Amount(expenses), Amount(profit));
+        IReadOnlyList<ReportCell> Line(string name, decimal subscriptions, decimal training, decimal sales, decimal purchases, decimal goodsMoved, decimal salaries, decimal expenses, decimal differences, decimal profit) =>
+            Row(ReportTables.TextCell(name), Amount(subscriptions), Amount(training), Amount(sales), Amount(purchases), Amount(goodsMoved), Amount(salaries), Amount(expenses), Amount(differences), Amount(profit));
 
         var rows = report.Sections
-            .Select(s => Line(Name(s.NameEn, s.NameAr, language), s.Subscriptions, s.PrivateTraining, s.Sales, s.Purchases, s.GoodsMoved, s.Salaries, s.Expenses, s.Profit))
+            .Select(s => Line(Name(s.NameEn, s.NameAr, language), s.Subscriptions, s.PrivateTraining, s.Sales, s.Purchases, s.GoodsMoved, s.Salaries, s.Expenses, s.CashDifferences, s.Profit))
             .ToList();
         rows.Add(Line(
             AccountingText.WholeGym.For(language),
@@ -328,6 +328,7 @@ public static class AccountingTables
             report.Sections.Sum(s => s.GoodsMoved),
             report.Salaries,
             report.Expenses,
+            report.CashDifferences,
             report.Profit));
         var totals = new List<ReportTotal>
         {
@@ -336,9 +337,15 @@ public static class AccountingTables
             Total(AccountingText.UnassignedPurchases, report.UnassignedPurchases, report.Currency, language),
             Total(AccountingText.Salaries, report.Salaries, report.Currency, language),
             Total(ProfitText.Expenses, report.Expenses, report.Currency, language),
+            Total(ProfitText.CashDifferences, report.CashDifferences, report.Currency, language),
             Total(SectionProfitText.Net, report.Profit, report.Currency, language),
             Total(AccountingText.StockValueNote, report.StockValue, report.Currency, language),
         };
+        if (report.Withdrawals != 0)
+        {
+            totals.Add(Total(AccountingText.WithdrawalsNote, report.Withdrawals, report.Currency, language));
+        }
+
         if (report.RawMaterialsExpenses != 0)
         {
             totals.Add(Total(AccountingText.RawMaterialsNote, report.RawMaterialsExpenses, report.Currency, language));
@@ -363,6 +370,7 @@ public static class AccountingTables
                         MoneyColumn(SectionProfitText.GoodsMoved, language),
                         MoneyColumn(AccountingText.Salaries, language),
                         MoneyColumn(ProfitText.Expenses, language),
+                        MoneyColumn(ProfitText.CashDifferences, language),
                         MoneyColumn(SectionProfitText.Net, language),
                     ],
                     rows),

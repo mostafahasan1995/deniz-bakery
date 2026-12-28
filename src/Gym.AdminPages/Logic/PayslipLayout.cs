@@ -38,7 +38,12 @@ public sealed record PayslipDocument(
     IReadOnlyList<PayslipDetail> Details,
     IReadOnlyList<string> Notes,
     PayslipRow? DebtTaken = null,
-    PayslipRow? ToPay = null);
+    PayslipRow? ToPay = null,
+    PayslipRow? CarriedOver = null)
+{
+    /// <summary>The last lines: the net; with a debt or a net below zero also what is taken, what is carried over and what is paid out.</summary>
+    public IReadOnlyList<PayslipRow> Closing => new[] { Net, DebtTaken, CarriedOver, ToPay }.OfType<PayslipRow>().ToList();
+}
 
 /// <summary>
 /// Builds the payslip from the server's <see cref="PayslipDto"/>: earnings (base salary prorated, allowance, overtime,
@@ -155,7 +160,10 @@ public static class PayslipLayout
             Details(slip, language),
             notes,
             line.DebtDeduction == 0m ? null : new PayslipRow(PayrollText.CsvDebt.For(language), "", Amount(-line.DebtDeduction), PayslipRowKind.Subtotal),
-            line.DebtDeduction == 0m ? null : new PayslipRow(PayrollText.TotalToPay.For(language), "", Amount(line.ToPay), PayslipRowKind.Net));
+            line.DebtDeduction == 0m && line.CarriedOver == 0m
+                ? null
+                : new PayslipRow(PayrollText.TotalToPay.For(language), "", Amount(line.ToPay), PayslipRowKind.Net),
+            line.CarriedOver == 0m ? null : new PayslipRow(PayrollText.CarriedOver.For(language), "", Amount(line.CarriedOver), PayslipRowKind.Subtotal));
     }
 
     /// <summary>The items behind the amounts, by date: bonuses and deductions, penalty deductions, unjustified absences, unpaid leave, paid overtime.</summary>

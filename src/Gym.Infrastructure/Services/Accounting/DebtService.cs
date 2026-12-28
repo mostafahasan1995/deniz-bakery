@@ -65,6 +65,7 @@ public sealed class DebtService(GymDbContext db, GymClock clock)
                 ? (person.Name, person.Phone)
                 : throw PersonNotFound(personId!.Value);
         var rows = await db.DebtMovements.AsNoTracking().Where(d => d.StaffId == staffId && d.PersonId == personId).OrderBy(d => d.Id).ToListAsync(ct);
+        var payrolls = rows.Where(d => d.PayrollRunId is not null).ToDictionary(d => d.Id, d => d.PayrollRunId);
         var (opening, closing, entries) = AccountStatementRules.Build(
             rows.Select(d => new AccountEntryDto(
                 d.Date, d.At, d.Kind, d.Currency, d.Amount, 0,
@@ -72,7 +73,7 @@ public sealed class DebtService(GymDbContext db, GymClock clock)
                 {
                     AccountEntryKind.SaleOnAccount => d.SaleId,
                     AccountEntryKind.Refund => d.RefundId,
-                    AccountEntryKind.PayrollDeduction => d.PayrollRunId,
+                    AccountEntryKind.PayrollDeduction or AccountEntryKind.PayrollCarriedOver => d.PayrollRunId ?? payrolls.GetValueOrDefault(d.ReversesId ?? 0),
                     _ => d.VoucherId,
                 },
                 d.Number, d.Note)),
@@ -129,6 +130,43 @@ public sealed class DebtService(GymDbContext db, GymClock clock)
                 Note = FormattableString.Invariant($"{run.Month:D2}/{run.Year}"),
             });
             left -= part;
+        }
+    }
+
+    /// <summary>More was deducted than earned: he owes the rest, in the payroll's currency (debtor against salaries); the next payroll takes it.</summary>
+    internal void CarryOver(int staffId, decimal amount, PayrollRun run) => db.DebtMovements.Add(new DebtMovement
+    {
+        StaffId = staffId,
+        Date = run.PaidOn,
+        At = clock.UtcNow,
+        Kind = AccountEntryKind.PayrollCarriedOver,
+        Currency = run.Currency,
+        Amount = amount,
+        PayrollRunId = run.Id,
+        Note = FormattableString.Invariant($"{run.Month:D2}/{run.Year}"),
+    });
+
+    /// <summary>
+    /// A cancelled payroll gives back what it took of the debts and takes back what it carried over, today. The new rows name what
+    /// they reverse, not the payroll: a payroll takes a debt once per person and currency (<c>ux_debt_movements_payroll</c>).
+    /// </summary>
+    internal async Task ReversePayrollAsync(int runId, string reason, CancellationToken ct)
+    {
+        foreach (var debt in await db.DebtMovements.AsNoTracking().Where(d => d.PayrollRunId == runId).OrderBy(d => d.Id).ToListAsync(ct))
+        {
+            db.DebtMovements.Add(new DebtMovement
+            {
+                StaffId = debt.StaffId,
+                PersonId = debt.PersonId,
+                Date = clock.Today,
+                At = clock.UtcNow,
+                Kind = debt.Kind,
+                Currency = debt.Currency,
+                Amount = -debt.Amount,
+                Number = debt.Number,
+                Note = reason,
+                ReversesId = debt.Id,
+            });
         }
     }
 

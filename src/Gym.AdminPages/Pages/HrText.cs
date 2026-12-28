@@ -287,8 +287,8 @@ public static class HrText
 public static class HrErrors
 {
     public static LocalText PayrollPaid { get; } = new(
-        "That month's payroll is already paid; paid months never change. Pick a later month.",
-        "رواتب ذلك الشهر مدفوعة، والأشهر المدفوعة لا تتغيّر. اختر شهرًا لاحقًا.");
+        "That month's payroll is already paid. Pick a later month, or cancel its payment first.",
+        "رواتب ذلك الشهر مدفوعة. اختر شهرًا لاحقًا، أو ألغِ دفعه أولًا.");
 
     public static LocalText InvalidTerms { get; } = new(
         "Check the salary, the monthly hours, the overtime multiplier and the leave days.",

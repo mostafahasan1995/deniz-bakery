@@ -253,6 +253,8 @@ internal static class HrEndpoints
             .RequirePermission(PermissionNames.FinancePayroll);
         payroll.MapPost("/{year:int}/{month:int}/pay", (int year, int month, PayPayrollRequest request, ClaimsPrincipal user, PayrollService service, CancellationToken ct) =>
             service.PayAsync(year, month, request, user.StaffId(), ct)).RequirePermission(PermissionNames.FinancePayroll);
+        payroll.MapPost("/{year:int}/{month:int}/cancel", (int year, int month, CancelPayrollRequest request, ClaimsPrincipal user, PayrollService service, CancellationToken ct) =>
+            service.CancelAsync(year, month, request, user.StaffId(), ct)).RequirePermission(PermissionNames.FinancePayroll);
         payroll.MapPut("/{year:int}/{month:int}/debts/{staffId:int}", (int year, int month, int staffId, SetPayrollDebtRequest request, PayrollService service, CancellationToken ct) =>
             service.SetDebtAsync(year, month, staffId, request, ct)).RequirePermission(PermissionNames.FinancePayroll);
         payroll.MapGet("/{year:int}/{month:int}/staff/{staffId:int}", (int year, int month, int staffId, PayrollService service, CancellationToken ct) =>

@@ -135,6 +135,23 @@ public sealed class AccountingAuditTests
         Assert.All(document.Tables[0].Rows, r => Assert.Equal(4, r.Count));
     }
 
+    /// <summary>By hand: 470 − 200 − 3 = 267, the week before 400 + 1 = 401.</summary>
+    [Fact]
+    public void The_weekly_report_shows_the_cash_differences_that_change_its_profit()
+    {
+        var report = new WeeklyReportDto(
+            Currency.Usd,
+            DayOfWeek.Saturday,
+            new WeekFiguresDto(new DateOnly(2026, 12, 5), new DateOnly(2026, 12, 11), 300m, 50m, 120m, [new(5, "Rent", "إيجار", 1, 200m)], CashDifferences: -3m),
+            new WeekFiguresDto(new DateOnly(2026, 11, 28), new DateOnly(2026, 12, 4), 250m, 50m, 100m, [], CashDifferences: 1m),
+            []);
+        var document = WeeklyTables.Build(report, AppLanguage.English);
+
+        Assert.Equal(["470.00", "200.00", "-3.00", "267.00"], document.Totals.Take(4).Select(t => t.Raw));
+        Assert.Equal(["470.00", "200.00", "-3.00", "267.00"], document.Tables[0].Rows.Select(r => r[1].Raw));
+        Assert.Equal(["400.00", "0.00", "1.00", "401.00"], document.Tables[0].Rows.Select(r => r[2].Raw));
+    }
+
     [Fact]
     public void Reports_and_the_chart_show_what_was_given_back()
     {

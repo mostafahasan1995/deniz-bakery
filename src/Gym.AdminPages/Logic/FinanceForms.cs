@@ -97,6 +97,7 @@ public static class FinanceForms
     public static LocalText? ErrorFor(string? code) => code switch
     {
         "payroll_paid" => FinanceErrorText.PayrollPaid,
+        "payroll_not_paid" => FinanceErrorText.PayrollNotPaid,
         "expense_from_payroll" => FinanceErrorText.ExpenseFromPayroll,
         "reason_required" => FinanceErrorText.ReasonRequired,
         "deduction_required" => FinanceErrorText.DeductionRequired,

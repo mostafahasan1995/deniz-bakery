@@ -119,6 +119,11 @@ public static class AccountingUiText
 
     /// <summary>0 = the name, 1 = the credit.</summary>
     public static LocalText WarnOverpaid { get; } = new("Saved. {0}: paid more than owed, {1} stays as credit.", "تم الحفظ. {0}: دُفع أكثر من المطلوب، ويبقى رصيد {1}.");
+
+    /// <summary>0 = the name, 1 = the credit.</summary>
+    public static LocalText WarnCarriedDebtSettled { get; } = new(
+        "Cancelled. A later payroll already took what was carried over for {0}: the gym now owes {1} to this person. Add it as a bonus or cancel that payroll too.",
+        "تم الإلغاء. راتب لاحق خصم المبلغ المُرحَّل على {0}: أصبح لهذا الشخص رصيد {1} على النادي. أضفه كمكافأة أو ألغِ دفع ذلك الراتب أيضًا.");
 }
 
 /// <summary>Cash boxes: balances, statement, transfer, opening balance, counts and handovers.</summary>
@@ -210,9 +215,11 @@ public static class VouchersText
 
     public static LocalText StaffAdvance { get; } = new("Staff advance", "سلفة لموظف");
 
-    public static LocalText Withdrawal { get; } = new("Management withdrawal", "سحب للإدارة");
+    public static LocalText Withdrawal { get; } = new("Management's own withdrawal", "سحب خاص للإدارة");
 
-    public static LocalText OtherPayment { get; } = new("Other payment", "دفعة أخرى");
+    /// <summary>Under the form when it is a withdrawal.</summary>
+    public static LocalText WithdrawalHint { get; } = new(
+        "For the management itself. Rent and other costs are entered as an expense.", "للإدارة نفسها. الإيجار وباقي التكاليف تُسجَّل كمصروف.");
 
     public static LocalText DebtPayment { get; } = new("Debt payment", "تسديد دين");
 
@@ -286,8 +293,7 @@ public static class VouchersText
         VoucherPurpose.SupplierPayment => SupplierPayment,
         VoucherPurpose.Expense => Expense,
         VoucherPurpose.StaffAdvance => StaffAdvance,
-        VoucherPurpose.ManagementWithdrawal => Withdrawal,
-        VoucherPurpose.OtherPayment => OtherPayment,
+        VoucherPurpose.ManagementWithdrawal or VoucherPurpose.OtherPayment => Withdrawal, // the old "other payment" is one too
         VoucherPurpose.DebtPayment => DebtPayment,
         VoucherPurpose.SupplierRefund => SupplierRefund,
         VoucherPurpose.ManagementDeposit => Deposit,
@@ -358,8 +364,8 @@ public static class DebtsText
 public static class SectionProfitText
 {
     public static LocalText Hint { get; } = new(
-        "Net = revenue − purchases − goods from other sections − salaries − expenses. A bill counts on its date, paid or not.",
-        "الصافي = الإيرادات − المشتريات − بضاعة من أقسام أخرى − الرواتب − المصاريف. تُحسب الفاتورة بتاريخها، دُفعت أو لم تُدفع.");
+        "Net = revenue − purchases − goods from other sections − salaries − expenses ± cash differences. A bill counts on its date, paid or not.",
+        "الصافي = الإيرادات − المشتريات − بضاعة من أقسام أخرى − الرواتب − المصاريف ± فروقات الصندوق. تُحسب الفاتورة بتاريخها، دُفعت أو لم تُدفع.");
 
     /// <summary>The cost of the goods a section got from other sections; below zero: it gave more than it got.</summary>
     public static LocalText GoodsMoved { get; } = new("Goods moved", "بضاعة منقولة");

@@ -114,6 +114,8 @@ public sealed partial class GymDbContext : DbContext
 
     public DbSet<PayrollRun> PayrollRuns => Set<PayrollRun>();
 
+    public DbSet<CancelledPayroll> CancelledPayrolls => Set<CancelledPayroll>();
+
     public DbSet<PayrollLine> PayrollLines => Set<PayrollLine>();
 
     public DbSet<ExpenseCategory> ExpenseCategories => Set<ExpenseCategory>();

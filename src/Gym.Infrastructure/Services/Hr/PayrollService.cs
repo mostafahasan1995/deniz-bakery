@@ -4,7 +4,8 @@ namespace Gym.Infrastructure.Services;
 
 /// <summary>
 /// Penalties, one-off bonuses and deductions, and the monthly payroll (H1). A month's draft is computed from the data each
-/// time it is read; "Paid" freezes its lines and records one Salaries expense; a paid month never changes. The system
+/// time it is read; "Paid" freezes its lines and records one Salaries expense; a paid month does not change, only its whole
+/// payment can be cancelled: then it is a draft again. The system
 /// suggests the next penalty step and reminds; the manager records every step. A deduction by days is worth the days ×
 /// the day's pay of that month's payroll (valued with the draft, kept when the month is paid); a paid month refuses
 /// deductions dated in it. Server only, Admin only.
@@ -218,19 +219,19 @@ public sealed class PayrollService(GymDbContext db, GymClock clock, SettingsServ
 
     // Payroll
 
-    /// <summary>The paid months and the drafts of the last 3 months, newest first.</summary>
+    /// <summary>The paid months and the drafts of the last 3 months and of every cancelled payment, newest first.</summary>
     public async Task<IReadOnlyList<PayrollSummaryDto>> ListAsync(CancellationToken ct = default)
     {
         var runs = await db.PayrollRuns.AsNoTracking().Include(r => r.Lines).ToListAsync(ct);
         var names = await NamesAsync(ct);
         var summaries = runs.Select(r => ToDto(r, names)).Select(Summary).ToList();
-        for (var back = 0; back < 3; back++)
+        var drafts = (await db.CancelledPayrolls.AsNoTracking().Select(r => new { r.Year, r.Month }).ToListAsync(ct))
+            .Select(r => (r.Year, r.Month))
+            .Concat(Enumerable.Range(0, 3).Select(back => clock.Today.AddMonths(-back)).Select(m => (m.Year, m.Month)))
+            .Distinct();
+        foreach (var (year, month) in drafts.Where(m => !runs.Any(r => (r.Year, r.Month) == m)))
         {
-            var month = clock.Today.AddMonths(-back);
-            if (!runs.Any(r => r.Year == month.Year && r.Month == month.Month))
-            {
-                summaries.Add(Summary(await DraftAsync(month.Year, month.Month, ct)));
-            }
+            summaries.Add(Summary(await DraftAsync(year, month, ct)));
         }
 
         return summaries.OrderByDescending(s => s.Year).ThenByDescending(s => s.Month).ToList();
@@ -241,7 +242,10 @@ public sealed class PayrollService(GymDbContext db, GymClock clock, SettingsServ
     {
         PayrollRules.Month(year, month);
         var run = await db.PayrollRuns.AsNoTracking().Include(r => r.Lines).FirstOrDefaultAsync(r => r.Year == year && r.Month == month, ct);
-        return run is not null ? ToDto(run, await NamesAsync(ct)) : await DraftAsync(year, month, ct);
+        var cancelled = await db.CancelledPayrolls.AsNoTracking().Where(r => r.Year == year && r.Month == month).OrderByDescending(r => r.RunId).ToListAsync(ct);
+        var names = await NamesAsync(ct);
+        var payroll = run is not null ? ToDto(run, names) : await DraftAsync(year, month, ct);
+        return payroll with { Cancelled = cancelled.Select(r => ToCancelledDto(r, names)).ToList() };
     }
 
     /// <summary>"Paid": freezes the month's lines and records them as one Salaries expense (409 <c>payroll_paid</c> when already paid).</summary>
@@ -295,7 +299,8 @@ public sealed class PayrollService(GymDbContext db, GymClock clock, SettingsServ
         {
             CategoryId = salaries.Id,
             Date = paidOn,
-            Amount = draft.TotalNet,
+            Amount = Math.Max(0, draft.TotalNet),
+            Credit = Math.Max(0, -draft.TotalNet), // together they owe more than they earned
             Currency = draft.Currency,
             Note = string.Create(System.Globalization.CultureInfo.InvariantCulture, $"Payroll {month:D2}/{year}"),
             ExchangeRate = await new CashBook(db, clock).RateOnAsync(paidOn, ct),
@@ -315,7 +320,8 @@ public sealed class PayrollService(GymDbContext db, GymClock clock, SettingsServ
 
     /// <summary>
     /// A1: the cash leaves the box (the net less what is taken for debts), and each debt goes down by its part. The salary
-    /// cost stays the whole net.
+    /// cost stays the whole net. Whose net is below 0 gets nothing and owes it: debtor against salaries, so the cost is lower
+    /// by it now and the next payroll, which takes it, costs what it earned.
     /// </summary>
     private async Task PayOutAsync(PayrollRun run, PayrollDto draft, Expense expense, CashBox? box, CancellationToken ct)
     {
@@ -327,12 +333,92 @@ public sealed class PayrollService(GymDbContext db, GymClock clock, SettingsServ
             debts.SettleByPayroll(line.StaffId, line.Debt!, line.DebtDeduction, run, run.PaidOn, rate);
         }
 
+        foreach (var line in draft.Lines.Where(l => l.CarriedOver > 0))
+        {
+            debts.CarryOver(line.StaffId, line.CarriedOver, run);
+        }
+
         if (box is not null && draft.TotalToPay > 0)
         {
             var movement = await book.AddAsync(box.Id, CashMovementType.Payroll, draft.Currency, -draft.TotalToPay, run.PaidById, run.PaidOn, note: expense.Note, ct: ct);
             movement.PayrollRunId = run.Id;
             movement.ExpenseId = expense.Id;
         }
+    }
+
+    /// <summary>
+    /// Cancels a month's payment while the month of its pay day is open: the cash goes back into the box, the debts taken are
+    /// owed again, what was carried over is not owed any more and the Salaries expense is gone. The month is a draft again; the
+    /// payment stays for the record with who, when and why. A later payroll that already took the carried debt stays as it is:
+    /// the staff member then has a credit, and the answer warns about it.
+    /// </summary>
+    public async Task<AccountingResult<PayrollDto>> CancelAsync(int year, int month, CancelPayrollRequest request, int byId, CancellationToken ct = default)
+    {
+        ArgumentNullException.ThrowIfNull(request);
+        PayrollRules.Month(year, month);
+        await using var transaction = await Transactions.BeginAsync(db, ct);
+
+        // Two people at once: the second one waits here and then finds it cancelled.
+        await db.Database.ExecuteSqlAsync($"SELECT 1 FROM payroll_runs WHERE year = {year} AND month = {month} FOR UPDATE", ct);
+        var run = await db.PayrollRuns.Include(r => r.Lines)
+            .FirstOrDefaultAsync(r => r.Year == year && r.Month == month && (request.RunId == null || r.Id == request.RunId), ct);
+        if (run is null)
+        {
+            throw await db.CancelledPayrolls.AnyAsync(r => r.Year == year && r.Month == month && (request.RunId == null || r.RunId == request.RunId), ct)
+                ? new ConflictException("already_cancelled", "This payment was already cancelled.")
+                : new ConflictException("payroll_not_paid", "This month's payroll is not paid.");
+        }
+
+        await MonthGuard.EnsureOpenAsync(db, ct, run.PaidOn, clock.Today);
+        var was = ToDto(run, await NamesAsync(ct));
+        var record = new CancelledPayroll
+        {
+            RunId = run.Id,
+            Year = year,
+            Month = month,
+            Currency = run.Currency,
+            PaidOn = run.PaidOn,
+            PaidAt = run.PaidAt,
+            PaidById = run.PaidById,
+            Note = run.Note,
+            TotalNet = was.TotalNet,
+            PaidOut = was.TotalToPay,
+            DebtDeductions = was.TotalDebtDeductions,
+            CarriedOver = was.TotalCarriedOver,
+            Lines = JsonSerializer.Serialize(run.Lines, GymJson.Options),
+        };
+        CancelRules.Cancel(record, request.Reason, byId, clock.UtcNow);
+        db.CancelledPayrolls.Add(record);
+        var book = new CashBook(db, clock);
+        var paidOut = db.CashMovements.Where(m => m.PayrollRunId == run.Id);
+        var boxes = await paidOut.Where(m => m.ReversesId == null).Select(m => m.CashBoxId).Distinct().ToListAsync(ct);
+        await book.ReverseAsync(paidOut, byId, record.CancelReason!, ct: ct);
+        await new DebtService(db, clock).ReversePayrollAsync(run.Id, record.CancelReason!, ct);
+        if (run.ExpenseId is { } expenseId && await db.Expenses.FindAsync([expenseId], ct) is { } expense)
+        {
+            db.Expenses.Remove(expense);
+        }
+
+        db.PayrollRuns.Remove(run); // with its lines: they are in the record
+        AuditService.Add(
+            db, clock.UtcNow, byId, AuditActions.PayrollCancel, AuditEntities.Payroll, FormattableString.Invariant($"{year}-{month:D2}"), null, record.CancelReason,
+            FormattableString.Invariant(
+                $"run={run.Id};paid-on={run.PaidOn:yyyy-MM-dd};currency={run.Currency};net={was.TotalNet};paid={was.TotalToPay};debts={was.TotalDebtDeductions};carried={was.TotalCarriedOver}"));
+        await db.SaveChangesOrConflictAsync(ct);
+        await transaction.CommitAsync(ct);
+
+        var warnings = new List<AccountingWarningDto>();
+        foreach (var box in boxes)
+        {
+            warnings.AddRange(await book.WarningsAsync(box, run.Currency, ct));
+        }
+
+        var balances = await DebtService.StaffBalancesAsync(db, ct);
+        warnings.AddRange(was.Lines
+            .Where(l => l.CarriedOver > 0 && balances.TryGetValue(l.StaffId, out var balance) && balance.In(run.Currency) < 0)
+            .Select(l => new AccountingWarningDto(
+                AccountingWarningKind.CarriedDebtSettled, l.StaffName, l.StaffName, -balances[l.StaffId].In(run.Currency), run.Currency, l.StaffId)));
+        return new AccountingResult<PayrollDto>(await GetAsync(year, month, ct), warnings);
     }
 
     /// <summary>What a month's draft takes of a staff member's debt (A1): the manager's amount, or null: back to the proposal.</summary>
@@ -367,23 +453,25 @@ public sealed class PayrollService(GymDbContext db, GymClock clock, SettingsServ
 
     /// <summary>
     /// A draft line with the person's debt and what is taken of it: the manager's amount, else all of it. Never more than the
-    /// debt (a credit in the other currency lowers it) and never more than the net, so nobody's pay goes below zero.
+    /// debt (a credit in the other currency lowers it) and never more than the net, so nobody's pay goes below zero. A net that
+    /// is below zero already is carried over: he gets 0 and owes it.
     /// </summary>
     private static PayrollLineDto WithDebt(PayrollLineDto line, CurrencyAmounts? debt, PayrollDebt? chosen, Currency currency, decimal? rate, int? sectionId)
     {
+        line = line with { SectionId = sectionId, CarriedOver = Math.Max(0, -line.Net) };
         if (debt is null)
         {
-            return line with { SectionId = sectionId };
+            return line;
         }
 
         var worth = CashBook.Currencies.Sum(c => DebtService.WorthOf(debt.In(c), c, currency, rate));
         var most = Math.Max(0, Math.Min(worth, line.Net));
         var taken = chosen is null ? most : Math.Min(most, DebtService.WorthOf(chosen.Amount, chosen.Currency, currency, rate));
-        return line with { SectionId = sectionId, Debt = debt, DebtDeduction = CurrencyRules.Round(taken, currency) };
+        return line with { Debt = debt, DebtDeduction = CurrencyRules.Round(taken, currency) };
     }
 
-    /// <summary>What a paid line cost: gross less the deductions, never below 0 (the debt taken off does not change it).</summary>
-    internal static decimal NetOf(PayrollLine l) => Math.Max(0, LineToDto(l).Net);
+    /// <summary>What a paid line cost: gross less the deductions, also below 0 when that is owed (the debt taken off does not change it).</summary>
+    internal static decimal CostOf(PayrollLine l) => LineToDto(l).Cost;
 
     /// <summary>One employee's payslip: a paid month reads only what was frozen when it was paid; a draft is computed now.</summary>
     public async Task<PayslipDto> PayslipAsync(int year, int month, int staffId, CancellationToken ct = default)
@@ -395,7 +483,7 @@ public sealed class PayrollService(GymDbContext db, GymClock clock, SettingsServ
         if (payroll.Status == PayrollStatus.Paid)
         {
             var stored = await db.PayrollLines.AsNoTracking()
-                .Where(l => l.StaffId == staffId && db.PayrollRuns.Any(r => r.Id == l.RunId && r.Year == year && r.Month == month))
+                .Where(l => l.StaffId == staffId && l.RunId == payroll.RunId)
                 .Select(l => l.Details)
                 .FirstOrDefaultAsync(ct);
             details = stored is null ? null : JsonSerializer.Deserialize<PayslipDetails>(stored, GymJson.Options);
@@ -568,8 +656,12 @@ public sealed class PayrollService(GymDbContext db, GymClock clock, SettingsServ
         return new PayrollDto(
             run.Year, run.Month, from, to, PayrollStatus.Paid, run.Currency,
             run.Lines.OrderBy(l => l.StaffName, StringComparer.Ordinal).Select(LineToDto).ToList(),
-            run.PaidAt, names.GetValueOrDefault(run.PaidById), run.PaidOn, run.ExpenseId, run.Note);
+            run.PaidAt, names.GetValueOrDefault(run.PaidById), run.PaidOn, run.ExpenseId, run.Note, run.Id);
     }
+
+    private static CancelledPayrollDto ToCancelledDto(CancelledPayroll r, Dictionary<int, string> names) => new(
+        r.RunId, r.PaidOn, r.PaidAt, names.GetValueOrDefault(r.PaidById, ""), r.Currency, r.TotalNet, r.PaidOut, r.DebtDeductions, r.CarriedOver,
+        CashBoxService.Cancelled(r, names)!);
 
     private static PayrollLineDto LineToDto(PayrollLine l) => new(
         l.StaffId, l.StaffName, l.PositionId, l.PositionNameEn, l.PositionNameAr, l.MonthlySalary, l.MonthlyHours, l.OvertimeMultiplier, l.EmployedDays,
@@ -583,7 +675,8 @@ public sealed class PayrollService(GymDbContext db, GymClock clock, SettingsServ
         l.RuleAllowances,
         l.RuleDeductions,
         l.DebtDeduction,
-        SectionId: l.SectionId);
+        SectionId: l.SectionId,
+        CarriedOver: l.CarriedOver);
 
     /// <summary>The pay rule lines a paid line was paid with (in its frozen details).</summary>
     private static IReadOnlyList<PayrollItemDto>? FrozenItems(string? details)
@@ -656,6 +749,7 @@ public sealed class PayrollService(GymDbContext db, GymClock clock, SettingsServ
         RuleAllowances = l.RuleAllowances,
         RuleDeductions = l.RuleDeductions,
         DebtDeduction = l.DebtDeduction,
+        CarriedOver = l.CarriedOver,
         SectionId = l.SectionId,
         TargetMinutes = l.TargetMinutes,
         WorkedMinutes = l.WorkedMinutes,

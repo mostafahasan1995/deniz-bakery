@@ -1,5 +1,5 @@
 <!--
-    Section income and costs (A1): net = revenue − purchases − goods moved − salaries − expenses of each section, General and the whole gym, and next to
+    Section income and costs (A1): net = revenue − purchases − goods moved − salaries − expenses ± cash differences of each section, General and the whole gym, and next to
     it (not inside) the goods bought for no section and the value of the goods in stock. Print and CSV.
 -->
 <shell:PageView x:Class="Gym.Admin.Pages.SectionProfitPage"
@@ -94,6 +94,13 @@
                             <DataGridTemplateColumn.CellTemplate>
                                 <DataTemplate>
                                     <TextBlock Text="{Binding Expenses}" Style="{DynamicResource Text.Body}" FontSize="14" VerticalAlignment="Center" />
+                                </DataTemplate>
+                            </DataGridTemplateColumn.CellTemplate>
+                        </DataGridTemplateColumn>
+                        <DataGridTemplateColumn Header="{ui:Loc {x:Static pages:ProfitText.CashDifferences}}" Width="*" MinWidth="104">
+                            <DataGridTemplateColumn.CellTemplate>
+                                <DataTemplate>
+                                    <TextBlock Text="{Binding CashDifferences}" Style="{DynamicResource Text.Body}" FontSize="14" VerticalAlignment="Center" />
                                 </DataTemplate>
                             </DataGridTemplateColumn.CellTemplate>
                         </DataGridTemplateColumn>
