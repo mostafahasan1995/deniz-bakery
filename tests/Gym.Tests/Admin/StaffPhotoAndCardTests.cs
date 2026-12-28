@@ -63,7 +63,7 @@ public sealed class StaffPhotoAndCardTests
     [InlineData(AppLanguage.Arabic)]
     public void The_drawn_card_has_its_real_size_and_its_QR_reads_back_also_in_Arabic(AppLanguage language)
     {
-        var code = StaffCardCode.Generate();
+        const string code = "TFS-T39N97JA5JZMEJ4N0366B4D9"; // hard to read (QrReaderTests)
         string? read = null;
         Sta.Run(() =>
         {
