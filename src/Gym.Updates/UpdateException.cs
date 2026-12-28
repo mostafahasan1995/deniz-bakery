@@ -28,7 +28,7 @@ public static class UpdateErrors
     /// <summary>The setup of the installed version is not on this PC, so there is nothing to go back to.</summary>
     public const string NoPreviousSetup = "update_no_previous_setup";
 
-    /// <summary>The first address has no switch.json, or it cannot be read.</summary>
+    /// <summary>An address answered, but its switch.json cannot be read.</summary>
     public const string BadSwitch = "update_bad_switch";
 
     /// <summary>The release is here, but the switch is off again.</summary>

@@ -33,6 +33,9 @@ public sealed class LiveUpdates(IHubContext<GymHub, IGymHubClient> hub, ILogger<
     public Task UpdateStartingAsync(string version, int seconds) =>
         SendAsync(clients => clients.UpdateStarting(new UpdateStartingEvent(version, seconds)));
 
+    /// <summary>How far the download of a new release is, or that it ended.</summary>
+    public Task UpdateDownloadAsync(UpdateDownloadEvent download) => SendAsync(clients => clients.UpdateDownload(download));
+
     /// <summary>Any write on the server: the stations pull the changes into their local database.</summary>
     public Task SyncChangedAsync() =>
         SendAsync(clients => clients.SyncChanged(new SyncChangedEvent(DateTimeOffset.UtcNow.ToUnixTimeMilliseconds())));

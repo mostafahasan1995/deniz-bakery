@@ -16,7 +16,7 @@ public static class UpdatesText
 
     public static LocalText CheckNow { get; } = new("Check now", "تحقّق الآن");
 
-    public static LocalText Checking { get; } = new("Checking and downloading…", "جارٍ التحقق والتنزيل…");
+    public static LocalText Checking { get; } = new("Checking…", "جارٍ التحقق…");
 
     /// <summary>{0} = the version, here and below.</summary>
     public static LocalText Installed { get; } = new("Installed version: {0}", "النسخة المثبّتة: {0}");
@@ -59,12 +59,51 @@ public partial class UpdatesCard : UserControl
     public UpdatesCard()
     {
         InitializeComponent();
+        Loaded += (_, _) => Follow(true);
+        Unloaded += (_, _) => Follow(false);
     }
+
+    /// <summary>The live events of a download, while the card is on screen.</summary>
+    private void Follow(bool on)
+    {
+        if (context is not { } page)
+        {
+            return;
+        }
+
+        page.Live.UpdateDownload -= OnUpdateDownload;
+        if (on)
+        {
+            page.Live.UpdateDownload += OnUpdateDownload;
+        }
+    }
+
+    /// <summary>A download that the server began by itself: the card follows it like one after "Check now".</summary>
+    private void OnUpdateDownload(UpdateDownloadEvent update) =>
+        _ = Dispatcher.InvokeAsync(async () =>
+        {
+            if (following || update.IsOver || !IsVisible || context is not { } page)
+            {
+                return;
+            }
+
+            try
+            {
+                status = await page.Api.GetUpdateStatusAsync().ConfigureAwait(true);
+                ShowStatus();
+                await FollowCheckAsync(CancellationToken.None).ConfigureAwait(true);
+            }
+            catch (Exception ex) when (ex is GymApiException or System.Net.Http.HttpRequestException or TaskCanceledException)
+            {
+                // The next event asks again.
+            }
+        });
 
     public async Task LoadAsync(PageContext page, CancellationToken ct)
     {
         ArgumentNullException.ThrowIfNull(page);
         context = page;
+        Follow(IsLoaded);
         try
         {
             settings = await page.Api.GetUpdateSettingsAsync(ct).ConfigureAwait(true);
@@ -118,13 +157,23 @@ public partial class UpdatesCard : UserControl
         VersionText.Text = UpdateText.With(UpdatesText.Installed, s.CurrentVersion).For(language);
         StateText.Text = !s.IsOn ? UpdateText.NoKey.For(language)
             : s.IsInstalling ? UpdateText.Updating.For(language)
+            : s.Download is not null ? UpdateText.Downloading.For(language)
             : s.IsChecking ? UpdatesText.Checking.For(language)
+            : s.UnfinishedVersion is not null ? UpdateText.NotFinished(s, DateTime.Now).For(language)
             : s.NotApprovedVersion is { } waiting ? UpdateText.With(UpdatesText.NotApproved, waiting).For(language)
             : s.AvailableVersion is { } version ? UpdateText.With(UpdatesText.Ready, version).For(language)
             : UpdatesText.UpToDate.For(language);
+        DownloadPanel.Visibility = s.Download is not null ? Visibility.Visible : Visibility.Collapsed;
+        if (s.Download is { } download)
+        {
+            DownloadLine.Show(download.Received, download.Total);
+            DownloadText.Text = UpdateText.Percent(download.Received, download.Total) + " · " + UpdateText.Megabytes(download.Received, download.Total).For(language);
+        }
+
         CheckText.Text = s.LastCheckAt is { } at
             ? BidiText.FixNumbers(UpdatesText.LastCheck.Format(language, DateText.DateAndTime(at, language)), language)
-              + " · " + (s.CheckError is { } error ? UpdateText.ForCode(error) : UpdatesText.CheckWorked).For(language)
+              + (s.UnfinishedVersion is not null ? "" // said above
+                  : " · " + (s.CheckError is { } error ? UpdateText.ForCode(error) : UpdatesText.CheckWorked).For(language))
             : UpdatesText.NeverChecked.For(language);
         ResultText.Text = s.LastResult is { } last
             ? BidiText.FixNumbers(UpdatesText.LastUpdate.Format(language, DateText.DateAndTime(last.At, language)), language)
@@ -155,7 +204,7 @@ public partial class UpdatesCard : UserControl
         }
     }
 
-    /// <summary>A check can download both setups: asks every 2 seconds until it is over, while the page is on screen.</summary>
+    /// <summary>A check can download both setups: asks every second until it is over, while the page is on screen.</summary>
     private async Task FollowCheckAsync(CancellationToken ct)
     {
         if (following || context is not { } page)
@@ -168,7 +217,7 @@ public partial class UpdatesCard : UserControl
         {
             while (status is { IsChecking: true } && !page.IsSample && IsVisible)
             {
-                await Task.Delay(TimeSpan.FromSeconds(2), ct).ConfigureAwait(true);
+                await Task.Delay(TimeSpan.FromSeconds(1), ct).ConfigureAwait(true);
                 status = await page.Api.GetUpdateStatusAsync(ct).ConfigureAwait(true);
                 ShowStatus();
             }

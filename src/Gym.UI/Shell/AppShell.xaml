@@ -8,7 +8,8 @@
              xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              xmlns:ui="clr-namespace:Gym.UI"
-             xmlns:controls="clr-namespace:Gym.UI.Controls">
+             xmlns:controls="clr-namespace:Gym.UI.Controls"
+             xmlns:updates="clr-namespace:Gym.UI.Updates">
 
     <Grid x:Name="LayoutRoot">
         <Grid.ColumnDefinitions>
@@ -62,6 +63,8 @@
                     <TextBlock x:Name="StationText" Style="{DynamicResource Text.Overline}" HorizontalAlignment="Left" />
                     <TextBlock x:Name="StaffText" Style="{DynamicResource Text.Strong}" FontSize="16" FontWeight="Bold" Margin="0,2,0,0" HorizontalAlignment="Left" />
                     <TextBlock x:Name="RoleText" Style="{DynamicResource Text.Caption}" Margin="0,1,0,0" />
+                    <!-- A new release is being downloaded, is ready, or did not finish. Here it covers nothing and moves no page. -->
+                    <updates:DownloadNoticeView x:Name="DownloadView" Margin="-6,12,-6,0" />
                     <!-- The one-press update: only while a checked release waits on the server, and with the permission. -->
                     <Button x:Name="UpdateButton" Style="{DynamicResource Button.Gold}" Margin="0,12,0,0" MinHeight="44" Padding="10,0" FontSize="14"
                             HorizontalAlignment="Stretch" Visibility="Collapsed" ui:ThemeAssist.Icon="{x:Static ui:UiIcons.Sync}"

@@ -14,6 +14,7 @@
       so it is accepted only with a valid Authenticode signature by Microsoft Corporation and an x64 14.x version.
     - installer/product.json (docs/PLAN.md "One-press update") is what the updater knows about the product; -ProductFile
       takes another one (CI: the update tests put a throwaway key in it). The ids and names in the setup scripts must match it.
+    - $env:UPDATE_ADDRESS (a secret) becomes the first update address; a normal version tag needs it (set-update-address.ps1).
     - -Version and -FastCompression are for the update tests (other version numbers of the same code, built quickly).
     - The wizard images and the icon are rendered from src/Gym.UI (logo + font) by branding/make-branding.ps1.
 #>
@@ -162,6 +163,9 @@ if (@($product.publicKeys).Count -eq 0) {
     Write-Host '::warning::installer/product.json has no public key: this build cannot take updates (docs/PLAN.md "One-press update").'
 }
 
+$payloadProduct = Join-Path $WorkDir 'product.json'
+& (Join-Path $PSScriptRoot 'set-update-address.ps1') -ProductFile $ProductFile -OutFile $payloadProduct -Tag $Tag
+
 # --- Setup scripts: they run on Windows PowerShell 5.1 on the gym PCs, so parse them with it ---------------------
 Write-Step 'Check the setup scripts (Windows PowerShell 5.1 parser)'
 $powershell = Join-Path $env:SystemRoot 'System32\WindowsPowerShell\v1.0\powershell.exe'
@@ -190,7 +194,7 @@ foreach ($app in 'Gym.Api', 'Gym.Admin', 'Gym.Reception', 'Gym.Cafeteria', 'Gym.
     if (-not (Test-Path $exe)) { throw "Missing $exe (from the titanfit-exes artifact)" }
     Copy-Item $exe $payload
 }
-Copy-Item $ProductFile (Join-Path $payload 'product.json')
+Copy-Item $payloadProduct (Join-Path $payload 'product.json')
 
 $zip = Get-VerifiedDownload $pins.postgresql
 $tar = Join-Path $env:SystemRoot 'System32\tar.exe'   # bsdtar reads zip files (Git's GNU tar does not)

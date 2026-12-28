@@ -186,6 +186,7 @@ public partial class AppShell : UserControl
         RoleText.Text = AppRoles.RoleName(Context.Session.Role).For(language);
         LogoutButton.Content = CommonText.LogOut.For(language);
         ShowUpdate(update);
+        DownloadView.Refresh();
         ServerButton.ToolTip = CommonText.ServerSettings.For(language);
         AutomationProperties.SetName(ServerButton, CommonText.ServerSettings.For(language));
         AutomationProperties.SetName(LanguageGroup, CommonText.Language.For(language));

@@ -91,6 +91,22 @@ public sealed class UpdateTimingTests
     }
 
     [Fact]
+    public void The_next_look_is_said_as_it_will_be()
+    {
+        void Expect(DateTimeOffset next, DateTimeOffset now, CheckState state, LookTimes? times = null) =>
+            Assert.Equal(next, CheckSchedule.Next(now, times ?? Times, state));
+
+        Expect(At(7, 0), At(6, 0), Good(At(7, 0, 27)));
+        Expect(At(8, 0), At(7, 5), Look(At(7, 0), At(7, 4), good: false));
+        Expect(At(7, 0, 29), At(7, 5), Good(At(7, 0)));
+        Expect(At(7, 0, 29), At(8, 5), Look(At(8, 0), At(8, 4), good: false));
+        Expect(At(7, 0, 29), At(12, 0), Look(At(11, 0), At(11, 4), good: false)); // "Check now" that failed
+        Expect(At(8, 31), At(8, 31), Look(At(7, 0), At(8, 30), good: false)); // at once
+        Expect(At(0, 30, 29), At(23, 40), Look(At(23, 30), At(23, 35), good: false), new(new(23, 30), new(0, 30)));
+        Expect(At(7, 0, 29), At(7, 5), Look(At(7, 0), At(7, 4), good: false), new(new(7, 0), new(7, 0)));
+    }
+
+    [Fact]
     public void Times_over_midnight_and_the_same_time_twice()
     {
         Assert.Equal(["00:30", "23:30"], Looks(Look(At(23, 30, 27), At(23, 31, 27), good: false), _ => false, times: new(new(23, 30), new(0, 30))));

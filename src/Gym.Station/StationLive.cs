@@ -133,6 +133,13 @@ internal sealed class StationLive : ILiveConnection
                 UpdateStarting?.Invoke(e);
             }
         };
+        source.UpdateDownload += e =>
+        {
+            if (Current())
+            {
+                UpdateDownload?.Invoke(e);
+            }
+        };
         source.SyncChanged += e =>
         {
             if (!Current())
@@ -185,6 +192,8 @@ internal sealed class StationLive : ILiveConnection
     public event Action<PermissionsChangedEvent>? PermissionsChanged;
 
     public event Action<UpdateStartingEvent>? UpdateStarting;
+
+    public event Action<UpdateDownloadEvent>? UpdateDownload;
 
     public event Action<LiveStatus>? StatusChanged;
 

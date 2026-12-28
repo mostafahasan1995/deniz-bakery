@@ -518,6 +518,7 @@ public sealed partial class StationWindow : Window
         live.StatusChanged += OnLiveStatusChanged;
         live.ExchangeRateChanged += OnExchangeRateChanged;
         live.UpdateStarting += OnUpdateStarting;
+        live.UpdateDownload += OnUpdateDownload;
         context = new PageContext(App, api, live, new UserSession(response), Settings, Overlay, services.IsSample)
         {
             StationSaver = SaveStationSettings,
@@ -536,8 +537,19 @@ public sealed partial class StationWindow : Window
         shell.ThemeRequested += (_, theme) => SetTheme(theme);
         shell.MuteRequested += (_, muted) => SetMuted(muted);
         shell.UpdateRequested += async (_, _) => await PressUpdateAsync().ConfigureAwait(true);
+        shell.DownloadView.SizePressed += (_, _) =>
+        {
+            downloadNotice.ChangeSize();
+            shell.DownloadView.Refresh();
+        };
+        shell.DownloadView.ClosePressed += (_, _) =>
+        {
+            downloadNotice.Close();
+            shell.DownloadView.Refresh();
+        };
         context.Session.AccessChanged += (_, _) => _ = Dispatcher.InvokeAsync(RefreshUpdateAsync);
         updateStatus = null;
+        downloadNotice.Take(null);
         Login = null;
         Shell = shell;
         viewHost.Content = shell;
@@ -666,6 +678,7 @@ public sealed partial class StationWindow : Window
         old.StatusChanged -= OnLiveStatusChanged;
         old.ExchangeRateChanged -= OnExchangeRateChanged;
         old.UpdateStarting -= OnUpdateStarting;
+        old.UpdateDownload -= OnUpdateDownload;
         rateTimer?.Stop();
         rateTimer = null;
         ExchangeRates.Current.Set(null);

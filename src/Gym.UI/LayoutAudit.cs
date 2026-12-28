@@ -182,7 +182,7 @@ public static class LayoutAudit
     }
 
     /// <summary>The visual tree, skipping collapsed, hidden and fully transparent parts.</summary>
-    private static IEnumerable<DependencyObject> Visible(DependencyObject parent)
+    internal static IEnumerable<DependencyObject> Visible(DependencyObject parent)
     {
         var count = VisualTreeHelper.GetChildrenCount(parent);
         for (var i = 0; i < count; i++)

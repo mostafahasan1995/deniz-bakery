@@ -34,7 +34,8 @@ namespace Gym.IntegrationTests.Updates
 {
     /// <summary>
     /// The server's side of the one-press update on the real API: 1.0.0 is installed, a throwaway key, and two update
-    /// addresses: the gym's "own" server, here only with the switch, and "gym" (like GitHub) with the release.
+    /// addresses, each with its own switch: the gym's "own" server, without a release unless a test puts one there, and "gym"
+    /// (like GitHub) with the release.
     /// </summary>
     public sealed class UpdateServerTests : IAsyncLifetime
     {
@@ -46,7 +47,9 @@ namespace Gym.IntegrationTests.Updates
         private readonly ConcurrentQueue<string> requests = new();
         private Dictionary<string, byte[]> files = [];
         private Dictionary<string, byte[]> own = Switch("""{ "download": true }""");
+        private string? secondSwitch = """{ "download": true }""";
         private bool ownIsDown;
+        private bool secondIsDown;
         private int cuts;
 
         public UpdateServerTests()
@@ -81,9 +84,14 @@ namespace Gym.IntegrationTests.Updates
             web.MapGet("/{address}/{name}", async (string address, string name, HttpContext context) =>
             {
                 requests.Enqueue($"{address}/{name}" + (context.Request.Headers.Range.Count > 0 ? $"[{context.Request.Headers.Range}]" : ""));
-                if (address == "own" && ownIsDown)
+                if (address == "own" ? ownIsDown : secondIsDown)
                 {
                     return Results.StatusCode(StatusCodes.Status503ServiceUnavailable);
+                }
+
+                if (address != "own" && name == "switch.json")
+                {
+                    return secondSwitch is null ? Results.NotFound() : Results.Text(secondSwitch, "application/json");
                 }
 
                 if (!(address == "own" ? own : files).TryGetValue(name, out var bytes))
@@ -137,6 +145,18 @@ namespace Gym.IntegrationTests.Updates
             return admin;
         }
 
+        private async Task<GymLiveConnection> LiveAsync(GymApiClient client, Action<GymLiveConnection> listen)
+        {
+            var live = new GymLiveConnection(fx.Server.BaseAddress, () => Task.FromResult(client.AccessToken), options =>
+            {
+                options.HttpMessageHandlerFactory = _ => fx.Server.CreateHandler();
+                options.Transports = HttpTransportType.LongPolling;
+            });
+            listen(live);
+            await live.StartAsync();
+            return live;
+        }
+
         private static async Task<UpdateStatusDto> CheckAsync(GymApiClient client)
         {
             var status = await client.CheckForUpdateAsync();
@@ -168,14 +188,8 @@ namespace Gym.IntegrationTests.Updates
             // Only for the version the button showed; every app hears it; then the SYSTEM task has it.
             Assert.Equal("update_changed", (await RefusedAsync(() => admin.StartUpdateAsync(new StartUpdateRequest("1.2.0")))).Code);
             var cashier = await fx.CashierAsync();
-            await using var live = new GymLiveConnection(fx.Server.BaseAddress, () => Task.FromResult(cashier.AccessToken), options =>
-            {
-                options.HttpMessageHandlerFactory = _ => fx.Server.CreateHandler();
-                options.Transports = HttpTransportType.LongPolling;
-            });
             var starting = new TaskCompletionSource<UpdateStartingEvent>(TaskCreationOptions.RunContinuationsAsynchronously);
-            live.UpdateStarting += e => starting.TrySetResult(e);
-            await live.StartAsync();
+            await using var live = await LiveAsync(cashier, l => l.UpdateStarting += e => starting.TrySetResult(e));
 
             Assert.True((await cashier.StartUpdateAsync(new StartUpdateRequest("1.1.0"))).IsInstalling);
             Assert.Equal("1.1.0", (await starting.Task.WaitAsync(TimeSpan.FromSeconds(15))).Version);
@@ -193,6 +207,7 @@ namespace Gym.IntegrationTests.Updates
         [Fact]
         public async Task What_is_not_the_owners_newer_release_never_shows_a_button()
         {
+            ownIsDown = true;
             var admin = await AdminWithAddressesAsync();
             async Task ExpectAsync(string? error, Dictionary<string, byte[]> offered)
             {
@@ -275,8 +290,8 @@ namespace Gym.IntegrationTests.Updates
         [InlineData("""{ "download": false }""", null, "1.1.0")]
         [InlineData("""{ "download": "true" }""", UpdateErrors.BadSwitch, null)]
         [InlineData("not a switch", UpdateErrors.BadSwitch, null)]
-        [InlineData(null, UpdateErrors.BadSwitch, null)]
-        public async Task Without_a_clear_true_nothing_is_downloaded_from_any_address(string? content, string? error, string? notApproved)
+        [InlineData(null, null, "1.1.0")]
+        public async Task Without_a_clear_true_at_the_first_address_the_second_one_is_not_asked(string? content, string? error, string? notApproved)
         {
             files = release.Files("1.1.0");
             own = content is null ? [] : Switch(content);
@@ -288,21 +303,104 @@ namespace Gym.IntegrationTests.Updates
             var admin = await AdminWithAddressesAsync();
             var status = await CheckAsync(admin); // the manager's "Check now" too
             Assert.Equal(((string?)null, error, notApproved), (status.AvailableVersion, status.CheckError, status.NotApprovedVersion));
+            Assert.DoesNotContain(requests, r => r.StartsWith("gym/", StringComparison.Ordinal)); // its switch is on
             Assert.Equal(notApproved is null ? "" : "own/update.json own/update.json.sig", Downloads());
             Assert.False(Directory.Exists(folders.Packages) && Directory.EnumerateFileSystemEntries(folders.Packages).Any());
         }
 
-        [Fact]
-        public async Task A_dead_first_address_stops_everything_although_the_second_one_works()
+        [Theory]
+        [InlineData("""{ "download": true }""", "1.1.0", null, null)]
+        [InlineData("""{ "download": false }""", null, null, "1.1.0")]
+        [InlineData(null, null, null, "1.1.0")]
+        [InlineData("{", null, UpdateErrors.BadSwitch, null)]
+        public async Task When_the_first_address_cannot_be_reached_the_switch_of_the_second_one_decides(
+            string? content, string? available, string? error, string? notApproved)
         {
             files = release.Files("1.1.0");
-            files["switch.json"] = Switch("""{ "download": true }""")["switch.json"]; // only the first address counts
+            secondSwitch = content;
             ownIsDown = true;
             var admin = await AdminWithAddressesAsync();
             var status = await CheckAsync(admin);
-            Assert.Equal(((string?)null, UpdateErrors.NoConnection, (string?)null), (status.AvailableVersion, status.CheckError, status.NotApprovedVersion));
-            Assert.Null(status.LastGoodCheckAt);
-            Assert.DoesNotContain(requests, r => r.StartsWith("gym/", StringComparison.Ordinal));
+            Assert.Equal((available, error, notApproved), (status.AvailableVersion, status.CheckError, status.NotApprovedVersion));
+            Assert.Equal(available is not null, Downloads().Contains(".exe", StringComparison.Ordinal));
+        }
+
+        [Fact]
+        public async Task A_download_that_breaks_at_the_first_address_is_finished_at_the_second_and_the_apps_see_it()
+        {
+            files = release.Files("1.1.0");
+            foreach (var (name, content) in files)
+            {
+                own[name] = content;
+            }
+
+            cuts = 3; // all tries at the first address: 180,000 of the 200,000 bytes of the first setup
+            var admin = await AdminWithAddressesAsync();
+            var cashier = await fx.CashierAsync();
+            var events = new ConcurrentQueue<UpdateDownloadEvent>();
+            var over = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+            await using var live = await LiveAsync(cashier, l => l.UpdateDownload += e =>
+            {
+                events.Enqueue(e);
+                if (e.IsOver)
+                {
+                    over.TrySetResult();
+                }
+            });
+
+            // An app that is opened in the middle sees the same.
+            var started = DateTime.UtcNow;
+            var status = await admin.CheckForUpdateAsync();
+            for (var i = 0; status.Download is null && i < 100; i++)
+            {
+                await Task.Delay(50);
+                status = await cashier.GetUpdateStatusAsync();
+            }
+
+            Assert.NotNull(status.Download);
+            Assert.Equal(("1.1.0", 400_000L), (status.Download.Version, status.Download.Total));
+            Assert.Equal((true, "1.1.0", (string?)null), (status.IsChecking, status.UnfinishedVersion, status.AvailableVersion));
+
+            await over.Task.WaitAsync(TimeSpan.FromSeconds(60));
+            var seconds = (DateTime.UtcNow - started).TotalSeconds;
+            status = await cashier.GetUpdateStatusAsync();
+            Assert.Equal(("1.1.0", (string?)null, (string?)null), (status.AvailableVersion, status.CheckError, status.UnfinishedVersion));
+            Assert.Equal((false, (UpdateDownloadDto?)null), (status.IsChecking, status.Download));
+
+            var seen = events.ToList();
+            Assert.Equal(new UpdateDownloadEvent("1.1.0", 400_000, 400_000, true), seen[^1]);
+            Assert.All(seen[..^1], e => Assert.Equal(("1.1.0", 400_000L, false), (e.Version, e.Total, e.IsOver)));
+            Assert.Equal(seen.Select(e => e.Received).Order(), seen.Select(e => e.Received)); // it goes on, never back
+            Assert.Contains(seen, e => e.Received is > 0 and < 400_000);
+            Assert.InRange(seen.Count, 3, (int)seconds + 3); // at most one a second, and the last one
+
+            var downloads = Downloads();
+            Assert.Contains("own/Test-Server-Setup-1.1.0.exe", downloads, StringComparison.Ordinal);
+            Assert.Contains("gym/Test-Server-Setup-1.1.0.exe[bytes=", downloads, StringComparison.Ordinal);
+        }
+
+        [Fact]
+        public async Task A_download_that_breaks_is_not_finished_where_the_switch_is_off()
+        {
+            files = release.Files("1.1.0");
+            foreach (var (name, content) in files)
+            {
+                own[name] = content;
+            }
+
+            cuts = 3;
+            secondSwitch = """{ "download": false }""";
+            var admin = await AdminWithAddressesAsync();
+            var status = await CheckAsync(admin);
+            Assert.Equal(
+                ((string?)null, UpdateErrors.NoConnection, "1.1.0", (UpdateDownloadDto?)null),
+                (status.AvailableVersion, status.CheckError, status.UnfinishedVersion, status.Download));
+            Assert.NotNull(status.NextCheckAt);
+            Assert.DoesNotContain("gym/", Downloads(), StringComparison.Ordinal);
+
+            // A clear "no" ends it: there is nothing to finish any more.
+            own = Switch("""{ "download": false }""");
+            Assert.Null((await CheckAsync(admin)).UnfinishedVersion);
         }
 
         [Fact]
@@ -314,10 +412,10 @@ namespace Gym.IntegrationTests.Updates
             Assert.Equal("1.1.0", (await CheckAsync(admin)).AvailableVersion);
 
             // The line is down: what was approved stays.
-            ownIsDown = true;
+            ownIsDown = secondIsDown = true;
             var status = await CheckAsync(admin);
             Assert.Equal(("1.1.0", UpdateErrors.NoConnection), (status.AvailableVersion, status.CheckError));
-            ownIsDown = false;
+            ownIsDown = secondIsDown = false;
 
             foreach (var off in new[] { """{ "download": false }""", "{" })
             {
@@ -327,10 +425,18 @@ namespace Gym.IntegrationTests.Updates
                 Assert.Equal(UpdateErrors.NotApproved, (await RefusedAsync(() => admin.StartUpdateAsync(press))).Code);
 
                 // Still off while nobody answers.
-                ownIsDown = true;
+                ownIsDown = secondIsDown = true;
                 Assert.Null((await CheckAsync(admin)).AvailableVersion);
-                ownIsDown = false;
+                ownIsDown = secondIsDown = false;
             }
+
+            // The first address is gone: the switch of the second one says no as well.
+            ownIsDown = true;
+            secondSwitch = """{ "download": false }""";
+            status = await CheckAsync(admin);
+            Assert.Equal(((string?)null, "1.1.0"), (status.AvailableVersion, status.NotApprovedVersion));
+            ownIsDown = false;
+            secondSwitch = """{ "download": true }""";
 
             Assert.Null(fx.UpdateTask.Started);
             Downloads();
@@ -364,10 +470,10 @@ namespace Gym.IntegrationTests.Updates
             Assert.Equal(0, await LooksAtAsync(28, 6, 30));
 
             // 07:00 fails, 08:00 works.
-            ownIsDown = true;
+            ownIsDown = secondIsDown = true;
             Assert.Equal(1, await LooksAtAsync(28, 7, 0));
             Assert.Equal(UpdateErrors.NoConnection, center.GetStatus().CheckError);
-            ownIsDown = false;
+            ownIsDown = secondIsDown = false;
             Assert.Equal(0, await LooksAtAsync(28, 7, 1));
             Assert.Equal(0, await LooksAtAsync(28, 7, 30));
             Assert.Equal(1, await LooksAtAsync(28, 8, 0));
@@ -396,11 +502,14 @@ namespace Gym.IntegrationTests.Updates
             await center.CheckIfDueAsync(CancellationToken.None);
             var status = center.GetStatus();
             Assert.Equal(((string?)null, UpdateErrors.NoConnection), (status.AvailableVersion, status.CheckError));
+            Assert.Equal(("1.1.0", (DateTime?)new DateTime(2026, 12, 28, 8, 0, 0, DateTimeKind.Utc)), (status.UnfinishedVersion, status.NextCheckAt));
 
             Downloads();
             clock.Set(new DateTimeOffset(2026, 12, 28, 8, 0, 10, TimeSpan.Zero));
             await center.CheckIfDueAsync(CancellationToken.None);
-            Assert.Equal("1.1.0", center.GetStatus().AvailableVersion);
+            status = center.GetStatus();
+            Assert.Equal(("1.1.0", (string?)null), (status.AvailableVersion, status.UnfinishedVersion));
+            Assert.Equal(new DateTime(2026, 12, 29, 7, 0, 0, DateTimeKind.Utc), status.NextCheckAt);
             Assert.Contains("gym/Test-Server-Setup-1.1.0.exe[bytes=", Downloads(), StringComparison.Ordinal);
         }
 
@@ -466,9 +575,9 @@ namespace Gym.IntegrationTests.Updates
                 }
             }
 
-            ownIsDown = true;
+            ownIsDown = secondIsDown = true;
             await LookAsync(UpdateErrors.NoConnection);
-            ownIsDown = false;
+            ownIsDown = secondIsDown = false;
             own = Switch("{");
             await LookAsync(UpdateErrors.BadSwitch);
             own = Switch("""{ "download": false }""");
@@ -478,6 +587,8 @@ namespace Gym.IntegrationTests.Updates
 
             // Nobody listens at the first address at all: the message of .NET has the address in it.
             await WriteSettingsAsync($$"""{ "addresses": ["http://127.0.0.1:1/own/", "{{Host}}/gym/"] }""");
+            await LookAsync(null);
+            await WriteSettingsAsync("""{ "addresses": ["http://127.0.0.1:1/own/", "http://127.0.0.1:1/gym/"] }""");
             await LookAsync(UpdateErrors.NoConnection);
 
             Assert.Contains(log.Lines, line => line.Contains("address 1", StringComparison.Ordinal));
@@ -491,15 +602,15 @@ namespace Gym.IntegrationTests.Updates
         }
 
         [Fact]
-        public async Task An_address_that_cannot_be_used_does_not_make_the_second_one_the_first()
+        public async Task An_address_that_cannot_be_used_is_left_out()
         {
             files = release.Files("1.1.0");
-            files["switch.json"] = Switch("""{ "download": true }""")["switch.json"];
+            secondSwitch = null;
             var admin = await fx.AdminAsync();
             await WriteSettingsAsync($$"""{ "addresses": ["htp:/own", "{{Host}}/gym/"] }""");
-            var status = await CheckAsync(admin);
-            Assert.Equal(((string?)null, UpdateErrors.BadSwitch), (status.AvailableVersion, status.CheckError));
-            Assert.Empty(requests);
+            Assert.Null((await CheckAsync(admin)).AvailableVersion);
+            secondSwitch = """{ "download": true }""";
+            Assert.Equal("1.1.0", (await CheckAsync(admin)).AvailableVersion);
         }
 
         /// <summary>Everything the server's side of the update writes to the log.</summary>

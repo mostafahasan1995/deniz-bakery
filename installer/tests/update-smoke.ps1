@@ -6,15 +6,16 @@
 
     -SetupsDir has the folders 0.8.101 (N), 0.8.102 (N+1, one more migration) and 0.8.103 (its migration damages the data and
     then fails), signed here with a throwaway key; -OldDir the released v0.8.0 setups. The two update addresses of these
-    builds are update-host.ps1: the first (like the owner's server) has only the switch, the second (like GitHub) the files.
+    builds are update-host.ps1, each with its own switch (switch.json): the first is like the owner's server, the second like
+    GitHub.
 
      1. v0.8.0 with data -> N by hand (both setups): data and settings kept, the updater is there, its folders are closed.
-     2. No address answers; only the second one answers; the switch (switch.json) is missing, broken or off; then with the
-        switch on: a wrong signature; another product; a changed file; an older version; the same version: no button, a clear
-        reason, the gym works on.
+     2. No address answers; only the second one, without a switch or with it off; the switch of the first one is missing, broken
+        or off while the second one's is on (it is not asked). Then only the second one with its switch on: a wrong signature;
+        another product; a changed file; an older version; the same version. No button, a clear reason, the gym works on.
      3. A standard Windows user can neither write into the updater's folders nor make a task of it.
-     4. N+1 with a cut download: goes on where it stopped (ranges), then the button. The switch off takes it back and a start
-        is refused; on gives it again.
+     4. N+1 breaks at the first address for good, the second one goes on where it stopped (ranges); the status shows the progress
+        of both setups; then the button. The switch off takes it back and a start is refused; on gives it again.
      5. The press comes from a standard Windows user with a receptionist's login; stations keep writing meanwhile. The
         setup and the updater are killed in the middle; the task goes on: N+1 runs, nothing the server confirmed is lost.
      5. also: before it the installed Cafeteria app (N) sells while the server is off; that sale waits on the PC.
@@ -24,7 +25,8 @@
         b. The Cafeteria app of version N signs in at the updated server: the sale arrives there, once.
         c. The update is tried again with that app open: it waits for the app (two minutes), installs, the app opens again.
            The new version syncs and sells; the first sale is still there once.
-     7. A setup changed on the disk after its check: refused by the elevated updater; nothing is changed.
+     7. The next release comes from the second address while the first one is away. Its setup is changed on the disk after the
+        check: refused by the elevated updater; nothing is changed.
      8. The failing migration: the old version comes back by itself with the data as it was; no confirmed write is lost.
      9. The uninstallers remove the service, the tasks and the files.
 #>
@@ -162,31 +164,36 @@ function Stop-Host($Process, [string]$Root) {
 function Start-UpdateHost { $script:hostProcess = Start-Host $hostRoot $hostPort $hostLog }
 function Start-OwnHost { $script:ownProcess = Start-Host $ownRoot $ownPort $ownLog }
 
-function Stop-UpdateHost {
-    Stop-Host $script:hostProcess $hostRoot
+function Stop-OwnHost {
     Stop-Host $script:ownProcess $ownRoot
-    $script:hostProcess = $script:ownProcess = $null
+    $script:ownProcess = $null
 }
 
-# The owner's switch at the first address; $null: no file.
-function Set-Switch($Content) {
-    $file = Join-Path $ownRoot 'switch.json'
+function Stop-UpdateHost {
+    Stop-Host $script:hostProcess $hostRoot
+    $script:hostProcess = $null
+    Stop-OwnHost
+}
+
+# The owner's switch at an address (the first one); $null: no file.
+function Set-Switch($Content, [string]$Root = $ownRoot) {
+    $file = Join-Path $Root 'switch.json'
     if ($null -eq $Content) { Remove-Item $file -ErrorAction SilentlyContinue } else { [IO.File]::WriteAllText($file, $Content) }
 }
 
-function Clear-Offer { Get-ChildItem $hostRoot -File | Where-Object Name -ne 'stop' | Remove-Item -Force }
+function Clear-Offer([string]$Root = $hostRoot) { Get-ChildItem $Root -File | Where-Object Name -notin 'stop', 'switch.json' | Remove-Item -Force }
 
 # The signed release of one of the three builds; hard links, the setups are large.
-function Set-Offer([string]$Version) {
-    Clear-Offer
+function Set-Offer([string]$Version, [string]$Root = $hostRoot) {
+    Clear-Offer $Root
     foreach ($file in Get-ChildItem (Join-Path $SetupsDir $Version) -Filter *.exe) {
         try {
-            New-Item -ItemType HardLink -Path (Join-Path $hostRoot $file.Name) -Target $file.FullName | Out-Null
+            New-Item -ItemType HardLink -Path (Join-Path $Root $file.Name) -Target $file.FullName | Out-Null
         } catch {
-            Copy-Item $file.FullName $hostRoot   # not on the same disk
+            Copy-Item $file.FullName $Root   # not on the same disk
         }
     }
-    & (Join-Path $installerDir 'sign-update.ps1') -SetupsDir $hostRoot -Version $Version -ProductFile $productFile | Out-Null
+    & (Join-Path $installerDir 'sign-update.ps1') -SetupsDir $Root -Version $Version -ProductFile $productFile | Out-Null
 }
 
 # A signed release with small files instead of setups (it is never run).
@@ -201,8 +208,10 @@ function Set-SmallOffer([string]$Version, [string]$ProductPath = $productFile) {
 # "Check now" in the settings, until it is over.
 function Invoke-Check([string]$Token) {
     $status = (Send-Json '/api/updates/check' @{} $Token).Body
+    $script:progress = @()   # what an app sees of the download
     $deadline = (Get-Date).AddMinutes(5)
     while ($status.isChecking) {
+        if ($status.download) { $script:progress += $status.download }
         if ((Get-Date) -gt $deadline) { throw 'FAILED: the check does not end' }
         Start-Sleep -Seconds 1
         $status = Get-Json '/api/updates/status' $Token
@@ -387,23 +396,29 @@ try {
     Assert-NoOffer $token 'update_no_connection' 'no address answers (no internet)'
     Start-UpdateHost
     Set-SmallOffer '0.9.0'
-    Assert-NoOffer $token 'update_no_connection' 'the first address is dead, the second has a release'
-    Assert-True (-not (Test-Path $hostLog)) 'the second address was not even asked'
+    Assert-NoOffer $token '' 'the first address is dead, the second has a release but no switch.json'
+    Set-Switch '{ "download": false }' $hostRoot
+    Assert-NoOffer $token '' 'the first address is dead, the switch of the second is off'
+    $asked = @(Get-Content $hostLog)
+    Assert-True (($asked -match '^switch\.json').Count -eq 2 -and -not ($asked -match '\.exe')) 'the second address was asked for its own switch, and for no setup'
+    Set-Switch '{ "download": true }' $hostRoot
+    Remove-Item $hostLog
     Start-OwnHost
-    Assert-NoOffer $token 'update_bad_switch' 'no switch.json'
+    Assert-NoOffer $token '' 'no switch.json at the first address'
     Set-Switch '{ "download": tru'
-    Assert-NoOffer $token 'update_bad_switch' 'a broken switch.json'
+    Assert-NoOffer $token 'update_bad_switch' 'a broken switch.json at the first address'
     Set-Switch '{ "download": false }'
     Assert-NoOffer $token '' 'the switch is off'
     foreach ($file in 'update.json', 'update.json.sig') { Copy-Item (Join-Path $hostRoot $file) $ownRoot }
     $status = Invoke-Check $token
     Assert-True (-not $status.availableVersion -and $status.notApprovedVersion -eq '0.9.0') "the switch is off, the settings can say that $($status.notApprovedVersion) is not approved yet"
     foreach ($file in 'update.json', 'update.json.sig') { Remove-Item (Join-Path $ownRoot $file) }
-    Assert-True (-not (Test-Path $hostLog)) 'still nothing was asked from the second address'
+    Assert-True (-not (Test-Path $hostLog)) 'the second address was not asked, although its switch is on'
     Assert-True (@(Get-ChildItem (Join-Path $serverUpdates 'packages') -ErrorAction SilentlyContinue).Count -eq 0) 'nothing was downloaded'
     Set-Switch '{ "download": true }'
     Clear-Offer
-    Assert-NoOffer $token 'update_no_connection' 'the switch is on, but no address has a release'
+    Assert-NoOffer $token 'update_no_connection' 'both switches are on, but no address has a release'
+    Stop-OwnHost   # to the end of this step only the second address is alive
 
     $realKey = $env:UPDATE_SIGNING_KEY
     $otherKeyFile = Join-Path $env:RUNNER_TEMP 'other-key.pem'
@@ -455,14 +470,25 @@ schtasks.exe /Create /F /RU SYSTEM /SC ONSTART /TN '$($product.name) Update (Ser
     Assert-True ($out -match 'schtasks [1-9]' -and -not (Test-UpdateTask 'Server')) 'no SYSTEM task can be made'
 
     # 4. ---------------------------------------------------------------------------------------------------------------
-    Write-Step '4. N+1 waits, its download is cut twice'
+    Write-Step '4. N+1 breaks at the first address and comes from the second'
     Set-Offer $good
-    Set-Content (Join-Path $hostRoot 'cut.txt') '20000000 2'
-    Remove-Item $hostLog -ErrorAction SilentlyContinue
+    Set-Offer $good $ownRoot
+    Set-Content (Join-Path $ownRoot 'cut.txt') '20000000 3'   # all the tries of one look
+    Remove-Item $hostLog, $ownLog -ErrorAction SilentlyContinue
+    Start-OwnHost
     $status = Invoke-Check $token
-    Assert-True ($status.availableVersion -eq $good) "the button shows $good"
-    $ranges = @(Get-Content $hostLog | ForEach-Object { if ($_ -match "^$($product.server.setupName)-$good\.exe bytes=(\d+)-$") { [long]$Matches[1] } })
-    Assert-True ($ranges.Count -eq 2 -and $ranges[0] -gt 0 -and $ranges[1] -gt $ranges[0]) "the cut download went on where it stopped, at $($ranges -join ' and at ') bytes"
+    Assert-True ($status.availableVersion -eq $good -and -not $status.checkError -and -not $status.unfinishedVersion) "the button shows $good"
+    $ranges = @(foreach ($log in $ownLog, $hostLog) {
+        Get-Content $log | ForEach-Object { if ($_ -match "^$($product.server.setupName)-$good\.exe bytes=(\d+)-$") { [long]$Matches[1] } }
+    })
+    Assert-True ($ranges.Count -eq 3 -and $ranges[0] -gt 0 -and $ranges[1] -gt $ranges[0] -and $ranges[2] -gt $ranges[1]) `
+        "the cut download went on where it stopped, at $($ranges[0]) and $($ranges[1]) bytes at the first address, at $($ranges[2]) at the second"
+    $total = (Get-ChildItem (Join-Path $SetupsDir $good) -Filter *.exe | Measure-Object Length -Sum).Sum
+    $received = @($script:progress | ForEach-Object { [long]$_.received })
+    Assert-True ($received.Count -ge 3 -and -not ($script:progress | Where-Object { $_.version -ne $good -or $_.total -ne $total })) `
+        "an app saw the progress of both setups: $([int]($total / 1MB)) MB, $($received.Count) times"
+    Assert-True (($received -join ' ') -eq (($received | Sort-Object) -join ' ') -and $received[-1] -gt $received[0] -and $received[-1] -le $total) `
+        "it only went up, from $([int](100 * $received[0] / $total)) to $([int](100 * $received[-1] / $total)) %"
     Assert-True ((Get-Json '/api/updates/status' $reception).availableVersion -eq $good) 'the receptionist sees the button too'
     $served = [Text.Encoding]::UTF8.GetString((Invoke-WebRequest -Uri "$api/api/updates/station/update.json" -TimeoutSec 20).RawContentStream.ToArray()) | ConvertFrom-Json
     Assert-True ($served.version -eq $n) "the stations are not offered $good before the server runs it (they get $($served.version))"
@@ -593,7 +619,7 @@ schtasks.exe /Create /F /RU SYSTEM /SC ONSTART /TN '$($product.name) Update (Ser
     Assert-True ($result.outcome -eq 'Succeeded') "station result: $($result.outcome) $($result.message)"
     Assert-True ((Get-InstalledVersion 'station') -eq $good -and (Get-Item $cafeteriaExe).VersionInfo.FileVersion -like "$good*") "the station has $good"
     Assert-True ((Get-Service $product.station.service).Status -eq 'Running') 'the station updater runs again'
-    Assert-True (@(Get-Content $hostLog | Where-Object { $_ -match $product.station.setupName }).Count -eq 1) 'the station setup came from the server, not from the update address'
+    Assert-True (@(Get-Content $ownLog, $hostLog | Where-Object { $_ -match $product.station.setupName }).Count -eq 1) 'the station setup came from the server, not from the update address'
     Assert-True ((Get-StationSales) -eq '1, 1, 1') 'the sale is on the server once after the update'
     $window = Enter-Cafeteria (Get-CafeteriaProcess) $adminUser $password 'Water'
     [void](Invoke-CafeteriaSale $window 'Water' 'Synced with the server|تمت مزامنة')
@@ -608,11 +634,10 @@ schtasks.exe /Create /F /RU SYSTEM /SC ONSTART /TN '$($product.name) Update (Ser
 
     # 7. ---------------------------------------------------------------------------------------------------------------
     Write-Step '7. A setup changed on the disk after its check'
-    Start-UpdateHost
-    Start-OwnHost
+    Start-UpdateHost   # the first address stays away: the second one's switch and files count
     Set-Offer $bad
     $token = Get-Token $adminUser
-    Assert-True ((Invoke-Check $token).availableVersion -eq $bad) "the button shows $bad"
+    Assert-True ((Invoke-Check $token).availableVersion -eq $bad) "the button shows $bad, from the second address"
     $package = Join-Path $serverUpdates "packages\$bad\$($product.server.setupName)-$bad.exe"
     $stream = [IO.File]::Open($package, 'Open', 'ReadWrite')
     try { $stream.Position = 5000; $old = $stream.ReadByte(); $stream.Position = 5000; $stream.WriteByte($old -bxor 1) } finally { $stream.Dispose() }

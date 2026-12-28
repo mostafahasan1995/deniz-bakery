@@ -356,14 +356,14 @@ public partial class SettingsPage : PageView
         SystemSection.ScrollToEnd();
     }
 
-    /// <summary>Smoke screenshots: the "Updates" card with a release that is not approved, or after a look that failed.</summary>
-    internal async Task ShowUpdateStateForSmokeAsync(string? version, string? checkError = null, bool approved = true)
+    /// <summary>Smoke screenshots: the "Updates" card in another state of the server.</summary>
+    internal async Task ShowUpdateStateForSmokeAsync(Action<SampleGymApi> simulate)
     {
-        var sample = Context.Api as SampleGymApi;
-        sample?.SimulateUpdate(version, checkError, approved);
+        var sample = (SampleGymApi)Context.Api;
+        simulate(sample);
         ShowSection(SettingsSection.System);
         await OnShownAsync(CancellationToken.None).ConfigureAwait(true);
-        sample?.SimulateUpdate(null);
+        sample.SimulateUpdate(null);
         await System.Windows.Threading.Dispatcher.Yield(System.Windows.Threading.DispatcherPriority.ContextIdle);
         SystemSection.UpdateLayout();
         SystemSection.ScrollToVerticalOffset(SystemSection.VerticalOffset + UpdatesPart.TranslatePoint(default, SystemSection).Y);

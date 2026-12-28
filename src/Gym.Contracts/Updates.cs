@@ -23,7 +23,8 @@ public sealed record UpdateResultDto(string From, string To, UpdateOutcomeKind O
 /// server PC, complete, with a good signature: then the apps show the update button. <see cref="IsOn"/> false: this
 /// installation cannot look for updates (a development copy, or built without the owner's key). Times in UTC.
 /// <see cref="NotApprovedVersion"/>: a newer release is out, but the owner's switch is off: it is not downloaded, or not
-/// offered any more.
+/// offered any more. <see cref="Download"/>: a newer release is being downloaded now. <see cref="UnfinishedVersion"/>: its
+/// download began and is not complete; the server goes on with it at <see cref="NextCheckAt"/>, the next look by itself.
 /// </summary>
 public sealed record UpdateStatusDto(
     string CurrentVersion,
@@ -35,7 +36,19 @@ public sealed record UpdateStatusDto(
     DateTime? LastGoodCheckAt,
     string? CheckError,
     UpdateResultDto? LastResult,
-    string? NotApprovedVersion = null);
+    string? NotApprovedVersion = null,
+    UpdateDownloadDto? Download = null,
+    string? UnfinishedVersion = null,
+    DateTime? NextCheckAt = null);
+
+/// <summary>A running download: the bytes of both setups together that are here (also from an earlier try), and all of them.</summary>
+public sealed record UpdateDownloadDto(string Version, long Received, long Total);
+
+/// <summary>
+/// The server downloads a new release: at most one event a second, and a last one with <see cref="IsOver"/> when it ended,
+/// complete or not (the status says which).
+/// </summary>
+public sealed record UpdateDownloadEvent(string Version, long Received, long Total, bool IsOver);
 
 /// <summary>
 /// When the server looks for a new release; <see cref="SecondTime"/>: once more when the first look did not work. Where it

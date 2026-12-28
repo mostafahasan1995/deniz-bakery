@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using Gym.Api.Live;
 using Gym.Infrastructure.Storage;
 using Gym.Updates;
@@ -6,7 +7,7 @@ using Microsoft.Extensions.Options;
 namespace Gym.Api.Updates;
 
 /// <summary>
-/// The server's side of the one-press update (docs/PLAN.md "One-press update"): asks the owner's switch, looks for a signed
+/// The server's side of the one-press update (docs/PLAN.md "One-press update"): asks the owner's switches, looks for a signed
 /// newer release, downloads and checks both setups, hands the server's own update to the updater, and gives the stations
 /// their setup. A failure is only a line in the status: normal work never depends on it. The addresses stay on this PC: the
 /// apps never get them, and the log says "address 1".
@@ -27,6 +28,11 @@ internal sealed class UpdateCenter : IDisposable
     private readonly UpdateLauncher? launcher;
     private readonly SemaphoreSlim checking = new(1, 1);
     private int starting;
+
+    // The running download; written only by the look, read by the status.
+    private volatile UpdateDownloadDto? download;
+    private long downloadShownAt;
+    private Task downloadShown = Task.CompletedTask;
 
     public UpdateCenter(
         IOptions<UpdateOptions> options, IOptions<StorageOptions> storage, IUpdateTask task, TimeProvider clock, LiveUpdates live,
@@ -86,7 +92,10 @@ internal sealed class UpdateCenter : IDisposable
             check.LastGoodAt?.UtcDateTime,
             check.Error,
             result is null ? null : new UpdateResultDto(result.From, result.To, (UpdateOutcomeKind)(int)result.Outcome, result.At.UtcDateTime, result.Error, result.Message),
-            check.DownloadAllowed ? null : seen?.ToString());
+            check.DownloadAllowed ? null : seen?.ToString(),
+            download,
+            ReleaseVersion.TryParse(check.Unfinished, out var unfinished) && unfinished > current && unfinished != here ? unfinished.ToString() : null,
+            IsOn ? CheckSchedule.Next(clock.GetLocalNow(), UpdateSettings.Load(dataFolder).LookTimes, check).UtcDateTime : null);
     }
 
     public UpdateSettingsDto GetSettings()
@@ -117,8 +126,9 @@ internal sealed class UpdateCenter : IDisposable
     }
 
     /// <summary>
-    /// Asks the switch at the first address. On: tries the addresses in order, the first one with a signed list decides. Not
-    /// on, or no answer: nothing is downloaded, from no address.
+    /// Asks the addresses in their order, each for its own switch first. The first clear answer decides: off means that nothing
+    /// is downloaded, from no address; on means that its release is downloaded. The next address is only for an address that
+    /// cannot be reached, or whose download did not work.
     /// </summary>
     public async Task<UpdateStatusDto> CheckAsync(CancellationToken cancellationToken)
     {
@@ -132,37 +142,41 @@ internal sealed class UpdateCenter : IDisposable
             return GetStatus();
         }
 
+        UpdateDownloadDto? ended;
         try
         {
             var started = clock.GetLocalNow();
-            var before = ReadCheck();
             var settings = UpdateSettings.Load(dataFolder);
             if (settings.IsDamaged)
             {
                 logger.LogWarning("{File} cannot be read: the default times and addresses are used.", UpdateSettings.FileName);
             }
 
-            var addresses = settings.AddressesFor(product!);
-            var (allowed, error) = await AskSwitchAsync(addresses, before.DownloadAllowed, cancellationToken);
-            var notApproved = before.NotApproved;
-            if (error is null)
-            {
-                notApproved = allowed ? null : await FindNotApprovedAsync(addresses[0], cancellationToken);
-                error = allowed ? await DownloadAsync(addresses, cancellationToken) : null;
-            }
-
+            var look = await LookAsync(settings.AddressesFor(product!), cancellationToken);
+            var before = ReadCheck();
             var now = clock.GetLocalNow();
+            var allowed = look.Allowed ?? before.DownloadAllowed; // nobody answered: what was approved stays
             Save(new CheckState
             {
-                StartedAt = started, LastTryAt = now, LastGoodAt = error is null ? now : before.LastGoodAt, Error = error,
-                DownloadAllowed = allowed, NotApproved = notApproved,
+                StartedAt = started, LastTryAt = now, LastGoodAt = look.Error is null ? now : before.LastGoodAt, Error = look.Error,
+                DownloadAllowed = allowed, NotApproved = look.Allowed is null ? before.NotApproved : look.NotApproved,
+                Unfinished = allowed && look.Error is not null ? before.Unfinished : null,
             });
-            return GetStatus();
         }
         finally
         {
+            ended = download;
+            download = null;
             checking.Release();
         }
+
+        if (ended is not null)
+        {
+            await downloadShown; // so that no older event comes after the last one
+            await live.UpdateDownloadAsync(new UpdateDownloadEvent(ended.Version, ended.Received, ended.Total, true));
+        }
+
+        return GetStatus();
     }
 
     /// <summary>
@@ -247,33 +261,59 @@ internal sealed class UpdateCenter : IDisposable
 
     private void Save(CheckState state) => JsonFile.Write(folders.Check, state, UpdateJson.Default.CheckState);
 
-    /// <summary>
-    /// The switch at the first address. An answer without a clear "true" switches a waiting release off too; no answer
-    /// leaves it as it was (the line can be down for days), but nothing is downloaded.
-    /// </summary>
-    private async Task<(bool Allowed, string? Error)> AskSwitchAsync(IReadOnlyList<Uri> addresses, bool before, CancellationToken cancellationToken)
+    /// <param name="Allowed">What the first switch that answered said; null: no address could be reached.</param>
+    /// <param name="Error">Null after a clear answer: off, nothing new, or the release is here.</param>
+    /// <param name="NotApproved">The newer version at the address whose switch is off.</param>
+    private sealed record LookResult(bool? Allowed, string? Error, string? NotApproved = null);
+
+    private async Task<LookResult> LookAsync(IReadOnlyList<Uri> addresses, CancellationToken cancellationToken)
     {
-        if (addresses.Count == 0)
+        string? failed = null; // why the download from an approved address did not work
+        var approved = false;
+        for (var i = 0; i < addresses.Count; i++)
         {
-            logger.LogWarning("Nothing is downloaded: address 1 is missing or cannot be used.");
-            return (false, UpdateErrors.BadSwitch);
+            var (address, number) = (addresses[i], i + 1);
+            try
+            {
+                if (!await store!.IsDownloadAllowedAsync(address, cancellationToken))
+                {
+                    Log($"The switch at address {number} is off: nothing is downloaded.");
+                    return approved ? new LookResult(true, failed) : new LookResult(false, null, await FindNotApprovedAsync(address, number, cancellationToken));
+                }
+            }
+            catch (UpdateException ex)
+            {
+                logger.LogWarning("The switch at address {Number} gives no clear answer, nothing is downloaded: {Problem}", number, ex.Message);
+                return approved ? new LookResult(true, failed) : new LookResult(false, ex.Code);
+            }
+            catch (Exception ex) when (IsProblem(ex, cancellationToken))
+            {
+                logger.LogWarning("Address {Number} cannot be reached: {Problem}", number, PackageStore.Describe(ex));
+                continue;
+            }
+
+            Log($"The switch at address {number} is on.");
+            approved = true;
+            try
+            {
+                // An address that has nothing new does not make up for a download that broke before it.
+                if (await DownloadAsync(address, number, cancellationToken) || failed is null)
+                {
+                    return new LookResult(true, null);
+                }
+            }
+            catch (Exception ex) when (IsProblem(ex, cancellationToken))
+            {
+                logger.LogWarning("The update from address {Number} did not work: {Problem}", number, PackageStore.Describe(ex));
+                failed = failed is null or UpdateErrors.NoConnection ? CodeOf(ex) : failed;
+            }
         }
 
-        try
-        {
-            var allowed = await store!.IsDownloadAllowedAsync(addresses[0], cancellationToken);
-            Log($"The switch at address 1 is {(allowed ? "on" : "off: nothing is downloaded")}.");
-            return (allowed, null);
-        }
-        catch (Exception ex) when (IsProblem(ex, cancellationToken))
-        {
-            logger.LogWarning("Nothing is downloaded, no answer from the switch at address 1: {Problem}", PackageStore.Describe(ex));
-            return (ex is not UpdateException && before, CodeOf(ex));
-        }
+        return approved ? new LookResult(true, failed) : new LookResult(null, UpdateErrors.NoConnection);
     }
 
-    /// <summary>The newer version at the first address, from its signed list only; null: none, or not known.</summary>
-    private async Task<string?> FindNotApprovedAsync(Uri address, CancellationToken cancellationToken)
+    /// <summary>The newer version at an address whose switch is off, from its signed list only; null: none, or not known.</summary>
+    private async Task<string?> FindNotApprovedAsync(Uri address, int number, CancellationToken cancellationToken)
     {
         try
         {
@@ -282,30 +322,9 @@ internal sealed class UpdateCenter : IDisposable
         }
         catch (Exception ex) when (IsProblem(ex, cancellationToken))
         {
-            logger.LogInformation("The release at address 1 is not known: {Problem}", PackageStore.Describe(ex));
+            logger.LogInformation("The release at address {Number} is not known: {Problem}", number, PackageStore.Describe(ex));
             return null;
         }
-    }
-
-    /// <summary>The switch is on: null when the first address with a signed list had nothing new or gave its release, else why not.</summary>
-    private async Task<string?> DownloadAsync(IReadOnlyList<Uri> addresses, CancellationToken cancellationToken)
-    {
-        string? error = null;
-        for (var i = 0; i < addresses.Count; i++)
-        {
-            try
-            {
-                await DownloadAsync(addresses[i], i + 1, cancellationToken);
-                return null;
-            }
-            catch (Exception ex) when (IsProblem(ex, cancellationToken))
-            {
-                logger.LogWarning("Looking for an update at address {Number}: {Problem}", i + 1, PackageStore.Describe(ex));
-                error = error is null or UpdateErrors.NoConnection ? CodeOf(ex) : error;
-            }
-        }
-
-        return error ?? UpdateErrors.NoConnection;
     }
 
     private static bool IsProblem(Exception ex, CancellationToken cancellationToken) =>
@@ -314,7 +333,8 @@ internal sealed class UpdateCenter : IDisposable
     private static string CodeOf(Exception ex) =>
         ex is UpdateException update ? update.Code : IsDiskFull(ex) ? UpdateErrors.DiskFull : UpdateErrors.NoConnection;
 
-    private async Task DownloadAsync(Uri address, int number, CancellationToken cancellationToken)
+    /// <summary>True: a newer release is here now, complete. False: this address has nothing new.</summary>
+    private async Task<bool> DownloadAsync(Uri address, int number, CancellationToken cancellationToken)
     {
         folders.Create();
         folders.RequireAdminOnly();
@@ -322,20 +342,43 @@ internal sealed class UpdateCenter : IDisposable
         if (manifest.Version < current)
         {
             Log($"Address {number} has {manifest.Version}, older than the installed {current}: nothing to do.");
-            return;
+            return false;
         }
 
-        if (manifest.Version > current)
+        if (manifest.Version == current)
         {
-            await store.DownloadAsync(address, manifest, SetupRole.Server, cancellationToken);
+            // The version that runs already (its setup was run by hand): the stations take theirs from here. No update, no notice.
+            await store.DownloadAsync(address, manifest, SetupRole.Station, cancellationToken);
+            return false;
         }
 
-        // Also for the version that runs already (its setup was run by hand): the stations take theirs from here.
-        await store.DownloadAsync(address, manifest, SetupRole.Station, cancellationToken);
-        if (manifest.Version > current)
+        foreach (var (role, other) in new[] { (SetupRole.Server, SetupRole.Station), (SetupRole.Station, SetupRole.Server) })
         {
-            store.DeleteOlderThan(manifest.Version, keep: current); // the stations still take the running version's
-            Log($"Version {manifest.Version} from address {number} is ready to install.");
+            var rest = store.Received(manifest, other);
+            await store.DownloadAsync(address, manifest, role, cancellationToken, received => ShowDownload(manifest, received + rest));
+        }
+
+        store.DeleteOlderThan(manifest.Version, keep: current); // the stations still take the running version's
+        Log($"Version {manifest.Version} from address {number} is ready to install.");
+        return true;
+    }
+
+    /// <summary>For the status and, at most once a second, for the open apps.</summary>
+    private void ShowDownload(VerifiedManifest manifest, long received)
+    {
+        var version = manifest.Version.ToString();
+        var isNew = download?.Version != version;
+        var now = new UpdateDownloadDto(version, received, manifest.File(SetupRole.Server).Size + manifest.File(SetupRole.Station).Size);
+        download = now;
+        if (isNew)
+        {
+            Save(ReadCheck() with { Unfinished = version });
+        }
+
+        if (isNew || (downloadShown.IsCompleted && Stopwatch.GetElapsedTime(downloadShownAt) >= TimeSpan.FromSeconds(1)))
+        {
+            downloadShownAt = Stopwatch.GetTimestamp();
+            downloadShown = live.UpdateDownloadAsync(new UpdateDownloadEvent(version, received, now.Total, false));
         }
     }
 

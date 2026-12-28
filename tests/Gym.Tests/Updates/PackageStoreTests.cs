@@ -94,6 +94,31 @@ public sealed class PackageStoreTests : IDisposable
     }
 
     [Fact]
+    public async Task The_progress_goes_up_to_the_end_and_after_a_cut_from_where_it_was()
+    {
+        web.Files = release.Files("1.1.0");
+        web.CutAfter = 10_000;
+        web.Cuts = 3;
+        var manifest = await store.GetManifestAsync(Address, CancellationToken.None);
+        var size = manifest.File(SetupRole.Server).Size;
+        Assert.Equal(0, store.Received(manifest, SetupRole.Server));
+
+        var first = new List<long>();
+        await Assert.ThrowsAnyAsync<IOException>(() => store.DownloadAsync(Address, manifest, SetupRole.Server, CancellationToken.None, first.Add));
+        Assert.Equal((0L, 30_000L), (first[0], first[^1]));
+        Assert.Equal(30_000, store.Received(manifest, SetupRole.Server));
+
+        var second = new List<long>();
+        await store.DownloadAsync(Address, manifest, SetupRole.Server, CancellationToken.None, second.Add);
+        Assert.Equal((30_000L, size), (second[0], second[^1]));
+        Assert.Equal(size, store.Received(manifest, SetupRole.Server));
+        Assert.Equal(first.Concat(second).Order(), first.Concat(second));
+
+        // Nothing to download: no progress, and so no notice.
+        await store.DownloadAsync(Address, manifest, SetupRole.Server, CancellationToken.None, _ => Assert.Fail("It is here already."));
+    }
+
+    [Fact]
     public async Task An_address_that_cannot_go_on_sends_the_whole_file_again()
     {
         web.Files = release.Files("1.1.0");
@@ -164,7 +189,7 @@ public sealed class PackageStoreTests : IDisposable
     [InlineData("true", null)]
     [InlineData("", null)]
     [InlineData("<html>Sign in to the network</html>", null)]
-    [InlineData(null, null)]
+    [InlineData(null, false)]
     public async Task Only_a_clear_true_switches_the_download_on(string? content, bool? expected)
     {
         if (content is not null)
@@ -193,9 +218,23 @@ public sealed class PackageStoreTests : IDisposable
         Assert.Equal(2, web.Queries.Where(q => q.Length > 1).Distinct().Count());
         Assert.True(web.LastRequest?.CacheControl?.NoCache);
 
-        web.Down = true;
+        web.Trouble = HttpStatusCode.ServiceUnavailable;
         var error = await Assert.ThrowsAnyAsync<HttpRequestException>(() => store.IsDownloadAllowedAsync(Address, CancellationToken.None));
         Assert.True(PackageStore.IsConnectionProblem(error, CancellationToken.None));
+    }
+
+    [Theory]
+    [InlineData(HttpStatusCode.Forbidden, true)]
+    [InlineData(HttpStatusCode.TooManyRequests, false)]
+    [InlineData(HttpStatusCode.RequestTimeout, false)]
+    [InlineData(HttpStatusCode.InternalServerError, false)]
+    [InlineData(HttpStatusCode.BadGateway, false)]
+    public async Task A_server_in_trouble_is_no_answer_of_the_switch(HttpStatusCode code, bool isAnswer)
+    {
+        web.Trouble = code;
+        var error = await Assert.ThrowsAnyAsync<Exception>(() => store.IsDownloadAllowedAsync(Address, CancellationToken.None));
+        Assert.Equal(isAnswer, error is UpdateException { Code: UpdateErrors.BadSwitch });
+        Assert.Equal(!isAnswer, PackageStore.IsConnectionProblem(error, CancellationToken.None));
     }
 
     [Fact]
@@ -209,6 +248,7 @@ public sealed class PackageStoreTests : IDisposable
         Assert.Contains("127.0.0.1", error.Message, StringComparison.Ordinal);
         List<string> messages = [PackageStore.Describe(error)];
 
+        web.Files["switch.json"] = "{"u8.ToArray();
         messages.Add((await Assert.ThrowsAsync<UpdateException>(() => store.IsDownloadAllowedAsync(Address, CancellationToken.None))).Message);
         web.Files["update.json"] = new byte[UpdateManifest.MaxBytes + 1];
         messages.Add((await Assert.ThrowsAsync<UpdateException>(() => store.GetManifestAsync(Address, CancellationToken.None))).Message);
@@ -251,8 +291,8 @@ public sealed class PackageStoreTests : IDisposable
 
         public bool IgnoresRanges { get; set; }
 
-        /// <summary>The web server answers 503.</summary>
-        public bool Down { get; set; }
+        /// <summary>The web server answers everything with this.</summary>
+        public HttpStatusCode? Trouble { get; set; }
 
         public List<string> Queries { get; } = [];
 
@@ -265,9 +305,9 @@ public sealed class PackageStoreTests : IDisposable
             Requests.Add($"{name} from {from}");
             Queries.Add(request.RequestUri.Query);
             LastRequest = request.Headers;
-            if (Down)
+            if (Trouble is { } trouble)
             {
-                return Task.FromResult(new HttpResponseMessage(HttpStatusCode.ServiceUnavailable));
+                return Task.FromResult(new HttpResponseMessage(trouble));
             }
 
             if (!Files.TryGetValue(name, out var bytes))

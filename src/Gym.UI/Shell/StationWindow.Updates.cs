@@ -10,16 +10,19 @@ namespace Gym.UI.Shell;
 
 /// <summary>
 /// The one-press update in every app (docs/PLAN.md "One-press update"): the button (permission <c>system.update</c>, only
-/// while a checked release waits on the server), the warning before the server restarts, and the station's own two-minute
-/// notice, which never cuts off work that is not saved.
+/// while a checked release waits on the server), the small notice about its download, the warning before the server restarts,
+/// and the station's own two-minute notice, which never cuts off work that is not saved.
 /// </summary>
 public sealed partial class StationWindow
 {
     private static readonly TimeSpan UpdatePoll = TimeSpan.FromMinutes(5);
-    private static readonly TimeSpan UpdatePollWhileInstalling = TimeSpan.FromSeconds(10);
+
+    /// <summary>While the server downloads (the live events carry the progress) or installs.</summary>
+    private static readonly TimeSpan UpdatePollWhileBusy = TimeSpan.FromSeconds(10);
 
     private readonly UpdateBar updateBar = new();
     private readonly StationNotice stationNotice = new();
+    private readonly DownloadNotice downloadNotice = new();
     private DispatcherTimer? updateTimer;
     private StationFiles? stationFiles;
     private AppAnswer? lastAnswer;
@@ -163,6 +166,13 @@ public sealed partial class StationWindow
         ShowUpdateBar(now);
     }
 
+    /// <summary>Smoke screenshots: the small form of the download's notice.</summary>
+    internal void ChangeDownloadNoticeSizeForSmoke()
+    {
+        downloadNotice.ChangeSize();
+        Shell?.DownloadView.Refresh();
+    }
+
     // The gym's server
 
     private bool MayUpdate => context?.Session.Access.Allows(PermissionNames.SystemUpdate) == true;
@@ -175,10 +185,13 @@ public sealed partial class StationWindow
             return;
         }
 
-        nextUpdatePoll = DateTime.UtcNow + (updateStatus?.IsInstalling == true ? UpdatePollWhileInstalling : UpdatePoll);
+        var isBusy = updateStatus?.IsInstalling == true || downloadNotice.State == DownloadNoticeState.Downloading;
+        nextUpdatePoll = DateTime.UtcNow + (isBusy ? UpdatePollWhileBusy : UpdatePoll);
         if (!MayUpdate)
         {
             shell.ShowUpdate(null);
+            downloadNotice.Take(null);
+            shell.DownloadView.Show(downloadNotice);
             return;
         }
 
@@ -213,9 +226,11 @@ public sealed partial class StationWindow
 
         updateStatus = status;
         shell.ShowUpdate(status);
-        if (status.IsInstalling)
+        downloadNotice.Take(status);
+        shell.DownloadView.Show(downloadNotice);
+        if (status.IsInstalling || status.Download is not null)
         {
-            nextUpdatePoll = DateTime.UtcNow + UpdatePollWhileInstalling;
+            nextUpdatePoll = DateTime.UtcNow + UpdatePollWhileBusy;
         }
     }
 
@@ -250,6 +265,31 @@ public sealed partial class StationWindow
             },
         }).ConfigureAwait(true);
     }
+
+    /// <summary>At most once a second while the server downloads; at the end the status says how it ended.</summary>
+    private void OnUpdateDownload(UpdateDownloadEvent update) =>
+        _ = Dispatcher.InvokeAsync(() =>
+        {
+            if (Shell is not { } shell || !MayUpdate)
+            {
+                return;
+            }
+
+            if (update.IsOver)
+            {
+                nextUpdatePoll = default; // also when a question is on its way now
+                _ = RefreshUpdateAsync();
+                return;
+            }
+
+            if (downloadNotice.State != DownloadNoticeState.Downloading)
+            {
+                nextUpdatePoll = DateTime.UtcNow + UpdatePollWhileBusy;
+            }
+
+            downloadNotice.Take(update.Received, update.Total);
+            shell.DownloadView.Show(downloadNotice);
+        });
 
     private void OnUpdateStarting(UpdateStartingEvent update) =>
         _ = Dispatcher.InvokeAsync(() =>

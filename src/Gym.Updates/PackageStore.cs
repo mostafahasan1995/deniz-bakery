@@ -23,8 +23,8 @@ public sealed class PackageStore(HttpClient http, ProductInfo product, UpdateFol
     public TimeSpan RetryDelay { get; init; } = TimeSpan.FromSeconds(5);
 
     /// <summary>
-    /// What the switch at this address says now. A missing or broken one is <see cref="UpdateErrors.BadSwitch"/>; an address
-    /// that does not answer stays a connection problem.
+    /// What the switch at this address says now. No file (404) is a "no"; a broken one is <see cref="UpdateErrors.BadSwitch"/>;
+    /// an address that cannot be reached (no line, too slow, a server error) stays a connection problem.
     /// </summary>
     public async Task<bool> IsDownloadAllowedAsync(Uri address, CancellationToken cancellationToken)
     {
@@ -38,9 +38,14 @@ public sealed class PackageStore(HttpClient http, ProductInfo product, UpdateFol
             var state = JsonSerializer.Deserialize(text.StartsWith(mark) ? text[mark.Length..] : text, UpdateJson.Default.DownloadSwitch);
             return state?.Download ?? throw new JsonException("\"download\" is not in it.");
         }
-        catch (Exception ex) when (ex is JsonException or UpdateException or HttpRequestException { StatusCode: HttpStatusCode.NotFound or HttpStatusCode.Gone })
+        catch (HttpRequestException ex) when (ex.StatusCode is HttpStatusCode.NotFound or HttpStatusCode.Gone)
         {
-            throw new UpdateException(UpdateErrors.BadSwitch, $"{DownloadSwitch.FileName} is missing or cannot be read: {Describe(ex)}", ex);
+            log($"There is no {DownloadSwitch.FileName}: that counts as off.");
+            return false;
+        }
+        catch (Exception ex) when (ex is JsonException or UpdateException || (ex is HttpRequestException { StatusCode: { } status } && IsAnswer(status)))
+        {
+            throw new UpdateException(UpdateErrors.BadSwitch, $"{DownloadSwitch.FileName} cannot be read: {Describe(ex)}", ex);
         }
     }
 
@@ -52,8 +57,19 @@ public sealed class PackageStore(HttpClient http, ProductInfo product, UpdateFol
         return VerifiedManifest.Verify(content, System.Text.Encoding.ASCII.GetString(signature), product);
     }
 
+    /// <summary>How much of this setup is on the disk already: all of it, the first part of a download that was cut, or nothing.</summary>
+    public long Received(VerifiedManifest manifest, SetupRole role)
+    {
+        var file = manifest.File(role);
+        var target = new FileInfo(Path.Combine(folders.Package(manifest.Version), file.Name));
+        var found = target.Exists ? target : new FileInfo(target.FullName + ".part");
+        return found.Exists ? Math.Min(found.Length, file.Size) : 0;
+    }
+
     /// <summary>Downloads one setup of the release (or finishes a download that was cut) and checks it.</summary>
-    public async Task DownloadAsync(Uri address, VerifiedManifest manifest, SetupRole role, CancellationToken cancellationToken)
+    /// <param name="received">Gets the bytes of this setup that are here, at the start and after every piece; never called when nothing has to be downloaded.</param>
+    public async Task DownloadAsync(
+        Uri address, VerifiedManifest manifest, SetupRole role, CancellationToken cancellationToken, Action<long>? received = null)
     {
         var file = manifest.File(role);
         var folder = folders.Package(manifest.Version);
@@ -69,7 +85,7 @@ public sealed class PackageStore(HttpClient http, ProductInfo product, UpdateFol
         var goingOn = File.Exists(part);
         while (true)
         {
-            await ReceiveWithRetriesAsync(new Uri(address, file.Name), part, file, cancellationToken);
+            await ReceiveWithRetriesAsync(new Uri(address, file.Name), part, file, received, cancellationToken);
             if (await MatchesAsync(part, file, cancellationToken))
             {
                 break;
@@ -187,13 +203,13 @@ public sealed class PackageStore(HttpClient http, ProductInfo product, UpdateFol
         File.WriteAllBytes(Path.Combine(folder, UpdateManifest.FileName), manifest.Content);
     }
 
-    private async Task ReceiveWithRetriesAsync(Uri address, string part, ManifestFile file, CancellationToken cancellationToken)
+    private async Task ReceiveWithRetriesAsync(Uri address, string part, ManifestFile file, Action<long>? received, CancellationToken cancellationToken)
     {
         for (var attempt = 1; ; attempt++)
         {
             try
             {
-                await ReceiveAsync(address, part, file, cancellationToken);
+                await ReceiveAsync(address, part, file, received, cancellationToken);
                 return;
             }
             catch (Exception ex) when (attempt < Tries && IsConnectionProblem(ex, cancellationToken))
@@ -204,7 +220,7 @@ public sealed class PackageStore(HttpClient http, ProductInfo product, UpdateFol
         }
     }
 
-    private async Task ReceiveAsync(Uri address, string part, ManifestFile file, CancellationToken cancellationToken)
+    private async Task ReceiveAsync(Uri address, string part, ManifestFile file, Action<long>? received, CancellationToken cancellationToken)
     {
         var have = File.Exists(part) ? new FileInfo(part).Length : 0;
         if (have > file.Size)
@@ -251,6 +267,7 @@ public sealed class PackageStore(HttpClient http, ProductInfo product, UpdateFol
         await using var source = await response.Content.ReadAsStreamAsync(timeout.Token);
         await using var target = new FileStream(part, resumed ? FileMode.Append : FileMode.Create, FileAccess.Write, FileShare.Read, 1 << 16, useAsync: true);
         var total = resumed ? have : 0;
+        received?.Invoke(total);
         var buffer = new byte[1 << 16];
         var pace = new TransferPace(TransferPace.MaxDownload, shareLine: true);
         var started = Stopwatch.GetTimestamp();
@@ -270,6 +287,7 @@ public sealed class PackageStore(HttpClient http, ProductInfo product, UpdateFol
             }
 
             await target.WriteAsync(buffer.AsMemory(0, read), timeout.Token);
+            received?.Invoke(total);
             await Task.Delay(pace.WaitAfter(read, Stopwatch.GetElapsedTime(started)), cancellationToken);
         }
 
@@ -294,6 +312,10 @@ public sealed class PackageStore(HttpClient http, ProductInfo product, UpdateFol
             ? buffer[..read]
             : throw new UpdateException(UpdateErrors.BadManifest, "The file is too large to be an update list.");
     }
+
+    /// <summary>The address itself said no, unlike a server in trouble or something on the way to it (a proxy, a slow line).</summary>
+    private static bool IsAnswer(HttpStatusCode status) => (int)status < 500
+        && status is not (HttpStatusCode.ProxyAuthenticationRequired or HttpStatusCode.RequestTimeout or HttpStatusCode.TooManyRequests);
 
     /// <summary>What went wrong, for the log. The message of a failed request can have the address in it, so it is not used.</summary>
     public static string Describe(Exception ex) => ex switch

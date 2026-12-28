@@ -7,6 +7,7 @@
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              xmlns:ui="clr-namespace:Gym.UI;assembly=Gym.UI"
              xmlns:controls="clr-namespace:Gym.UI.Controls;assembly=Gym.UI"
+             xmlns:updates="clr-namespace:Gym.UI.Updates;assembly=Gym.UI"
              xmlns:pages="clr-namespace:Gym.Admin.Pages">
     <Border Style="{DynamicResource Card}">
         <StackPanel>
@@ -18,6 +19,10 @@
             </DockPanel>
             <TextBlock x:Name="VersionText" Style="{DynamicResource Text.Strong}" Margin="0,12,0,0" TextWrapping="Wrap" TextTrimming="None" />
             <TextBlock x:Name="StateText" Style="{DynamicResource Text.Strong}" Margin="0,6,0,0" TextWrapping="Wrap" TextTrimming="None" />
+            <StackPanel x:Name="DownloadPanel" Margin="0,8,0,2" Visibility="Collapsed">
+                <updates:ProgressLine x:Name="DownloadLine" />
+                <TextBlock x:Name="DownloadText" Style="{DynamicResource Text.Caption}" Margin="0,6,0,0" />
+            </StackPanel>
             <TextBlock x:Name="CheckText" Style="{DynamicResource Text.Caption}" Margin="0,6,0,0" TextWrapping="Wrap" TextTrimming="None" />
             <TextBlock x:Name="ResultText" Style="{DynamicResource Text.Caption}" Margin="0,6,0,0" TextWrapping="Wrap" TextTrimming="None" />
 

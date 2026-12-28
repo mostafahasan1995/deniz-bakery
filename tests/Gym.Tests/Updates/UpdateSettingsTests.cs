@@ -85,11 +85,11 @@ public sealed class UpdateSettingsTests : IDisposable
     [Theory]
     [InlineData("""{ "addresses": ["https://a.example.com/x", "https://b.example.com/"] }""", "https://a.example.com/x/ https://b.example.com/")]
     [InlineData("""{ "addresses": ["https://a.example.com/", "nothing", "https://b.example.com/"] }""", "https://a.example.com/ https://b.example.com/")]
-    [InlineData("""{ "addresses": ["nothing", "https://b.example.com/"] }""", "")] // the second never takes the place of the one with the switch
-    [InlineData("""{ "addresses": ["", "https://b.example.com/"] }""", "")]
+    [InlineData("""{ "addresses": ["nothing", "https://b.example.com/"] }""", "https://b.example.com/")] // every address has its own switch
+    [InlineData("""{ "addresses": ["", "nothing"] }""", "https://updates.example.com/")]
     [InlineData("""{ "addresses": [] }""", "https://updates.example.com/")]
     [InlineData("{}", "https://updates.example.com/")]
-    public void The_first_address_is_the_one_with_the_switch_or_there_is_none(string json, string expected)
+    public void The_usable_addresses_in_their_order_or_the_ones_the_version_came_with(string json, string expected)
     {
         using var release = new TestRelease();
         File.WriteAllText(SettingsFile, json);
@@ -104,7 +104,7 @@ public sealed class UpdateSettingsTests : IDisposable
         var state = JsonFile.Read(file, UpdateJson.Default.CheckState);
         Assert.NotNull(state);
         Assert.NotNull(state.LastGoodAt);
-        Assert.Equal((false, (string?)null, (DateTimeOffset?)null), (state.DownloadAllowed, state.NotApproved, state.StartedAt));
+        Assert.Equal((false, (string?)null, (DateTimeOffset?)null, (string?)null), (state.DownloadAllowed, state.NotApproved, state.StartedAt, state.Unfinished));
     }
 
     [Fact]

@@ -31,8 +31,8 @@ public sealed record UpdateSettings
     public string? SecondTime { get; init; }
 
     /// <summary>
-    /// The addresses in the order they are tried; the first one also has the switch (<see cref="DownloadSwitch"/>). Null: the
-    /// ones this version came with. Only changed by hand in the file; no app shows them.
+    /// The addresses in the order they are tried, each with its own switch (<see cref="DownloadSwitch"/>). Null: the ones this
+    /// version came with. Only changed by hand in the file; no app shows them.
     /// </summary>
     public IReadOnlyList<string>? Addresses { get; init; }
 
@@ -93,30 +93,25 @@ public sealed record UpdateSettings
         JsonFile.Write(path, fields, UpdateJson.Default.DictionaryStringJsonElement);
     }
 
-    /// <summary>
-    /// The addresses that can be used. None when the first one cannot: the second must never take its place, because the
-    /// first one has the switch.
-    /// </summary>
+    /// <summary>The addresses that can be used, in their order; the ones this version came with when there is none in the file.</summary>
     public IReadOnlyList<Uri> AddressesFor(ProductInfo product)
     {
-        var texts = Addresses is { Count: > 0 } ? Addresses : product.UpdateAddresses;
-        var valid = new List<Uri>();
+        var own = Usable(Addresses ?? []);
+        return own.Count > 0 ? own : Usable(product.UpdateAddresses);
+    }
+
+    private static List<Uri> Usable(IEnumerable<string> texts)
+    {
+        var usable = new List<Uri>();
         foreach (var text in texts)
         {
-            if (!TryNormalizeAddress(text, out var address))
+            if (TryNormalizeAddress(text, out var address) && !usable.Contains(address))
             {
-                if (valid.Count == 0)
-                {
-                    return [];
-                }
-            }
-            else if (!valid.Contains(address))
-            {
-                valid.Add(address);
+                usable.Add(address);
             }
         }
 
-        return valid;
+        return usable;
     }
 
     private static string FormatTime(TimeOnly time) => time.ToString("HH:mm", CultureInfo.InvariantCulture);
@@ -178,9 +173,9 @@ public sealed record UpdateSettings
 }
 
 /// <summary>
-/// The owner's switch: <c>switch.json</c> next to the release files at the first address, <c>{ "download": true }</c>.
-/// Without a clear "true" nothing is downloaded from any address. It is not signed and gives no trust: it can only allow a
-/// release that is signed.
+/// The owner's switch: <c>switch.json</c> next to the release files at each address, <c>{ "download": true }</c>. Without a
+/// clear "true" nothing is downloaded from there. It is not signed and gives no trust: it can only allow a release that is
+/// signed.
 /// </summary>
 internal sealed record DownloadSwitch
 {
@@ -208,8 +203,11 @@ public sealed record CheckState
     /// <summary>What the switch said when it was last asked. Not true: a release that is here already is not offered.</summary>
     public bool DownloadAllowed { get; init; }
 
-    /// <summary>A newer release at the first address while the switch is off.</summary>
+    /// <summary>A newer release at the address that answered, while its switch is off.</summary>
     public string? NotApproved { get; init; }
+
+    /// <summary>The release whose download began and is not complete; written at its start, so a power cut does not hide it.</summary>
+    public string? Unfinished { get; init; }
 }
 
 /// <summary>The daily look, and the second one of the day when the first did not work.</summary>
@@ -236,6 +234,19 @@ public static class CheckSchedule
 
         var second = Last(now, times.Second);
         return IsNow(now, second, state) && !(state.LastGoodAt is { } good && good >= Last(second, times.First) && good <= now);
+    }
+
+    /// <summary>The next look when nobody presses "Check now": today's second time only without a clear answer.</summary>
+    public static DateTimeOffset Next(DateTimeOffset now, LookTimes times, CheckState state)
+    {
+        if (IsDue(now, times, state))
+        {
+            return now;
+        }
+
+        var first = Last(now, times.First).AddDays(1);
+        var second = Last(now, times.Second).AddDays(1);
+        return second < first && !(state.LastGoodAt is { } good && good >= Last(second, times.First) && good <= now) ? second : first;
     }
 
     /// <summary>The last time the clock showed this time.</summary>
