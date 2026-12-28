@@ -85,75 +85,47 @@ void Measure(string name, Func<string, string?> read)
 }
 
 const QRCodeGenerator.ECCLevel Q = QRCodeGenerator.ECCLevel.Q;
-Console.WriteLine($"version: {(Modules(codes[0], Q).Length - 17) / 4}");
 
-// 1. Is what we generate right? The exact modules, without looking for the code in a picture.
-foreach (var level in new[] { QRCodeGenerator.ECCLevel.L, QRCodeGenerator.ECCLevel.M, Q, QRCodeGenerator.ECCLevel.H })
+static string? Best(byte[] p, int w, int h) => Zx(p, w, h, false) ?? Multi(p, w, h, false);
+
+Measure("modules decoded directly", code => new Decoder().decode(Modules(code, Q), null)?.Text);
+foreach (var scale in new[] { 2, 3, 4, 6, 16 })
 {
-    Measure($"modules decoded directly, level {level}", code => new Decoder().decode(Modules(code, level), null)?.Text);
+    Measure($"{scale} px, today", code => { var (p, s) = Draw(Modules(code, Q), scale, 4); return Zx(p, s, s, false); });
+    Measure($"{scale} px, multi", code => { var (p, s) = Draw(Modules(code, Q), scale, 4); return Multi(p, s, s, false); });
+    Measure($"{scale} px, today then multi", code => { var (p, s) = Draw(Modules(code, Q), scale, 4); return Best(p, s, s); });
 }
 
-// 2. Found and read in a perfect picture
-foreach (var harder in new[] { true, false })
-{
-    foreach (var scale in new[] { 2, 3, 4, 6, 7, 16 })
-    {
-        Measure($"perfect picture, {scale} px, quiet 4, TryHarder {harder}", code => { var (p, s) = Draw(Modules(code, Q), scale, 4); return Zx(p, s, s, harder); });
-    }
-}
-
-foreach (var level in new[] { QRCodeGenerator.ECCLevel.L, QRCodeGenerator.ECCLevel.M, QRCodeGenerator.ECCLevel.H })
-{
-    Measure($"perfect picture, 6 px, level {level}, TryHarder False", code => { var (p, s) = Draw(Modules(code, level), 6, 4); return Zx(p, s, s, false); });
-}
-
-Measure("perfect picture, 6 px, quiet 8, TryHarder False", code => { var (p, s) = Draw(Modules(code, Q), 6, 8); return Zx(p, s, s, false); });
-Measure("perfect picture, 6 px, PureBarcode", code => { var (p, s) = Draw(Modules(code, Q), 6, 4); return Zx(p, s, s, false, true); });
-Measure("perfect picture, 6 px, QRCodeMultiReader", code => { var (p, s) = Draw(Modules(code, Q), 6, 4); return Multi(p, s, s, false); });
-Measure("perfect picture, 6 px, QRCodeMultiReader harder", code => { var (p, s) = Draw(Modules(code, Q), 6, 4); return Multi(p, s, s, true); });
-Measure("perfect picture, 6 px, OpenCV QRCodeDetector", code =>
-{
-    var (p, s) = Draw(Modules(code, Q), 6, 4);
-    using var mat = new Mat(s, s, MatType.CV_8UC1);
-    Marshal.Copy(p, 0, mat.Data, p.Length);
-    using var detector = new QRCodeDetector();
-    return detector.DetectAndDecode(mat, out _);
-});
-
-// 3. Why: where the reader thinks the three finder patterns are, by mask
-var reasons = new ConcurrentDictionary<string, int>();
-var masks = new ConcurrentDictionary<int, (int All, int Bad)>();
-var samples = new ConcurrentBag<string>();
+// Why: the search of the three corner squares goes down the picture and stops at the first three that look alike.
+var bad = new ConcurrentBag<string>();
+var why = new ConcurrentDictionary<string, int>();
 Parallel.ForEach(codes, code =>
 {
-    var m = Modules(code, Q);
-    var (p, s) = Draw(m, 6, 4);
-    var ok = Zx(p, s, s, false) == code;
-    masks.AddOrUpdate(Mask(m), (1, ok ? 0 : 1), (_, v) => (v.All + 1, v.Bad + (ok ? 0 : 1)));
-    if (ok) { return; }
-    var found = new Detector(Bitmap(p, s, s).BlackMatrix).detect();
+    var (p, s) = Draw(Modules(code, Q), 4, 4);
+    if (Zx(p, s, s, false) == code) { return; }
+    bad.Add(code);
+    var info = new FinderPatternFinder(Bitmap(p, s, s).BlackMatrix).find(null);
     string reason;
-    if (found is null) { reason = "nothing detected"; }
+    if (info is null) { reason = "no three squares"; }
     else
     {
-        // in modules, true centres 3.5 / 21.5
-        var pts = found.Points.Select(q => (X: q.X / 6 - 4, Y: q.Y / 6 - 4)).ToArray();
-        bool Near((float X, float Y) q, double x, double y) => Math.Abs(q.X - x) < 1 && Math.Abs(q.Y - y) < 1;
-        var three = pts.Take(3).ToArray();
-        var right = new[] { (3.5, 21.5), (3.5, 3.5), (21.5, 3.5) }.Count(t => three.Any(q => Near(q, t.Item1, t.Item2)));
-        var align = pts.Length > 3 ? (Near(pts[3], 18.5, 18.5) ? "alignment right" : "alignment WRONG") : "no alignment";
-        reason = right == 3 ? $"3 finders right, {align}, bits {found.Bits.Width}" : $"only {right} finders right";
-        if (samples.Count < 12) { samples.Add($"  {code}: {reason}; points {string.Join(' ', pts.Select(q => $"({q.X:0.0},{q.Y:0.0})"))}"); }
+        var points = new[] { info.BottomLeft, info.TopLeft, info.TopRight }.Select(q => (X: q.X / 4 - 4, Y: q.Y / 4 - 4)).ToArray();
+        var last = points.Any(q => Math.Abs(q.X - 3.5) < 1 && Math.Abs(q.Y - 21.5) < 1);
+        var wrong = points.Where(q => !new[] { (3.5, 21.5), (3.5, 3.5), (21.5, 3.5) }.Any(t => Math.Abs(q.X - t.Item1) < 1 && Math.Abs(q.Y - t.Item2) < 1)).ToArray();
+        reason = $"bottom-left corner found: {last}; squares seen in the data: {wrong.Length}, lowest at row {(wrong.Length == 0 ? "-" : wrong.Max(q => q.Y) < 18 ? "< 18 (above the corner's first row)" : ">= 18")}";
     }
 
-    reasons.AddOrUpdate(reason, 1, (_, v) => v + 1);
+    why.AddOrUpdate(reason, 1, (_, v) => v + 1);
 });
-foreach (var r in reasons.OrderByDescending(r => r.Value)) { Console.WriteLine($"reason: {r.Value,5}  {r.Key}"); }
-foreach (var r in masks.OrderBy(r => r.Key)) { Console.WriteLine($"mask {r.Key}: {r.Value.Bad} of {r.Value.All}"); }
-foreach (var line in samples) { Console.WriteLine(line); }
+foreach (var r in why.OrderByDescending(r => r.Value)) { Console.WriteLine($"why: {r.Value,5}  {r.Key}"); }
+var badCodes = bad.Order(StringComparer.Ordinal).ToArray();
+Console.WriteLine($"bad at 4 px: {badCodes.Length}; {string.Join(' ', badCodes.Take(40))}");
+foreach (var known in new[] { "TFS-T39N97JA5JZMEJ4N0366B4D9" })
+{
+    foreach (var scale in new[] { 2, 3, 4, 6, 16 }) { var (p, s) = Draw(Modules(known, Q), scale, 4); Console.WriteLine($"{known} {scale} px: today {Zx(p, s, s, true) ?? "null"}, multi {Multi(p, s, s, false) ?? "null"}"); }
+}
 
-// 4. The camera: 1280x720 grey, the code turned, tilted, blurred, with noise; ten poses per code
-(byte[] Pixels, int W, int H) Frame(string code, int pose)
+(byte[] Pixels, int W, int H) Frame(string code, int pose, double degrees, double tiltBy)
 {
     var random = new Random(HashCode2(code, pose));
     var (p, s) = Draw(Modules(code, Q), 8, 4);
@@ -161,11 +133,11 @@ foreach (var line in samples) { Console.WriteLine(line); }
     Marshal.Copy(p, 0, qr.Data, p.Length);
     using var frame = new Mat(720, 1280, MatType.CV_8UC1, new Scalar(90));
     var side = 33 * (5 + 5 * random.NextDouble());            // 5 to 10 px per module
-    var angle = (random.NextDouble() - 0.5) * Math.PI / 4;     // up to 22 degrees
+    var angle = (random.NextDouble() - 0.5) * 2 * degrees * Math.PI / 180;
     double cx = 640 + random.Next(-200, 200), cy = 360 + random.Next(-100, 100);
     Point2f Corner(double x, double y)
     {
-        var tilt = 1 + (random.NextDouble() - 0.5) * 0.12;
+        var tilt = 1 + (random.NextDouble() - 0.5) * tiltBy;
         return new((float)(cx + side * tilt * (x * Math.Cos(angle) - y * Math.Sin(angle))), (float)(cy + side * tilt * (x * Math.Sin(angle) + y * Math.Cos(angle))));
     }
 
@@ -181,20 +153,47 @@ foreach (var line in samples) { Console.WriteLine(line); }
 
 static int HashCode2(string code, int pose) => code.Aggregate(pose * 7919, (h, c) => unchecked(h * 31 + c));
 
-foreach (var (name, read) in new (string, Func<byte[], int, int, string?>)[]
+
+void Camera(string what, string[] some, int poses, double degrees, double tilt)
 {
-    ("camera reader today", (p, w, h) => Zx(p, w, h, false)),
-    ("camera, TryHarder", (p, w, h) => Zx(p, w, h, true)),
-    ("camera, today then multi", (p, w, h) => Zx(p, w, h, false) ?? Multi(p, w, h, false)),
-})
-{
-    var some = codes.Take(Math.Min(1500, n)).ToArray();
-    var misses = new ConcurrentDictionary<string, int>();
-    var clock = System.Diagnostics.Stopwatch.StartNew();
-    Parallel.ForEach(some, code =>
+    foreach (var (name, read) in new (string, Func<byte[], int, int, string?>)[]
     {
-        misses[code] = Enumerable.Range(0, 10).Count(pose => { var (p, w, h) = Frame(code, pose); return read(p, w, h) != code; });
-    });
-    Console.WriteLine($"{name}: {misses.Values.Sum()} of {some.Length * 10} frames missed; codes by missed frames of 10: {string.Join(", ", misses.Values.GroupBy(v => v).OrderBy(g => g.Key).Select(g => $"{g.Key}:{g.Count()}"))}; {clock.Elapsed.TotalSeconds:0} s");
-    Console.WriteLine("   never read: " + string.Join(' ', misses.Where(m => m.Value == 10).Select(m => m.Key).Take(5)));
+        ("today", (p, w, h) => Zx(p, w, h, false)),
+        ("multi", (p, w, h) => Multi(p, w, h, false)),
+        ("today then multi", Best),
+    })
+    {
+        var misses = new ConcurrentDictionary<string, int>();
+        Parallel.ForEach(some, code => misses[code] = Enumerable.Range(0, poses).Count(pose => { var (p, w, h) = Frame(code, pose, degrees, tilt); return read(p, w, h) != code; }));
+        var never = misses.Where(m => m.Value == poses).Select(m => m.Key).ToArray();
+        Console.WriteLine($"camera, {what}, {name}: {misses.Values.Sum()} of {some.Length * poses} frames missed ({100.0 * misses.Values.Sum() / (some.Length * poses):0.00} %); worst code {misses.Values.Max()} of {poses}; codes missed in at least half of the frames: {misses.Values.Count(v => v * 2 >= poses)}; never read: {never.Length} {string.Join(' ', never.Take(3))}");
+    }
+}
+
+Camera("any codes, up to 22 degrees", codes.Take(1500).ToArray(), 10, 22, 0.12);
+Camera("bad codes, up to 22 degrees", badCodes.Take(200).ToArray(), 40, 22, 0.12);
+Camera("bad codes, held straight (up to 2 degrees)", badCodes.Take(200).ToArray(), 40, 2, 0.01);
+
+// The time per frame without a code (the camera looks 8 times a second): grey, noise, a busy picture of squares
+foreach (var kind in new[] { "plain", "noise", "squares" })
+{
+    var random = new Random(5);
+    var pixels = new byte[1280 * 720];
+    for (var y = 0; y < 720; y++)
+    {
+        for (var x = 0; x < 1280; x++)
+        {
+            int dx = Math.Abs(x % 42 - 21), dy = Math.Abs(y % 42 - 21), ring = Math.Max(dx, dy) / 3;
+            pixels[y * 1280 + x] = kind switch { "plain" => 120, "noise" => (byte)random.Next(256), _ => ring is 0 or 1 or 3 ? (byte)20 : (byte)230 };
+        }
+    }
+
+    foreach (var (name, read) in new (string, Func<byte[], int, int, string?>)[] { ("today", (p, w, h) => Zx(p, w, h, false)), ("today then multi", Best) })
+    {
+        read(pixels, 1280, 720);
+        var clock = System.Diagnostics.Stopwatch.StartNew();
+        string? text = null;
+        for (var i = 0; i < 5; i++) { text = read(pixels, 1280, 720); }
+        Console.WriteLine($"frame without a code, {kind}, {name}: {clock.Elapsed.TotalMilliseconds / 5:0.0} ms ({text ?? "nothing"})");
+    }
 }
