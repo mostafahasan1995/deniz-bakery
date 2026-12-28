@@ -188,7 +188,7 @@ public sealed class AccountingDecisionsMigrationTests : IAsyncLifetime
     private static async Task<List<string>> TablesAsync(GymDbContext db) => await db.Database.SqlQueryRaw<string>(
         """
         SELECT table_name::text AS "Value" FROM information_schema.tables
-        WHERE table_schema = 'public' AND table_type = 'BASE TABLE' AND table_name <> '__EFMigrationsHistory' ORDER BY 1
+        WHERE table_schema = 'public' AND table_type = 'BASE TABLE' AND table_name <> '__ef_migrations_history' ORDER BY 1
         """).ToListAsync();
 
     /// <summary>Every row of the tables as text, without the columns this upgrade adds.</summary>
@@ -210,7 +210,7 @@ public sealed class AccountingDecisionsMigrationTests : IAsyncLifetime
         """
         SELECT table_name || '.' || column_name || ' ' || data_type || coalesce('(' || character_maximum_length || ')', '')
                || coalesce('(' || numeric_precision || ',' || numeric_scale || ')', '') || ' ' || is_nullable || ' default ' || coalesce(column_default, 'none') AS "Value"
-        FROM information_schema.columns WHERE table_schema = 'public' AND table_name <> '__EFMigrationsHistory'
+        FROM information_schema.columns WHERE table_schema = 'public' AND table_name <> '__ef_migrations_history'
         """).ToListAsync();
 
     /// <summary>The keys, checks and indexes: "table name definition".</summary>
@@ -220,6 +220,6 @@ public sealed class AccountingDecisionsMigrationTests : IAsyncLifetime
         FROM pg_constraint k JOIN pg_class c ON c.oid = k.conrelid JOIN pg_namespace n ON n.oid = c.relnamespace
         WHERE n.nspname = 'public' AND k.contype IN ('p', 'u', 'c', 'f')
         UNION ALL
-        SELECT tablename || ' ' || indexname || ' ' || indexdef FROM pg_indexes WHERE schemaname = 'public' AND tablename <> '__EFMigrationsHistory'
+        SELECT tablename || ' ' || indexname || ' ' || indexdef FROM pg_indexes WHERE schemaname = 'public' AND tablename <> '__ef_migrations_history'
         """).ToListAsync();
 }
