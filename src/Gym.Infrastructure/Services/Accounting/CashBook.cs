@@ -222,9 +222,11 @@ public sealed class CashBook(GymDbContext db, GymClock clock)
 
         foreach (var row in rows)
         {
-            if (FoundByCount(row) && await NextCountAsync(row.CashBoxId, row.At, ct: ct) is { } count)
+            // An opening balance typed again was there before every count, also before the one that found the first balance.
+            var typedAgain = onItsDay && row.Type == CashMovementType.OpeningBalance;
+            if (FoundByCount(row) && await NextCountAsync(row.CashBoxId, typedAgain ? DateTime.UnixEpoch : row.At, ct: ct) is { } count)
             {
-                var back = row.Reversal(staffId, reason, onItsDay ? row.Day : clock.Today, row.At, row.ShiftId);
+                var back = row.Reversal(staffId, reason, onItsDay ? row.Day : clock.Today, typedAgain ? count.At : row.At, row.ShiftId);
                 db.CashMovements.Add(back);
                 db.CashMovements.Add(KeepsCount(back, row.Amount, count, onItsDay ? await CountDayAsync(count.At, row.Day, ct) : back.Day));
                 continue;
@@ -236,18 +238,17 @@ public sealed class CashBook(GymDbContext db, GymClock clock)
     }
 
     /// <summary>
-    /// An opening balance from before a count that is already there: the money was in the box then, and the first count after it
-    /// keeps what it counted.
+    /// An opening balance: what the box had before it was ever counted. A box that was counted already keeps what the first count
+    /// found (both at the time of that count).
     /// </summary>
-    /// <param name="since">When the opening balance it replaces was recorded.</param>
-    public async Task AddOpeningAsync(int boxId, Currency currency, decimal amount, int staffId, DateOnly day, string? note, DateTime since, CancellationToken ct = default)
+    public async Task AddOpeningAsync(int boxId, Currency currency, decimal amount, int staffId, DateOnly day, string? note, CancellationToken ct = default)
     {
         await WaitForCountAsync(boxId, ct);
-        var count = await NextCountAsync(boxId, since, ct: ct);
-        var movement = await AddAsync(boxId, CashMovementType.OpeningBalance, currency, amount, staffId, day, note: note, at: count is null ? null : since, ct: ct);
-        if (count is { } later)
+        var first = await NextCountAsync(boxId, DateTime.UnixEpoch, ct: ct);
+        var movement = await AddAsync(boxId, CashMovementType.OpeningBalance, currency, amount, staffId, day, note: note, at: first?.At, ct: ct);
+        if (first is { } count)
         {
-            db.CashMovements.Add(KeepsCount(movement, -amount, later, await CountDayAsync(later.At, day, ct)));
+            db.CashMovements.Add(KeepsCount(movement, -amount, count, await CountDayAsync(count.At, day, ct)));
         }
     }
 

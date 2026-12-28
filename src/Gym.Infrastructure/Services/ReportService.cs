@@ -111,10 +111,14 @@ public sealed class ReportService(GymDbContext db, GymClock clock, SettingsServi
             .ToListAsync(ct);
         var lines = await db.SaleLines.AsNoTracking()
             .Where(l => l.Sale!.At >= start && l.Sale.At < end)
-            .Select(l => new { l.SaleId, l.ProductId, l.Product!.NameEn, l.Product.NameAr, l.Quantity, l.LineTotal })
+            .Select(l => new { l.Id, l.SaleId, l.ProductId, l.Product!.NameEn, l.Product.NameAr, l.Quantity, l.LineTotal })
             .ToListAsync(ct);
         var values = sales.ToDictionary(s => s.Id, s => money.Payment(s.PriceCurrency, s.Total, s.Currency, s.PaidAmount, s.ExchangeRate, s.At));
-        var byId = sales.ToDictionary(s => s.Id);
+        var sold = lines.Where(l => values.ContainsKey(l.SaleId)).GroupBy(l => l.SaleId).SelectMany(g =>
+        {
+            var own = g.OrderBy(l => l.Id).ToList();
+            return own.Zip(PurchaseMath.LineValues(own.Select(l => l.LineTotal).ToList(), values[g.Key], money.Target), (line, value) => (Line: line, Value: value));
+        });
 
         var refunds = (await RefundService.ValuesAsync(db, from, to, money, ct)).Where(r => r.Kind is null).ToList();
         return new SalesReportDto(
@@ -126,18 +130,8 @@ public sealed class ReportService(GymDbContext db, GymClock clock, SettingsServi
                 .OrderBy(g => g.Key)
                 .Select(g => new DayAmount(g.Key, g.Count(), g.Sum(s => values[s.Id])))
                 .ToList(),
-            lines.Where(l => byId.ContainsKey(l.SaleId))
-                .GroupBy(l => l.ProductId)
-                .Select(g => new ProductSalesDto(
-                    g.Key,
-                    g.First().NameEn,
-                    g.First().NameAr,
-                    g.Sum(l => l.Quantity),
-                    g.Sum(l =>
-                    {
-                        var sale = byId[l.SaleId];
-                        return money.Amount(sale.PriceCurrency, l.LineTotal, sale.ExchangeRate, sale.At);
-                    })))
+            sold.GroupBy(l => l.Line.ProductId)
+                .Select(g => new ProductSalesDto(g.Key, g.First().Line.NameEn, g.First().Line.NameAr, g.Sum(l => l.Line.Quantity), g.Sum(l => l.Value)))
                 .OrderByDescending(p => p.Total).ThenBy(p => p.NameEn)
                 .ToList(),
             sales.GroupBy(s => (s.CashierId, s.CashierName))

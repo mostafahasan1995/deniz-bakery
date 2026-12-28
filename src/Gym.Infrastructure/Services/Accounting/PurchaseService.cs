@@ -294,7 +294,7 @@ public sealed class PurchaseService(GymDbContext db, GymClock clock)
                 .Select(p => new { p.Id, BillId = p.ReturnOfId!.Value, p.Total })
                 .ToListAsync(ct))
             .ToLookup(p => p.BillId);
-        decimal Own(Purchase p, decimal amount) => money.Amount(p.Currency, amount, p.ExchangeRate, p.CreatedAt);
+        decimal Own(Purchase p, decimal amount) => money.Amount(p.Currency, amount, p.ExchangeRate, p.Date, p.CreatedAt);
         decimal Value(Purchase p) =>
             p.Kind != PurchaseKind.Return ? Own(p, p.Total)
             : p.ReturnOfId is not { } id || !bills.TryGetValue(id, out var bill) ? -Own(p, p.Total)

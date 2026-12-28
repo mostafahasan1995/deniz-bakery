@@ -133,7 +133,7 @@ public sealed class FinanceService(GymDbContext db, GymClock clock, SettingsServ
             .ToList();
         var categories = await db.ExpenseCategories.AsNoTracking().ToDictionaryAsync(c => c.Id, ct);
         var spent = (await db.Expenses.AsNoTracking().Where(x => x.Date >= from && x.Date <= to).ToListAsync(ct))
-            .Select(x => (x.CategoryId, x.Date, Value: money.Amount(x.Currency, x.Amount, x.ExchangeRate, x.CreatedAt)))
+            .Select(x => (x.CategoryId, x.Date, Value: money.Amount(x.Currency, x.Amount, x.ExchangeRate, x.Date, x.CreatedAt)))
             .ToList();
 
         // A1: refunds lower the revenue of the day they are made; purchases are a cost on the bill's day, paid or not.

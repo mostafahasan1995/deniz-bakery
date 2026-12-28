@@ -35,6 +35,10 @@ public sealed class AccountingAuditTests
         var parts = Enumerable.Range(0, 3).Select(i => PurchaseMath.ShareOf(1m, 3m, i, 1m, Currency.Usd)).ToList();
         Assert.Equal(new[] { 0.33m, 0.34m, 0.33m }, parts);
         Assert.Equal(0m, PurchaseMath.ShareOf(1m, 0m, 0m, 1m, Currency.Usd));
+
+        // 1.25 + 1.25 dollars were paid with 29,443 pounds: two items of 14,721.5 each, together 29,443.
+        Assert.Equal(new[] { 14_722m, 14_721m }, PurchaseMath.LineValues([1.25m, 1.25m], 29_443m, Currency.Syp));
+        Assert.Equal(new[] { 0m }, PurchaseMath.LineValues([0m], 0m, Currency.Syp));
     }
 
     [Fact]
@@ -49,6 +53,20 @@ public sealed class AccountingAuditTests
         // Before a change to pounds the prices were in dollars: each row keeps its own rate.
         var toPounds = new MoneyConverter(Currency.Usd, [(At, 15_000m, (Currency?)Currency.Syp)], null);
         Assert.Equal(100m, toPounds.Amount(Currency.Syp, 1_200_000m, 12_000m, At.AddDays(-1)));
+    }
+
+    [Theory]
+    [InlineData(5, "2026-09-05", 100)] // the bill of the 5th entered that day, or after the prices went to dollars on the 20th at 15,000
+    [InlineData(21, "2026-09-05", 100)]
+    [InlineData(20, "2026-09-20", 100)] // that day before the change
+    [InlineData(21, "2026-09-21", 125)] // after it: its own rate
+    [InlineData(21, "2026-08-31", 125)] // before the prices were in pounds: its own rate
+    public void An_amount_is_worth_what_it_was_on_its_day_also_when_it_is_entered_later(int enteredOn, string day, int worth)
+    {
+        var (toPounds, toDollars) = (new DateTime(2026, 9, 1, 9, 0, 0, DateTimeKind.Utc), new DateTime(2026, 9, 20, 9, 0, 0, DateTimeKind.Utc));
+        var money = new MoneyConverter(Currency.Usd, [(toPounds, 11_500m, (Currency?)Currency.Syp), (toDollars, 15_000m, (Currency?)Currency.Usd)], null);
+        var entered = new DateTime(2026, 9, enteredOn, 8, 0, 0, DateTimeKind.Utc);
+        Assert.Equal(worth, money.Amount(Currency.Syp, 1_500_000m, 12_000m, DateOnly.Parse(day, System.Globalization.CultureInfo.InvariantCulture), entered));
     }
 
     /// <summary>A net of 100 dollars paid when the dollar was at 10,000 says 1,000,000 pounds, also printed again at 20,000. A draft: today's.</summary>

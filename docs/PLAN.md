@@ -613,8 +613,10 @@ Owner request of 2026-12-27 (two voice messages): real money and goods accountin
 - **Accounting audit (2026-12-28)**, rules made exact:
   - A return to a supplier is worth its share of its bill's own value (the bill's rate, not the return day's), counted over all the returns of the bill, so everything given back costs exactly nothing. The same for a subscription given back in the currency it was paid in; in the other currency it is worth its day's rate.
   - The payroll's cost is the sum of the net salaries, each never below 0: one person's minus does not lower what the others were paid.
-  - What a count found is taken back at its own time: cancelling a collection or correcting an opening balance never changes what a later count of the box found.
+  - What a count found is taken back at its own time: cancelling a collection never changes what a later count of the box found. An opening balance is what the box had before every count, so typing or correcting it changes the difference of the first count, never what the box holds; a box nobody counted holds the new opening balance.
   - A day before the first rate uses the first day's rate. Pounds of a time with prices in pounds are all worth the rate of the switch to dollars that ended it (a rate stored then can be old).
+  - A bill, an expense or a transfer of goods belongs to the time of its own day, also when it is entered after a switch. Goods bought in pounds before a switch to dollars take the cost they have in the reports along when they move to another section.
+  - After a switch the items of a sale add up to what the sale is worth (sales report, shift).
   - An amount that rounds to 0 is refused (`invalid_amount`). Typed numbers: a comma is a thousands sign only where thousands are; "12,50" is 12.50.
   - Proof: `AccountingProofTests` (by hand), `LedgerSequenceTests` with `ReferenceLedger` (an independent double-entry ledger over random work), `Gym.Tests/Admin/AccountingAuditTests`.
 - **Reset data** deletes movements, transfers, vouchers, bills, stock documents, debts, refunds, closed months and the people; sections, boxes, warehouses, suppliers (their opening balance becomes 0) and item costs stay.

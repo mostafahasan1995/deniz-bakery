@@ -100,8 +100,8 @@ public sealed class CashBoxService(GymDbContext db, GymClock clock)
     }
 
     /// <summary>
-    /// What the box had before its first movement; typed again, the earlier opening balance is taken back. A count made since
-    /// then stays what it is: the correction changes the difference it found, not what the box holds.
+    /// What the box had before its first movement and its first count; typed again, the earlier opening balance is taken back.
+    /// What was counted stays, also by one count only: it changes the difference that count found, not what the box holds.
     /// </summary>
     public async Task<CashBoxDto> SetOpeningBalanceAsync(int id, SetOpeningBalanceRequest request, int staffId, CancellationToken ct = default)
     {
@@ -112,15 +112,13 @@ public sealed class CashBoxService(GymDbContext db, GymClock clock)
         await book.FindBoxAsync(id, ct);
         var before = await db.CashMovements.AsNoTracking()
             .Where(m => m.CashBoxId == id && m.Type == CashMovementType.OpeningBalance && m.ReversesId == null && !db.CashMovements.Any(r => r.ReversesId == m.Id))
-            .Select(m => new { m.Day, m.Currency, m.At })
+            .Select(m => m.Day)
             .ToListAsync(ct);
-        await MonthGuard.EnsureOpenAsync(db, ct, [day, .. before.Select(m => m.Day)]);
-        var firstCount = await book.NextCountAsync(id, DateTime.UnixEpoch, ct: ct);
+        await MonthGuard.EnsureOpenAsync(db, ct, [day, .. before]);
         await book.ReverseAsync(db.CashMovements.Where(m => m.CashBoxId == id && m.Type == CashMovementType.OpeningBalance), staffId, "New opening balance", onItsDay: true, ct);
         foreach (var currency in CashBook.Currencies.Where(c => amounts.In(c) != 0))
         {
-            var since = before.Where(m => m.Currency == currency).Select(m => (DateTime?)m.At).Max() ?? firstCount?.At ?? clock.UtcNow;
-            await book.AddOpeningAsync(id, currency, amounts.In(currency), staffId, day, Guard.Optional(request.Note, "Note", CashMovement.NoteMaxLength), since, ct);
+            await book.AddOpeningAsync(id, currency, amounts.In(currency), staffId, day, Guard.Optional(request.Note, "Note", CashMovement.NoteMaxLength), ct);
         }
 
         await db.SaveChangesOrConflictAsync(ct);

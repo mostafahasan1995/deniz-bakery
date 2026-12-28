@@ -139,7 +139,7 @@ public sealed class CurrencyService(GymDbContext db, GymClock clock)
             .OrderByDescending(r => r.EnteredAt).ThenByDescending(r => r.Id)
             .Select(r => (decimal?)r.SypPerUsd)
             .FirstOrDefaultAsync(ct);
-        return new MoneyConverter(target, changes.Select(c => (c.ChangedAt, c.SypPerUsd, (Currency?)c.ToCurrency)).ToList(), newest);
+        return new MoneyConverter(target, changes.Select(c => (c.ChangedAt, c.SypPerUsd, (Currency?)c.ToCurrency)).ToList(), newest, clock.ToLocalDate);
     }
 
     private static IQueryable<CurrencyChangeDto> Project(IQueryable<CurrencyChange> query) =>

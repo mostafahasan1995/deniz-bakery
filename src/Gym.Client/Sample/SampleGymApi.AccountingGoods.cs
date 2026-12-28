@@ -760,7 +760,7 @@ public sealed partial class SampleGymApi
     /// <summary>The last purchase cost (after the bill's discount), else the typed estimate.</summary>
     private decimal? UnitCostOf(int productId) =>
         LastPurchase(productId) is { } last
-            ? Converter(settings.InputCurrency).UnitAmount(last.Bill.Currency, NetUnitCost(last.Bill, last.Line), null, last.Bill.CreatedAt)
+            ? Converter(settings.InputCurrency).UnitAmount(last.Bill.Currency, NetUnitCost(last.Bill, last.Line), null, null, last.Bill.CreatedAt)
             : productCosts.TryGetValue(productId, out var cost) ? cost : null;
 
     /// <summary>What an item's whole stock cost: multiplied first, converted and rounded once at the end.</summary>

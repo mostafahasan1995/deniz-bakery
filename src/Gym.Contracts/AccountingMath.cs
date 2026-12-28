@@ -84,6 +84,21 @@ public static class PurchaseMath
     public static decimal ShareOf(decimal value, decimal total, decimal before, decimal part, Currency currency) =>
         total == 0 ? 0 : CurrencyRules.Round(value * (before + part) / total, currency) - CurrencyRules.Round(value * before / total, currency);
 
+    /// <summary>What each line of a sale is worth when the whole is worth <paramref name="value"/>: the lines add up to it.</summary>
+    public static IReadOnlyList<decimal> LineValues(IReadOnlyList<decimal> lineTotals, decimal value, Currency currency)
+    {
+        ArgumentNullException.ThrowIfNull(lineTotals);
+        var (total, seen) = (lineTotals.Sum(), 0m);
+        var result = new List<decimal>(lineTotals.Count);
+        foreach (var line in lineTotals)
+        {
+            result.Add(ShareOf(value, total, seen, line, currency));
+            seen += line;
+        }
+
+        return result;
+    }
+
     /// <summary>What each line cost after its share of the discount; the lines add up to the bill's total.</summary>
     public static IReadOnlyList<decimal> NetLines(IReadOnlyList<decimal> lineTotals, decimal discount, Currency currency)
     {
