@@ -14,6 +14,20 @@ public sealed class LedgerSequenceTests(ITestOutputHelper output)
 {
     private const int Steps = 130;
 
+    public static TheoryData<int, Currency, int> Hunt
+    {
+        get
+        {
+            var data = new TheoryData<int, Currency, int>();
+            for (var seed = 101; seed <= 142; seed++)
+            {
+                data.Add(seed, seed % 3 == 0 ? Currency.Syp : Currency.Usd, seed % 4 == 0 ? 500 : 1);
+            }
+
+            return data;
+        }
+    }
+
     /// <summary>Prices in dollars (pounds rounded to 1 or to 500) and prices in pounds.</summary>
     [Theory]
     [InlineData(1, Currency.Usd, 1)]
@@ -22,6 +36,7 @@ public sealed class LedgerSequenceTests(ITestOutputHelper output)
     [InlineData(4, Currency.Usd, 1)]
     [InlineData(5, Currency.Syp, 1)]
     [InlineData(6, Currency.Syp, 1)]
+    [MemberData(nameof(Hunt))]
     public async Task Random_work_always_agrees_with_an_independent_ledger(int seed, Currency prices, int sypStep)
     {
         var gym = new ApiFactory();
@@ -42,6 +57,7 @@ public sealed class LedgerSequenceTests(ITestOutputHelper output)
 /// <summary>One random sequence: the operations, what each means in the reference, and the comparison.</summary>
 internal sealed class LedgerSequence
 {
+    private const string MonthEnd = "payroll and month close";
     private const int MainBox = AccountingIds.MainBox;
     private const int BankBox = AccountingIds.BankBox;
     private static readonly DateOnly Start = new(2027, 3, 8);
@@ -105,7 +121,7 @@ internal sealed class LedgerSequence
             ("opening balance corrected", 2, CorrectOpeningAsync),
             ("goods moved", 6, MoveGoodsAsync),
             ("stock corrected", 2, AdjustStockAsync),
-            ("next day", 11, NextDayAsync),
+            ("next day", 11, () => NextDayAsync()),
         ];
     }
 
@@ -232,6 +248,12 @@ internal sealed class LedgerSequence
                 gym.Time.Advance(TimeSpan.FromMinutes(random.Next(2, 9)));
                 var pick = random.Next(total);
                 var (name, _, act) = operations.First(o => (pick -= o.Weight) < 0);
+                if (step == steps * 3 / 4 && !Done.ContainsKey(MonthEnd))
+                {
+                    name = "next month"; // every run has a payroll and a closed month
+                    act = () => NextDayAsync(new DateOnly(Today.Year, Today.Month, 1).AddMonths(1));
+                }
+
                 var note = await act();
                 log.Add($"{step}. {Today:MM-dd} {gym.Time.GetUtcNow():HH:mm} {name}: {note ?? "nothing to do"}");
                 if (note is not null)
@@ -1029,10 +1051,10 @@ internal sealed class LedgerSequence
     // The days
 
     /// <summary>One to four days later, usually with a new rate. After the end of a month its salaries are paid and the month is closed.</summary>
-    private async Task<string?> NextDayAsync()
+    private async Task<string?> NextDayAsync(DateOnly? day = null)
     {
         var before = Today;
-        gym.Time.SetToday(before.AddDays(random.Next(1, 5)), 8);
+        gym.Time.SetToday(day ?? before.AddDays(random.Next(1, 5)), 8);
         if (Chance(70))
         {
             await EnterRateAsync(Math.Round(books.Rate * random.Next(85, 121) / 100m, 2));
@@ -1107,7 +1129,7 @@ internal sealed class LedgerSequence
         books.Cash(box, Now, Home, -nets.Sum(n => Math.Max(0, n.Value) - expected[n.Key]), "salaries to pay");
         Assert.Equal(0m, books.Balance("salaries to pay", Home));
         log.Add($"   payroll {year}-{month}: nets {string.Join(", ", nets.Values)}; debts taken {string.Join(", ", expected.Values)}; box {box}");
-        Done["payroll and month close"] = Done.GetValueOrDefault("payroll and month close") + 1;
+        Done[MonthEnd] = Done.GetValueOrDefault(MonthEnd) + 1;
     }
 
     // The comparison
@@ -1242,7 +1264,15 @@ internal sealed class LedgerSequence
         Same("sales by day", sold.Total, sold.ByDay.Sum(d => d.Total));
         Same("sales by item", sold.Total, sold.ByProduct.Sum(p => p.Total));
         Same("sales by cashier", sold.Total, sold.ByCashier.Sum(c => c.Total));
-        Same("memberships report", whole.Subscriptions, (await admin.GetSubscriptionReportAsync(from, Today)).NetTotal);
+        var joined = await admin.GetSubscriptionReportAsync(from, Today);
+        Same("memberships report", whole.Subscriptions, joined.NetTotal);
+        for (var day = from; day <= Today; day = day.AddDays(1))
+        {
+            Same($"sales of {day:MM-dd}", books.Total(day, day, ReferenceLedger.Sales), OfDay(sold.ByDay, day) - OfDay(sold.RefundsByDay, day));
+            Same($"memberships of {day:MM-dd}", books.Total(day, day, ReferenceLedger.Memberships), OfDay(joined.ByDay, day) - OfDay(joined.RefundsByDay, day));
+        }
+
+        static decimal OfDay(IReadOnlyList<DayAmount>? days, DateOnly day) => days?.Where(d => d.Date == day).Sum(d => d.Total) ?? 0m;
 
         foreach (var warehouse in Warehouses)
         {
