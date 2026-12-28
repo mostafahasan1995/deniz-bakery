@@ -57,7 +57,8 @@ public sealed class AccountingScreensTests
         Assert.Equal(AccountingErrors.StaffRequired, AccountingForms.Voucher(new VoucherInput(VoucherPurpose.StaffAdvance, 1, Currency.Syp, "5", Day)).WhoError);
         Assert.Equal(AccountingErrors.CategoryRequired, AccountingForms.Voucher(new VoucherInput(VoucherPurpose.Expense, 1, Currency.Syp, "5", Day)).WhoError);
         Assert.Null(AccountingForms.Voucher(new VoucherInput(VoucherPurpose.OtherReceipt, 1, Currency.Usd, "0", Day)).Request);
-        Assert.All(Enum.GetValues<VoucherPurpose>(), p => Assert.Contains(p, AccountingForms.Purposes(VoucherRules.KindOf(p))));
+        // Every purpose can be chosen but the old "other payment": it is a withdrawal now.
+        Assert.All(Enum.GetValues<VoucherPurpose>().Where(p => p != VoucherPurpose.OtherPayment), p => Assert.Contains(p, AccountingForms.Purposes(VoucherRules.KindOf(p))));
     }
 
     [Fact]

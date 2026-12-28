@@ -234,6 +234,15 @@ public sealed class AccountingDecisionsTests
             staff, year, month, net > 0 ? PayAdjustmentKind.Bonus : PayAdjustmentKind.Deduction, Math.Abs(net), "Typed"));
     }
 
+    /// <summary>Hired on 1 September, so the payroll of September has a line for the person.</summary>
+    private static async Task<StaffDto> HiredInSeptemberAsync(ApiFactory gym, StaffRole role)
+    {
+        gym.Time.SetToday(new DateOnly(2027, 9, 1));
+        var (_, staff) = await gym.StaffAsync(role);
+        gym.Time.SetToday(Day);
+        return staff;
+    }
+
     private static async Task<CurrencyAmounts> OwesAsync(GymApiClient admin, int staff) =>
         (await admin.GetDebtorsAsync(includeSettled: true)).SingleOrDefault(d => d.StaffId == staff)?.Balance ?? CurrencyAmounts.Zero;
 
@@ -312,7 +321,7 @@ public sealed class AccountingDecisionsTests
         }
 
         CurrencyAmounts Money(decimal amount) => CurrencyAmounts.Of(currency, amount * times);
-        var ((_, one), (_, two)) = (await gym.StaffAsync(StaffRole.Reception), await gym.StaffAsync(StaffRole.Cashier));
+        var (one, two) = (await HiredInSeptemberAsync(gym, StaffRole.Reception), await HiredInSeptemberAsync(gym, StaffRole.Cashier));
         await admin.CreateVoucherAsync(new CreateVoucherRequest(VoucherPurpose.StaffAdvance, MainBox, currency, 60m * times, StaffId: one.Id));
         await AdjustAsync(admin, one.Id, 2027, 9, 500m * times);
         await AdjustAsync(admin, two.Id, 2027, 9, -100m * times);
@@ -376,7 +385,7 @@ public sealed class AccountingDecisionsTests
     [InlineData(20, -50, 120, 70)]
     public Task A_carried_debt_that_a_later_payroll_took_becomes_a_credit(int again, int owes, int cost, int cash) => InNewGymAsync(async (gym, admin) =>
     {
-        var (_, staff) = await gym.StaffAsync(StaffRole.Cashier);
+        var staff = await HiredInSeptemberAsync(gym, StaffRole.Cashier);
         await AdjustAsync(admin, staff.Id, 2027, 9, -50m);
         await AdjustAsync(admin, staff.Id, 2027, 10, 100m);
         await admin.PayPayrollAsync(2027, 9, new PayPayrollRequest(CashBoxId: MainBox));
@@ -405,7 +414,7 @@ public sealed class AccountingDecisionsTests
     [Fact]
     public Task A_payroll_is_cancelled_once() => InNewGymAsync(async (gym, admin) =>
     {
-        var (_, staff) = await gym.StaffAsync(StaffRole.Cashier);
+        var staff = await HiredInSeptemberAsync(gym, StaffRole.Cashier);
         await AdjustAsync(admin, staff.Id, 2027, 9, 100m);
         Assert.Equal("payroll_not_paid", await CodeAsync(() => admin.CancelPayrollAsync(2027, 9, new CancelPayrollRequest("Wrong"))));
         await admin.PayPayrollAsync(2027, 9, new PayPayrollRequest(CashBoxId: MainBox));
@@ -443,7 +452,7 @@ public sealed class AccountingDecisionsTests
     [Fact]
     public Task The_money_comes_back_into_a_box_that_was_emptied_unless_the_month_is_closed() => InNewGymAsync(async (gym, admin) =>
     {
-        var (_, staff) = await gym.StaffAsync(StaffRole.Cashier);
+        var staff = await HiredInSeptemberAsync(gym, StaffRole.Cashier);
         await AdjustAsync(admin, staff.Id, 2027, 9, 100m);
         await admin.PayPayrollAsync(2027, 9, new PayPayrollRequest(CashBoxId: MainBox));
         await admin.CreateVoucherAsync(new CreateVoucherRequest(VoucherPurpose.ManagementWithdrawal, MainBox, Currency.Usd, 30m));
