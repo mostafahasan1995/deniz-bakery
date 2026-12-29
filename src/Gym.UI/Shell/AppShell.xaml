@@ -51,7 +51,7 @@
                             <Image Source="{DynamicResource Image.Logo}" Width="40" Height="40" Stretch="Uniform" />
                         </Grid>
                         <StackPanel Margin="12,0,0,0" VerticalAlignment="Center">
-                            <controls:Wordmark FontSize="18" HorizontalAlignment="Left" />
+                            <controls:Wordmark FontSize="24" HorizontalAlignment="Left" />
                             <TextBlock x:Name="AppNameText" Style="{DynamicResource Text.Caption}" Margin="0,1,0,0" />
                         </StackPanel>
                     </StackPanel>

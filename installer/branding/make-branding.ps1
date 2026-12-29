@@ -1,6 +1,6 @@
 <#
-    Renders the setup images from the brand assets in the repo (src/Gym.UI/Themes/Logo.xaml and the Cairo
-    font): the wizard images (PNG, Deep Teal), the small top-right images and deniz.ico.
+    Renders the setup images from the logo in the repo (src/Gym.UI/Themes/logo-*.png): the wizard images (PNG, the
+    night colours), the small top-right images and deniz.ico.
     Runs on Windows PowerShell 5.1 (WPF, STA) on the CI runner:
       powershell -NoProfile -File installer/branding/make-branding.ps1 -RepoDir . -OutDir artifacts/branding
 #>
@@ -16,19 +16,14 @@ $RepoDir = (Resolve-Path $RepoDir).Path
 New-Item -ItemType Directory -Force -Path $OutDir | Out-Null
 $OutDir = (Resolve-Path $OutDir).Path
 
-$logo = [Windows.Markup.XamlReader]::Parse([IO.File]::ReadAllText((Join-Path $RepoDir 'src\Gym.UI\Themes\Logo.xaml')))
-$mark = $logo['Drawing.LogoMark']
-if ($null -eq $mark) { throw 'Drawing.LogoMark not found in Logo.xaml' }
-
-$fontFolder = New-Object Uri(((Join-Path $RepoDir 'src\Gym.UI\Fonts') -replace '\\', '/') + '/')
-$alexandria = New-Object Windows.Media.FontFamily($fontFolder, './#Cairo')
-$typeface = New-Object Windows.Media.Typeface($alexandria, [Windows.FontStyles]::Normal, [Windows.FontWeights]::ExtraBold,
-    [Windows.FontStretches]::Normal)
-$glyphs = $null
-if (-not $typeface.TryGetGlyphTypeface([ref]$glyphs) -or $glyphs.FontUri.AbsolutePath -notmatch 'Cairo') {
-    throw 'The Cairo font did not load.'
+# The logo cut-outs of the app: the hat with the Arabic name, and the hat alone for anything up to 48 px.
+function Get-Picture([string]$Name) {
+    $file = Join-Path $RepoDir "src\Gym.UI\Themes\$Name.png"
+    [Windows.Media.Imaging.BitmapFrame]::Create((New-Object Uri($file)), [Windows.Media.Imaging.BitmapCreateOptions]::None,
+        [Windows.Media.Imaging.BitmapCacheOption]::OnLoad)
 }
-Write-Host "Wordmark font: $($glyphs.FontUri)"
+$full = Get-Picture 'logo-full'
+$hat = Get-Picture 'logo-hat'
 
 function Get-Color([string]$Hex) { [Windows.Media.ColorConverter]::ConvertFromString($Hex) }
 function Get-Brush([string]$Hex) {
@@ -37,36 +32,21 @@ function Get-Brush([string]$Hex) {
     $brush
 }
 
-$white = Get-Brush '#EEF7F9'
-$brand = Get-Brush '#22D8F0'
-$panel = Get-Brush '#0F2731'
-$line = Get-Brush '#24505D'
+$panel = Get-Brush '#12100E'
+$line = Get-Brush '#9E7B23'
 
-# Draws the logo mark centred in the given rectangle, keeping its aspect ratio.
-function Add-Mark($Context, [double]$X, [double]$Y, [double]$Width, [double]$Height) {
-    $bounds = $mark.Bounds
-    $scale = [Math]::Min($Width / $bounds.Width, $Height / $bounds.Height)
-    $offsetX = $X + ($Width - $bounds.Width * $scale) / 2 - $bounds.X * $scale
-    $offsetY = $Y + ($Height - $bounds.Height * $scale) / 2 - $bounds.Y * $scale
-    $group = New-Object Windows.Media.TransformGroup
-    $group.Children.Add((New-Object Windows.Media.ScaleTransform($scale, $scale)))
-    $group.Children.Add((New-Object Windows.Media.TranslateTransform($offsetX, $offsetY)))
-    $Context.PushTransform($group)
-    $Context.DrawDrawing($mark)
-    $Context.Pop()
+# Draws the picture centred in the given rectangle, keeping its aspect ratio.
+function Add-Picture($Context, $Picture, [double]$X, [double]$Y, [double]$Width, [double]$Height) {
+    $scale = [Math]::Min($Width / $Picture.PixelWidth, $Height / $Picture.PixelHeight)
+    $w = $Picture.PixelWidth * $scale
+    $h = $Picture.PixelHeight * $scale
+    $Context.DrawImage($Picture, (New-Object Windows.Rect(($X + ($Width - $w) / 2), ($Y + ($Height - $h) / 2), $w, $h)))
 }
 
-# "TITAN" in white and "FIT" in brand cyan, centred at $CenterX, as wide as $MaxWidth at most.
-function Add-Wordmark($Context, [double]$CenterX, [double]$Top, [double]$MaxWidth) {
-    $size = 100.0
-    $text = New-Object Windows.Media.FormattedText('Deniz', [Globalization.CultureInfo]::InvariantCulture,
-        [Windows.FlowDirection]::LeftToRight, $typeface, $size, $white, 1.0)
-    $size = $size * $MaxWidth / $text.WidthIncludingTrailingWhitespace
-    $text = New-Object Windows.Media.FormattedText('Deniz', [Globalization.CultureInfo]::InvariantCulture,
-        [Windows.FlowDirection]::LeftToRight, $typeface, $size, $white, 1.0)
-    $text.SetForegroundBrush($brand, 5, 3)
-    $Context.DrawText($text, (New-Object Windows.Point(($CenterX - $text.WidthIncludingTrailingWhitespace / 2), $Top)))
-    $text.Height
+function New-Visual {
+    $visual = New-Object Windows.Media.DrawingVisual
+    [Windows.Media.RenderOptions]::SetBitmapScalingMode($visual, [Windows.Media.BitmapScalingMode]::HighQuality)
+    $visual
 }
 
 function Save-Png([Windows.Media.Visual]$Visual, [int]$Width, [int]$Height, [string]$Name) {
@@ -81,32 +61,31 @@ function Save-Png([Windows.Media.Visual]$Visual, [int]$Width, [int]$Height, [str
     , $bytes   # one byte[] object, not a stream of bytes
 }
 
-# Wizard image (left side of the first and last page): sidebar gradient, logo mark, wordmark.
+# Wizard image (left side of the first and last page): the night ground, a gold line, the logo.
 function New-WizardImage([int]$Width, [int]$Height) {
-    $visual = New-Object Windows.Media.DrawingVisual
+    $visual = New-Visual
     $dc = $visual.RenderOpen()
-    $gradient = New-Object Windows.Media.LinearGradientBrush((Get-Color '#0C2830'), (Get-Color '#0A1F26'), 90.0)
+    $gradient = New-Object Windows.Media.LinearGradientBrush((Get-Color '#26211A'), (Get-Color '#0D0B09'), 90.0)
     $dc.DrawRectangle($gradient, $null, (New-Object Windows.Rect(0, 0, $Width, $Height)))
-    $accent = New-Object Windows.Media.LinearGradientBrush((Get-Color '#22D8F0'), (Get-Color '#14C2B8'), 0.0)
+    $accent = New-Object Windows.Media.LinearGradientBrush((Get-Color '#D4AF37'), (Get-Color '#9E7B23'), 0.0)
     $dc.DrawRectangle($accent, $null, (New-Object Windows.Rect(0, 0, $Width, [Math]::Max(2, $Height / 160))))
-    $markSize = $Width * 0.56
-    $markTop = $Height * 0.25
-    Add-Mark $dc (($Width - $markSize) / 2) $markTop $markSize $markSize
-    [void](Add-Wordmark $dc ($Width / 2) ($markTop + $markSize + $Height * 0.05) ($Width * 0.74))
+    $size = $Width * 0.8
+    Add-Picture $dc $full (($Width - $size) / 2) ($Height * 0.26) $size $size
     $dc.Close()
     [void](Save-Png $visual $Width $Height "wizard-${Width}x${Height}.png")
 }
 
-# Small image (top right of the inner pages): the mark on a rounded panel tile.
+# Small image (top right of the inner pages) and the icon sizes: the logo on its dark tile with a gold edge.
 function New-Tile([int]$Size, [string]$Name) {
-    $visual = New-Object Windows.Media.DrawingVisual
+    $visual = New-Visual
     $dc = $visual.RenderOpen()
-    $radius = $Size * 0.22
+    $radius = $Size * 0.2
     $border = New-Object Windows.Media.Pen($line, [Math]::Max(1.0, $Size / 64))
     $inset = $border.Thickness / 2
     $dc.DrawRoundedRectangle($panel, $border, (New-Object Windows.Rect($inset, $inset, ($Size - 2 * $inset), ($Size - 2 * $inset))), $radius, $radius)
-    $pad = $Size * 0.14
-    Add-Mark $dc $pad $pad ($Size - 2 * $pad) ($Size - 2 * $pad)
+    $picture = if ($Size -le 48) { $hat } else { $full }
+    $pad = if ($Size -le 48) { $Size * 0.08 } else { $Size * 0.11 }
+    Add-Picture $dc $picture $pad $pad ($Size - 2 * $pad) ($Size - 2 * $pad)
     $dc.Close()
     Save-Png $visual $Size $Size $Name
 }

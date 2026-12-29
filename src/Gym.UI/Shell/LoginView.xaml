@@ -15,7 +15,7 @@
 
         <DockPanel Margin="28,22" VerticalAlignment="Top" LastChildFill="False">
             <StackPanel DockPanel.Dock="Left" Orientation="Horizontal" VerticalAlignment="Center">
-                <Border Width="40" Height="40" CornerRadius="11" Background="{DynamicResource Brush.LogoTile}"
+                <Border Width="40" Height="40" CornerRadius="10" Background="{DynamicResource Brush.LogoTile}"
                         BorderBrush="{DynamicResource Brush.Line}" BorderThickness="1">
                     <Image Source="{DynamicResource Image.Logo}" Width="36" Height="36" Stretch="Uniform" />
                 </Border>
@@ -51,21 +51,35 @@
             </Border.Style>
             <DockPanel>
                 <StackPanel DockPanel.Dock="Top">
-                    <Border Width="76" Height="76" CornerRadius="22" HorizontalAlignment="Center" Background="{DynamicResource Brush.LogoTile}"
-                            BorderBrush="{DynamicResource Brush.Line}" BorderThickness="1" Margin="0,0,0,16" ui:Responsive.CollapseWhenShort="True">
-                        <Image Source="{DynamicResource Image.Logo}" Width="68" Height="68" Stretch="Uniform" />
+                    <!-- The logo on its dark tile in both themes; smaller on a short window. -->
+                    <Border CornerRadius="14" HorizontalAlignment="Center" Background="{DynamicResource Brush.LogoTile}"
+                            BorderBrush="{DynamicResource Brush.AccentLine}" BorderThickness="1">
+                        <Border.Style>
+                            <Style TargetType="Border">
+                                <Setter Property="Width" Value="190" />
+                                <Setter Property="Height" Value="168" />
+                                <Setter Property="Padding" Value="14,10" />
+                                <Style.Triggers>
+                                    <Trigger Property="ui:Responsive.IsShort" Value="True">
+                                        <Setter Property="Width" Value="112" />
+                                        <Setter Property="Height" Value="94" />
+                                        <Setter Property="Padding" Value="8,6" />
+                                    </Trigger>
+                                </Style.Triggers>
+                            </Style>
+                        </Border.Style>
+                        <Image Source="{DynamicResource Image.LogoMark}" Stretch="Uniform" />
                     </Border>
-                    <controls:Wordmark FontSize="30" HorizontalAlignment="Center" />
-                    <TextBlock x:Name="AppNameText" Style="{DynamicResource Text.Caption}" HorizontalAlignment="Center" Margin="0,4,0,0"
+                    <TextBlock x:Name="AppNameText" Style="{DynamicResource Text.Caption}" HorizontalAlignment="Center" Margin="0,8,0,0"
                                FontSize="14" />
 
                     <TextBlock x:Name="TitleText" FontSize="22">
                         <TextBlock.Style>
                             <Style TargetType="TextBlock" BasedOn="{StaticResource Text.H2}">
-                                <Setter Property="Margin" Value="0,30,0,0" />
+                                <Setter Property="Margin" Value="0,22,0,0" />
                                 <Style.Triggers>
                                     <Trigger Property="ui:Responsive.IsShort" Value="True">
-                                        <Setter Property="Margin" Value="0,14,0,0" />
+                                        <Setter Property="Margin" Value="0,8,0,0" />
                                     </Trigger>
                                 </Style.Triggers>
                             </Style>

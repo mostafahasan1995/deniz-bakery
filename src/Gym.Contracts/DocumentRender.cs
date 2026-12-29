@@ -195,7 +195,7 @@ public static class DocumentRender
             .Append(E(print.Title)).Append("</title>\n<style>\n")
             .Append("@page { size: A4; margin: 18mm 16mm; }\n")
             .Append("body { font-family: 'Segoe UI', Tahoma, Arial, sans-serif; font-size: 11pt; line-height: 1.6; color: #111; margin: 0; }\n")
-            .Append("header { border-bottom: 2px solid #0F2731; padding-bottom: 6pt; margin-bottom: 12pt; }\n")
+            .Append("header { border-bottom: 2px solid #1F1B16; padding-bottom: 6pt; margin-bottom: 12pt; }\n")
             .Append("header .gym { font-size: 14pt; font-weight: bold; } header .meta { font-size: 9pt; color: #444; }\n")
             .Append("h1 { font-size: 17pt; margin: 6pt 0 10pt; } h2 { font-size: 12pt; margin: 12pt 0 4pt; }\n")
             .Append("p { margin: 0 0 5pt; } ul { margin: 0 0 6pt; padding-inline-start: 18pt; }\n")

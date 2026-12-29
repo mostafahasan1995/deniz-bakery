@@ -74,7 +74,7 @@ public static class ReceiptView
 
     private static FrameworkElement CreateRow(ReceiptRow row, FontFamily body, FontFamily heading) => row.Kind switch
     {
-        ReceiptRowKind.Brand => Brand(heading),
+        ReceiptRowKind.Brand => Brand(),
         ReceiptRowKind.Title => Centered(row.Text, body, 13, FontWeights.SemiBold, new Thickness(0, 2, 0, 4)),
         ReceiptRowKind.Separator => Separator(),
         ReceiptRowKind.Info => Pair(row, body, 11.5, FontWeights.Normal, FontWeights.SemiBold, SoftInk, new Thickness(0, 1, 0, 1)),
@@ -85,21 +85,19 @@ public static class ReceiptView
         _ => Centered(row.Text, body, 11.5, FontWeights.Normal, new Thickness(0, 2, 0, 0)),
     };
 
-    private static FrameworkElement Brand(FontFamily heading)
+    /// <summary>The logo in black: the hat and the name, as the receipt printers draw it.</summary>
+    private static Image Brand()
     {
-        var text = new TextBlock
+        var logo = new ResourceDictionary { Source = new Uri("pack://application:,,,/Gym.UI;component/Themes/Logo.Light.xaml", UriKind.Absolute) };
+        return new Image
         {
-            FontFamily = heading,
-            FontSize = 24,
-            FontWeight = FontWeights.ExtraBold,
-            Foreground = Ink,
+            Source = (ImageSource)logo["Image.InkLogo"],
+            Height = 78,
+            Stretch = Stretch.Uniform,
             HorizontalAlignment = HorizontalAlignment.Center,
             FlowDirection = FlowDirection.LeftToRight,
-            Margin = new Thickness(0, 0, 0, 2),
+            Margin = new Thickness(0, 0, 0, 4),
         };
-        text.Inlines.Add(new System.Windows.Documents.Run("TITAN"));
-        text.Inlines.Add(new System.Windows.Documents.Run("FIT") { FontWeight = FontWeights.Bold });
-        return text;
     }
 
     private static TextBlock Centered(string text, FontFamily font, double size, FontWeight weight, Thickness margin) => new()

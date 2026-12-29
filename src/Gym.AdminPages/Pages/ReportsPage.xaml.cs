@@ -432,7 +432,7 @@ public partial class ReportsPage : PageView
         }
 
         var group = new TableRowGroup();
-        var header = new TableRow { FontWeight = FontWeights.Bold, Background = new SolidColorBrush(Color.FromRgb(0xEE, 0xF2, 0xF3)) };
+        var header = new TableRow { FontWeight = FontWeights.Bold, Background = new SolidColorBrush(Color.FromRgb(0xF2, 0xEC, 0xE1)) };
         foreach (var text in headers)
         {
             header.Cells.Add(PrintCell(text));

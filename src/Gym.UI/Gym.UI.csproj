@@ -9,7 +9,10 @@
 
   <ItemGroup>
     <!-- Cairo, static weights 300 to 800 (SIL Open Font License, see Fonts/Cairo-OFL.txt). -->
+    <!-- Amiri Bold, only for the shop name (SIL Open Font License, see Fonts/Amiri-OFL.txt). -->
     <Resource Include="Fonts\*.ttf" />
+    <!-- The logo cut-outs: the hat with the name, the hat alone, the black one for receipts (Themes/Logo.xaml). -->
+    <Resource Include="Themes\*.png" />
   </ItemGroup>
 
   <ItemGroup>

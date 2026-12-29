@@ -5,15 +5,15 @@ using System.Windows.Interop;
 namespace Gym.UI;
 
 /// <summary>
-/// Asks Windows 10/11 for a title bar in the theme's colour: dark (#111317) for Deep Teal, light (#F4F8F9, the Light
-/// background) for Light; it follows the theme switch. Ignored where unsupported.
+/// Asks Windows 10/11 for a title bar in the theme's colour: dark (#0D0B09) by night, light (#EFE8DC)
+/// by day; it follows the theme switch. Ignored where unsupported.
 /// </summary>
 public static class TitleBarColors
 {
     private const int DwmUseImmersiveDarkMode = 20;
     private const int DwmCaptionColor = 35;
-    private const int DarkCaption = 0x00171311; // #111317 as 0x00BBGGRR
-    private const int LightCaption = 0x00F9F8F4; // #F4F8F9 as 0x00BBGGRR
+    private const int DarkCaption = 0x00090B0D; // #0D0B09 as 0x00BBGGRR
+    private const int LightCaption = 0x00DCE8EF; // #EFE8DC as 0x00BBGGRR
 
     public static void Apply(Window window)
     {

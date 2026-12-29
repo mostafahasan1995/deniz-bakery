@@ -13,7 +13,7 @@ namespace Gym.Admin.Pages;
 /// <summary>Draws a <see cref="PaperSlip"/> (a voucher, a transfer, a bill) on screen as it prints, and prints it.</summary>
 internal static class SlipOutput
 {
-    private static readonly SolidColorBrush Shade = Frozen(Color.FromRgb(0xEE, 0xF2, 0xF3));
+    private static readonly SolidColorBrush Shade = Frozen(Color.FromRgb(0xF2, 0xEC, 0xE1));
 
     private static readonly SolidColorBrush Cancelled = Frozen(Color.FromRgb(0xB4, 0x23, 0x18));
 

@@ -1,15 +1,11 @@
 <!--
-    Deniz logo, converted from the inline SVG in the sidebar of design/*.dc.html
-    (viewBox 58 -62 176 176): gold crown with cyan gems over a white "T" and gold steps.
-    Each gold shape gets its own top-to-bottom gradient, like the SVG objectBoundingBox gradient.
+    The Deniz logo: the gold chef's hat and the Arabic name (cut out of the owner's drawing, transparent: logo-full.png;
+    the hat alone: logo-hat.png). It is always shown on a dark ground: at night that is the screen, by day the dark tile
+    (Brush.LogoTile). Up to 48 px only the hat is used, the name is not readable there.
 
-    The logo colours are fixed brand colours. This is the variant for dark backgrounds (white "T"); the Light theme
-    replaces Image.Logo and Image.LogoMark with the light-background variant of Logo.Light.xaml (ink "T", like
-    deniz-logo-light.svg). The sidebar stays dark, so it keeps this variant in both themes.
-
-    Image.LogoMark  the mark only (tight bounds), for large use.
-    Image.Logo      the mark inside the square SVG viewBox, as in the sidebar tile.
-    Image.AppIcon   the window and taskbar icon: always this variant.
+    Image.LogoMark  the hat and the name, for large use.
+    Image.Logo      the hat alone in a square, for the small tiles.
+    Image.AppIcon   the window and taskbar icon: the hat on its dark tile.
 -->
 <ResourceDictionary xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
                     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
@@ -18,82 +14,41 @@
     <!-- Opacity of the faint mark behind the login card. -->
     <sys:Double x:Key="Logo.WatermarkOpacity">0.05</sys:Double>
 
-    <LinearGradientBrush x:Key="Logo.Gold" StartPoint="0,0" EndPoint="0,1">
-        <GradientStop Offset="0" Color="#F2CF6B" />
-        <GradientStop Offset="0.55" Color="#D6A93A" />
-        <GradientStop Offset="1" Color="#B8892A" />
-    </LinearGradientBrush>
-    <SolidColorBrush x:Key="Logo.Gem" Color="#22D8F0" />
-    <SolidColorBrush x:Key="Logo.White" Color="#FFFFFF" />
-    <SolidColorBrush x:Key="Logo.Groove" Color="#04181D" />
+    <SolidColorBrush x:Key="Logo.Tile" Color="#12100E" />
+    <BitmapImage x:Key="Bitmap.LogoFull" UriSource="pack://application:,,,/Gym.UI;component/Themes/logo-full.png" CacheOption="OnLoad" />
+    <BitmapImage x:Key="Bitmap.LogoHat" UriSource="pack://application:,,,/Gym.UI;component/Themes/logo-hat.png" CacheOption="OnLoad" />
 
-    <DrawingGroup x:Key="Drawing.LogoMark">
-        <!-- Crown -->
-        <GeometryDrawing Brush="{StaticResource Logo.Gold}"
-                         Geometry="M119,-9 L115,-44 L132,-27 L146,-52 L160,-27 L177,-44 L173,-9 Z" />
-        <GeometryDrawing Brush="{StaticResource Logo.Gold}">
-            <GeometryDrawing.Geometry>
-                <RectangleGeometry Rect="118,-8,56,7" RadiusX="1" RadiusY="1" />
-            </GeometryDrawing.Geometry>
-        </GeometryDrawing>
-        <!-- Gems -->
-        <GeometryDrawing Brush="{StaticResource Logo.Gem}"
-                         Geometry="M146,-33 L152,-24 L146,-15 L140,-24 Z M129,-24 L133,-19 L129,-14 L125,-19 Z M163,-24 L167,-19 L163,-14 L159,-19 Z" />
-        <!-- White "T" with its centre groove -->
-        <GeometryDrawing Brush="{StaticResource Logo.White}" Geometry="M120,2 h52 v16 h-11 v46 h-30 v-46 h-11 Z" />
-        <GeometryDrawing Brush="{StaticResource Logo.Groove}">
-            <GeometryDrawing.Geometry>
-                <RectangleGeometry Rect="144.25,22,3.5,38" RadiusX="1.75" RadiusY="1.75" />
-            </GeometryDrawing.Geometry>
-        </GeometryDrawing>
-        <!-- Gold steps and white base -->
-        <GeometryDrawing Brush="{StaticResource Logo.Gold}">
-            <GeometryDrawing.Geometry>
-                <RectangleGeometry Rect="116,66,60,12" RadiusX="1.5" RadiusY="1.5" />
-            </GeometryDrawing.Geometry>
-        </GeometryDrawing>
-        <GeometryDrawing Brush="{StaticResource Logo.Gold}">
-            <GeometryDrawing.Geometry>
-                <RectangleGeometry Rect="122,80,48,11" RadiusX="1.5" RadiusY="1.5" />
-            </GeometryDrawing.Geometry>
-        </GeometryDrawing>
-        <GeometryDrawing Brush="{StaticResource Logo.Gold}">
-            <GeometryDrawing.Geometry>
-                <RectangleGeometry Rect="128,93,36,10" RadiusX="1.5" RadiusY="1.5" />
-            </GeometryDrawing.Geometry>
-        </GeometryDrawing>
-        <GeometryDrawing Brush="{StaticResource Logo.White}">
-            <GeometryDrawing.Geometry>
-                <RectangleGeometry Rect="135,105,22,7" RadiusX="1" RadiusY="1" />
-            </GeometryDrawing.Geometry>
-        </GeometryDrawing>
-    </DrawingGroup>
-
-    <DrawingImage x:Key="Image.LogoMark" Drawing="{StaticResource Drawing.LogoMark}" />
+    <DrawingImage x:Key="Image.LogoMark">
+        <DrawingImage.Drawing>
+            <DrawingGroup RenderOptions.BitmapScalingMode="HighQuality">
+                <ImageDrawing Rect="0,0,860,782" ImageSource="{StaticResource Bitmap.LogoFull}" />
+            </DrawingGroup>
+        </DrawingImage.Drawing>
+    </DrawingImage>
 
     <DrawingImage x:Key="Image.Logo">
         <DrawingImage.Drawing>
-            <DrawingGroup>
-                <!-- Transparent square = the SVG viewBox, so the mark keeps the same padding. -->
+            <DrawingGroup RenderOptions.BitmapScalingMode="HighQuality">
+                <!-- Transparent square: the picture keeps the same padding everywhere. -->
                 <GeometryDrawing Brush="Transparent">
                     <GeometryDrawing.Geometry>
-                        <RectangleGeometry Rect="58,-62,176,176" />
+                        <RectangleGeometry Rect="0,0,100,100" />
                     </GeometryDrawing.Geometry>
                 </GeometryDrawing>
-                <StaticResource ResourceKey="Drawing.LogoMark" />
+                <ImageDrawing Rect="7.00,21.59,86.00,56.83" ImageSource="{StaticResource Bitmap.LogoHat}" />
             </DrawingGroup>
         </DrawingImage.Drawing>
     </DrawingImage>
 
     <DrawingImage x:Key="Image.AppIcon">
         <DrawingImage.Drawing>
-            <DrawingGroup>
-                <GeometryDrawing Brush="Transparent">
+            <DrawingGroup RenderOptions.BitmapScalingMode="HighQuality">
+                <GeometryDrawing Brush="{StaticResource Logo.Tile}">
                     <GeometryDrawing.Geometry>
-                        <RectangleGeometry Rect="58,-62,176,176" />
+                        <RectangleGeometry Rect="0,0,100,100" RadiusX="20" RadiusY="20" />
                     </GeometryDrawing.Geometry>
                 </GeometryDrawing>
-                <StaticResource ResourceKey="Drawing.LogoMark" />
+                <ImageDrawing Rect="7.00,21.59,86.00,56.83" ImageSource="{StaticResource Bitmap.LogoHat}" />
             </DrawingGroup>
         </DrawingImage.Drawing>
     </DrawingImage>

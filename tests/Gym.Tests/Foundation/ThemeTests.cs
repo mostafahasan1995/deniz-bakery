@@ -141,10 +141,14 @@ public sealed class ThemeTests
     [Fact]
     public void The_light_logo_replaces_the_logo_images() => Sta.Run(() =>
     {
+        _ = Application.Current; // registers the pack:// addresses of the logo pictures
         var logo = LoadTheme("Logo.Light.xaml");
 
         Assert.IsType<DrawingImage>(logo["Image.Logo"]);
         Assert.IsType<DrawingImage>(logo["Image.LogoMark"]);
+        Assert.IsType<DrawingImage>(logo["Image.PaperLogo"]);
+        Assert.IsType<DrawingImage>(logo["Image.InkLogo"]);
+        Assert.True(Luminance(Hex("#12100E")) < 0.05 && Luminance(TokenColors(LoadTheme("Colors.Light.xaml"))["LogoTile"]) < 0.05); // gold on its dark tile, also by day
         Assert.False(logo.Contains("Image.AppIcon")); // the window icon keeps the dark-background variant
     });
 
@@ -167,19 +171,19 @@ public sealed class ThemeTests
         sidebarText.SetResourceReference(TextBlock.ForegroundProperty, "Brush.Text");
         var overlay = new ThemeOverlay(app, () => light);
 
-        Assert.Equal(Hex("#0F2731"), ColorOf(panel.Background));
+        Assert.Equal(Hex("#1C1915"), ColorOf(panel.Background));
 
         overlay.Apply(AppTheme.Light);
         overlay.Apply(AppTheme.Light);
         Assert.True(overlay.IsLight);
         Assert.Equal(2, app.MergedDictionaries.Count);
         Assert.Equal(Hex("#FFFFFF"), ColorOf(panel.Background));
-        Assert.Equal(Hex("#EEF7F9"), ColorOf(sidebarText.Foreground));
+        Assert.Equal(Hex("#F5EFE6"), ColorOf(sidebarText.Foreground));
 
         overlay.Apply(AppTheme.Dark);
         Assert.False(overlay.IsLight);
         Assert.Single(app.MergedDictionaries);
-        Assert.Equal(Hex("#0F2731"), ColorOf(panel.Background));
+        Assert.Equal(Hex("#1C1915"), ColorOf(panel.Background));
     });
 
     [Fact]

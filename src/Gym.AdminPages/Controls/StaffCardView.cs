@@ -212,12 +212,12 @@ internal sealed class StaffCardView : UserControl
 /// <summary>Draws a <see cref="StaffCardLayout"/>: the same visual on screen, on paper and as the image.</summary>
 internal static class StaffCardVisual
 {
-    private static readonly Brush Ink = Frozen(Color.FromRgb(0x10, 0x1A, 0x20));
-    private static readonly Brush Muted = Frozen(Color.FromRgb(0x4A, 0x55, 0x5C));
-    private static readonly Brush Band = Frozen(Color.FromRgb(0x0B, 0x2A, 0x33));
-    private static readonly Brush Accent = Frozen(Color.FromRgb(0x1F, 0xB5, 0xC9));
-    private static readonly Brush PhotoBack = Frozen(Color.FromRgb(0xE6, 0xEC, 0xEE));
-    private static readonly Brush Edge = Frozen(Color.FromRgb(0xB8, 0xC2, 0xC6));
+    private static readonly Brush Ink = Frozen(Color.FromRgb(0x1F, 0x1B, 0x16));
+    private static readonly Brush Muted = Frozen(Color.FromRgb(0x5C, 0x52, 0x46));
+    private static readonly Brush Band = Frozen(Color.FromRgb(0x12, 0x10, 0x0E));
+    private static readonly Brush Accent = Frozen(Color.FromRgb(0xD4, 0xAF, 0x37));
+    private static readonly Brush PhotoBack = Frozen(Color.FromRgb(0xF2, 0xEC, 0xE1));
+    private static readonly Brush Edge = Frozen(Color.FromRgb(0xD6, 0xCA, 0xB8));
 
     public static Border Build(StaffCardLayout layout, ImageSource? photo, ImageSource? qr, FontFamily heading, FontFamily body)
     {

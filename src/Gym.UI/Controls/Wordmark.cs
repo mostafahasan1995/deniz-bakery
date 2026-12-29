@@ -1,25 +1,16 @@
 using System.Windows;
 using System.Windows.Controls;
-using System.Windows.Documents;
 
 namespace Gym.UI.Controls;
 
-/// <summary>
-/// The Deniz wordmark: "TITAN" in white (ink #0B0D10 on a light background, the Light theme) and "FIT" in brand cyan.
-/// Always left-to-right.
-/// </summary>
+/// <summary>The shop's name, "دينيز", in Amiri Bold and the gold of the logo (the darker gold by day).</summary>
 public sealed class Wordmark : TextBlock
 {
     public Wordmark()
     {
-        FlowDirection = FlowDirection.LeftToRight;
-        FontWeight = FontWeights.ExtraBold;
-        SetResourceReference(FontFamilyProperty, "Font.Heading");
+        Text = "دينيز";
+        FontWeight = FontWeights.Bold;
+        SetResourceReference(FontFamilyProperty, "Font.Name");
         SetResourceReference(ForegroundProperty, "Brush.Wordmark");
-
-        var fit = new Run("FIT");
-        fit.SetResourceReference(TextElement.ForegroundProperty, "Brush.Brand");
-        Inlines.Add(new Run("TITAN"));
-        Inlines.Add(fit);
     }
 }

@@ -46,7 +46,7 @@
             <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
                 <Border x:Name="LogoTile" Visibility="Collapsed" Width="44" Height="44" CornerRadius="12" Margin="0,0,12,0"
                         Background="{DynamicResource Brush.LogoTile}" BorderBrush="{DynamicResource Brush.Line}" BorderThickness="1">
-                    <Image Source="{DynamicResource Image.LogoMark}" Width="36" Height="36" Stretch="Uniform" />
+                    <Image Source="{DynamicResource Image.Logo}" Width="36" Height="36" Stretch="Uniform" />
                 </Border>
                 <TextBlock x:Name="TitleText" Visibility="Collapsed" Style="{DynamicResource Text.H1}" VerticalAlignment="Center" Margin="0,0,18,0"
                            Text="{ui:Loc {x:Static att:KioskText.Title}}" />

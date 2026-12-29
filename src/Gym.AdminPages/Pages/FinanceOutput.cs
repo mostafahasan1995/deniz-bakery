@@ -158,7 +158,7 @@ internal static class FinanceOutput
             ? new Paragraph(new Run(PayslipText.NoDeductions.For(language))) { Foreground = Brushes.DimGray }
             : Rows(slip.Deductions.Append(slip.TotalDeductions)));
         var net = Rows(slip.Closing);
-        net.Background = new SolidColorBrush(Color.FromRgb(0xEE, 0xF2, 0xF3));
+        net.Background = new SolidColorBrush(Color.FromRgb(0xF2, 0xEC, 0xE1));
         net.Margin = new Thickness(0, 10, 0, 0);
         flow.Blocks.Add(net);
         if (slip.NetSyp is { } pounds)
@@ -207,7 +207,7 @@ internal static class FinanceOutput
         var heading = owner.TryFindResource("Font.Heading") as FontFamily ?? font;
         var ink = Brushes.Black;
         var grey = Brushes.DimGray;
-        var accent = new SolidColorBrush(Color.FromRgb(0x09, 0x6E, 0x7D));
+        var accent = new SolidColorBrush(Color.FromRgb(0x76, 0x58, 0x10));
         var rule = Brushes.LightGray;
         var panel = new StackPanel();
 
@@ -249,7 +249,7 @@ internal static class FinanceOutput
                 Child = line,
                 Padding = row.Kind == PayslipRowKind.Net ? new Thickness(10, 8, 10, 8) : new Thickness(2, 5, 2, 5),
                 Margin = row.Kind == PayslipRowKind.Net ? new Thickness(0, 12, 0, 0) : new Thickness(0),
-                Background = row.Kind == PayslipRowKind.Net ? new SolidColorBrush(Color.FromRgb(0xEE, 0xF2, 0xF3)) : Brushes.Transparent,
+                Background = row.Kind == PayslipRowKind.Net ? new SolidColorBrush(Color.FromRgb(0xF2, 0xEC, 0xE1)) : Brushes.Transparent,
                 BorderBrush = rule,
                 BorderThickness = row.Kind == PayslipRowKind.Net ? new Thickness(0) : new Thickness(0, 0, 0, 0.6),
                 CornerRadius = new CornerRadius(row.Kind == PayslipRowKind.Net ? 6 : 0),
@@ -383,13 +383,13 @@ internal static class FinanceOutput
         Language = language.ToXmlLanguage(),
     };
 
-    /// <summary>The logo for white paper (ink "T", the variant of the Light theme), whatever theme is on screen.</summary>
+    /// <summary>The logo for white paper (on its dark tile), whatever theme is on screen.</summary>
     internal static ImageSource? PaperLogo()
     {
         try
         {
             var dictionary = new ResourceDictionary { Source = new Uri(LightLogo, UriKind.Absolute) };
-            return dictionary["Image.Logo"] as ImageSource;
+            return dictionary["Image.PaperLogo"] as ImageSource;
         }
 #pragma warning disable CA1031 // The payslip prints without the logo rather than not at all.
         catch (Exception)
@@ -403,7 +403,7 @@ internal static class FinanceOutput
         new(new Run(text)) { FontSize = size, FontWeight = FontWeights.Bold, Margin = new Thickness(0, 0, 0, 2) };
 
     private static Paragraph Section(string text) =>
-        new(new Run(text)) { FontWeight = FontWeights.Bold, Margin = new Thickness(0, 12, 0, 4), Foreground = new SolidColorBrush(Color.FromRgb(0x09, 0x6E, 0x7D)) };
+        new(new Run(text)) { FontWeight = FontWeights.Bold, Margin = new Thickness(0, 12, 0, 4), Foreground = new SolidColorBrush(Color.FromRgb(0x76, 0x58, 0x10)) };
 
     internal static Paragraph Printed(AppLanguage language) =>
         new(new Run(ReportsText.Printed.Format(language, DateText.DateAndTime(DateTime.UtcNow, language))))
@@ -464,7 +464,7 @@ internal static class FinanceOutput
         var group = new TableRowGroup();
         if (header)
         {
-            var head = new TableRow { FontWeight = FontWeights.Bold, Background = new SolidColorBrush(Color.FromRgb(0xEE, 0xF2, 0xF3)) };
+            var head = new TableRow { FontWeight = FontWeights.Bold, Background = new SolidColorBrush(Color.FromRgb(0xF2, 0xEC, 0xE1)) };
             foreach (var text in headers)
             {
                 head.Cells.Add(Cell(new Paragraph(new Run(text)) { Margin = new Thickness(0) }, true));

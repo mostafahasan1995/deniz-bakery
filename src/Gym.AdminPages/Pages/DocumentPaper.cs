@@ -52,13 +52,13 @@ internal static class DocumentPaper
 
     private const string LightLogo = "pack://application:,,,/Gym.UI;component/Themes/Logo.Light.xaml";
 
-    private static readonly Brush Ink = Frozen(0x14, 0x1C, 0x20);
-    private static readonly Brush Grey = Frozen(0x5A, 0x69, 0x6E);
-    private static readonly Brush Accent = Frozen(0x09, 0x6E, 0x7D);
-    private static readonly Brush Brand = Frozen(0x0F, 0x27, 0x31);
-    private static readonly Brush Rule = Frozen(0xC6, 0xD2, 0xD6);
-    private static readonly Brush SignatureArea = Frozen(0xF6, 0xF9, 0xFA);
-    private static readonly Brush WatermarkInk = Frozen(0xB0, 0xBC, 0xC0, 0x40);
+    private static readonly Brush Ink = Frozen(0x1F, 0x1B, 0x16);
+    private static readonly Brush Grey = Frozen(0x5C, 0x52, 0x46);
+    private static readonly Brush Accent = Frozen(0x76, 0x58, 0x10);
+    private static readonly Brush Brand = Frozen(0x1F, 0x1B, 0x16);
+    private static readonly Brush Rule = Frozen(0xD6, 0xCA, 0xB8);
+    private static readonly Brush SignatureArea = Frozen(0xFB, 0xF8, 0xF3);
+    private static readonly Brush WatermarkInk = Frozen(0xC4, 0xB8, 0xA4, 0x40);
 
     /// <summary>The page's content area inside the margins and the header and footer bands.</summary>
     public static Thickness ContentPadding => new(Side, Top + HeaderHeight + HeaderGap, Side, Bottom + FooterHeight + FooterGap);
@@ -492,13 +492,13 @@ internal static class DocumentPaper
         }
     }
 
-    /// <summary>The logo for white paper (the ink "T" of the Light theme), whatever theme is on screen.</summary>
+    /// <summary>The logo for white paper (on its dark tile), whatever theme is on screen.</summary>
     public static ImageSource? PaperLogo()
     {
         try
         {
             var dictionary = new ResourceDictionary { Source = new Uri(LightLogo, UriKind.Absolute) };
-            return dictionary["Image.Logo"] as ImageSource;
+            return dictionary["Image.PaperLogo"] as ImageSource;
         }
 #pragma warning disable CA1031 // The document prints without the logo rather than not at all.
         catch (Exception)
