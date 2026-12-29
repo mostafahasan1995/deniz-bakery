@@ -10,6 +10,8 @@
   <ItemGroup>
     <!-- Cairo, static weights 300 to 800 (SIL Open Font License, see Fonts/Cairo-OFL.txt). -->
     <Resource Include="Fonts\*.ttf" />
+    <!-- The drawings of the bakery's items (ProductPictures.cs), 256 px. -->
+    <Resource Include="ProductPictures\*.png" />
   </ItemGroup>
 
   <ItemGroup>
