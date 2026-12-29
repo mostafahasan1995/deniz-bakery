@@ -618,6 +618,10 @@ public partial class AppShell : UserControl
         {
             // Luxe motion: the page fades and rises into place (300 ms; nothing with reduced motion).
             Motion.Rise(view, 0, 10, 300);
+
+            // The page area is as large as the visible part, which itself depends on the scroll bar: going from a page that fits to
+            // a higher one could leave the bar out. Once the new page is laid out, the scroller looks again.
+            _ = Dispatcher.BeginInvoke(PageScroller.InvalidateMeasure, System.Windows.Threading.DispatcherPriority.Loaded);
         }
     }
 

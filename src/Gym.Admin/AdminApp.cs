@@ -110,7 +110,6 @@ internal static class AdminApp
             new("settings-switch-usd", "settings", view => ((SettingsPage)view).OpenSwitchForSmokeAsync(Currency.Usd, "11600")),
             new("settings-usd-again", "settings", view => ((SettingsPage)view).SwitchForSmokeAsync(Currency.Usd)),
             .. AdminFinance.LastStates,
-            new("settings-rules-usd", "settings", view => Open(() => ((SettingsPage)view).ShowSectionForSmoke(SettingsSection.Rules))),
         ],
 
         // The daily 11:00 exchange rate reminder (Gym.Admin.exe --rate-reminder), at the bottom right of the screen.
