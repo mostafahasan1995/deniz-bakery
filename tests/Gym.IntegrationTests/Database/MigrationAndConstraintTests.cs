@@ -27,8 +27,31 @@ public sealed class MigrationAndConstraintTests(PostgresFixture fx) : IClassFixt
         Assert.Equal(1, settings.SypRoundingStep);
         Assert.Equal(new[] { 30, 90, 180, 365 }, await db.Plans.OrderBy(p => p.Days).Select(p => p.Days).ToListAsync());
         Assert.Equal(
-            new[] { "Drinks", "Shakes", "Snacks", "Supplements" },
+            new[] { "Bread", "Pastries", "Cakes", "Sweets by the box" },
             await db.ProductCategories.OrderBy(c => c.SortOrder).Select(c => c.NameEn).ToListAsync());
+    }
+
+    /// <summary>Deniz: the server's first start fills a new database with the bakery's 21 items, once, unpriced and in pounds.</summary>
+    [Fact]
+    public async Task A_new_shop_starts_with_the_bakery_items_and_pounds()
+    {
+        await using var database = TestDatabase.Create();
+        for (var start = 0; start < 2; start++)
+        {
+            await using var first = database.CreateContext();
+            await new DatabaseInitializer(first) { WithBakery = true }.InitializeAsync();
+        }
+
+        await using var db = database.CreateContext();
+        Assert.Equal(Currency.Syp, (await db.Settings.SingleAsync()).InputCurrency);
+        Assert.All(await db.PositionTerms.ToListAsync(), t => Assert.Equal(Currency.Syp, t.Currency));
+        var items = await db.Products.Include(p => p.Options).ToListAsync();
+        Assert.Equal(21, items.Count);
+        Assert.All(items, p => Assert.True(p.Price == 0 && p.PriceCurrency == Currency.Syp && p.Icon is not null && p.Options.All(o => o.Price == 0)));
+        Assert.Equal(12, items.Count(p => p.Unit == ProductUnit.Kilogram && p.Options.Count(o => o.IsActive && o.Kind == ProductOptionKind.Pack) == 2 && p.Options.Count == 5));
+        var bread = Assert.Single(items, p => p.NameAr == "صمون");
+        Assert.Equal(ProductOptionKind.Weight, Assert.Single(bread.Options).Kind);
+        Assert.Equal(6, items.Single(p => p.NameAr == "كيك محشي ومزين").Options.Count);
     }
 
     [Fact]

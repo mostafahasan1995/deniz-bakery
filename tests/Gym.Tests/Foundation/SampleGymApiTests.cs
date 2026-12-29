@@ -324,9 +324,10 @@ public sealed class SampleGymApiTests
         Assert.Equal(1m, receipt.Change);
         Assert.Equal(product.Stock - 2, Assert.Single(stock!.Products).Stock);
         Assert.Equal(receipt.Id, sold?.SaleId);
-        var tooMany = await Assert.ThrowsAsync<GymApiException>(() =>
-            api.CreateSaleAsync(new CreateSaleRequest("Cafeteria 1", [new SaleLineRequest(product.Id, 10_000)])));
-        Assert.Equal("insufficient_stock", tooMany.Code);
+
+        // Goods that were not entered yet never stop a sale.
+        await api.CreateSaleAsync(new CreateSaleRequest("Cafeteria 1", [new SaleLineRequest(product.Id, 500)]));
+        Assert.Equal(product.Stock - 502, (await api.GetProductAsync(product.Id)).Stock);
     }
 
     [Fact]

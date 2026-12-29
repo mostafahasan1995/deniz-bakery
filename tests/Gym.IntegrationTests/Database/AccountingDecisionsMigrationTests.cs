@@ -15,8 +15,16 @@ public sealed class AccountingDecisionsMigrationTests : IAsyncLifetime
     private const string LastV08Migration = "20261210002832_StaffPhotos";
     private const string LastA2Migration = "20261228090000_UpdatePermission";
 
+    private const string DecisionsMigration = "20261228220705_AccountingDecisions";
+
     private static readonly DateTimeOffset Now = new(2026, 12, 20, 15, 0, 0, TimeSpan.Zero);
     private static readonly string[] NewColumns = ["expenses.credit", "payroll_lines.carried_over"];
+
+    private static readonly string[] BakeryColumns =
+    [
+        "people.is_trader", "products.icon", "products.wholesale_price", "refund_lines.sale_line_id", "sale_lines.option_id", "sale_lines.option_name",
+        "sale_lines.pack_quantity", "sale_lines.unrecorded", "sales.paid_now",
+    ];
 
     private readonly TestDatabase database = TestDatabase.Create();
 
@@ -36,7 +44,7 @@ public sealed class AccountingDecisionsMigrationTests : IAsyncLifetime
         Assert.NotEqual("", rows["payroll_lines"]);
         Assert.NotEqual("", rows["vouchers"]);
 
-        await db.Database.MigrateAsync();
+        await db.GetService<IMigrator>().MigrateAsync(DecisionsMigration);
 
         // Every table, column, key, check and index of before is still there, word for word.
         Assert.Empty(tables.Except(await TablesAsync(db)));
@@ -53,6 +61,36 @@ public sealed class AccountingDecisionsMigrationTests : IAsyncLifetime
         // Every old row, to the letter.
         var after = await RowsAsync(db, tables);
         Assert.All(tables, t => Assert.Equal(rows[t], after[t]));
+    }
+
+    /// <summary>Deniz: the bakery's tables and columns come on top of a gym's database; nothing of it changes.</summary>
+    [Fact]
+    public async Task The_bakery_only_adds_too()
+    {
+        await SeedAsync();
+        await using var db = database.CreateContext();
+        await db.GetService<IMigrator>().MigrateAsync(DecisionsMigration);
+        var tables = await TablesAsync(db);
+        var rows = await RowsAsync(db, tables, BakeryColumns);
+        var columns = await ColumnsAsync(db);
+        var rules = await RulesAsync(db);
+
+        await db.Database.MigrateAsync();
+
+        Assert.Empty(tables.Except(await TablesAsync(db)));
+        Assert.Equal(["cake_orders", "product_options"], (await TablesAsync(db)).Except(tables).Order(StringComparer.Ordinal));
+        Assert.Empty(columns.Except(await ColumnsAsync(db)));
+        Assert.Empty(rules.Except(await RulesAsync(db)));
+
+        // Each new column of an old table is empty or has its default, so an older app can still write the row.
+        var added = (await ColumnsAsync(db)).Except(columns).Where(c => !c.StartsWith("cake_orders.", StringComparison.Ordinal) && !c.StartsWith("product_options.", StringComparison.Ordinal)).ToList();
+        Assert.Equal(
+            BakeryColumns,
+            added.Select(c => c.Split(' ')[0]).Order(StringComparer.Ordinal));
+        Assert.All(added, c => Assert.Matches(@"( YES default ?.*| NO default (0(\.0+)?|1(\.0+)?|false))$", c));
+
+        var after = await RowsAsync(db, tables, BakeryColumns);
+        Assert.All(tables.Where(t => t != "position_permissions" && t != "staff_permissions"), t => Assert.Equal(rows[t], after[t])); // the cake orders' permission is granted
     }
 
     /// <summary>
@@ -192,12 +230,12 @@ public sealed class AccountingDecisionsMigrationTests : IAsyncLifetime
         """).ToListAsync();
 
     /// <summary>Every row of the tables as text, without the columns this upgrade adds.</summary>
-    private static async Task<Dictionary<string, string>> RowsAsync(GymDbContext db, IEnumerable<string> tables)
+    private static async Task<Dictionary<string, string>> RowsAsync(GymDbContext db, IEnumerable<string> tables, IEnumerable<string>? without = null)
     {
         var result = new Dictionary<string, string>(StringComparer.Ordinal);
         foreach (var table in tables)
         {
-            var added = string.Concat(NewColumns.Where(c => c.StartsWith(table + ".", StringComparison.Ordinal)).Select(c => $" - '{c.Split('.')[1]}'"));
+            var added = string.Concat((without ?? NewColumns).Where(c => c.StartsWith(table + ".", StringComparison.Ordinal)).Select(c => $" - '{c.Split('.')[1]}'"));
             var sql = $"SELECT coalesce(string_agg(r, E'\\n' ORDER BY r), '') AS \"Value\" FROM (SELECT (to_jsonb(t){added})::text AS r FROM \"{table}\" t) x";
             result[table] = await db.Database.SqlQueryRaw<string>(sql).SingleAsync(); // names of this database's own tables
         }

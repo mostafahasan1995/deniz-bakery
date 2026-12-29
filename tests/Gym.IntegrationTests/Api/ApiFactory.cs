@@ -67,6 +67,7 @@ public sealed class ApiFactory : WebApplicationFactory<Program>, IAsyncLifetime
         {
             ["ConnectionStrings:Gym"] = database.ConnectionString,
             ["Database:MigrateOnStartup"] = "true",
+            ["Database:BakeryItems"] = "false", // the tests make their own items, in dollars
             ["Storage:DataPath"] = dataPath,
             ["Backup:ScheduleEnabled"] = "false",
             ["Backup:PgDumpPath"] = PgDump,

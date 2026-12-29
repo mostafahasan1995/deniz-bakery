@@ -125,7 +125,7 @@ public sealed class ReceptionManagementTests(ApiFactory fx, ITestOutputHelper ou
                 await reception.GetVouchersAsync(from, fx.Today);
                 await reception.GetCashBoxesAsync(includeInactive: true);
                 await reception.GetSuppliersAsync();
-                await reception.GetEmployeesAsync();
+                await reception.GetColleaguesAsync();
                 await reception.GetDebtorsAsync();
                 await reception.GetExpenseCategoriesAsync();
                 await reception.GetSectionsAsync();

@@ -70,7 +70,7 @@ public sealed class CashierViewModelTests
         Assert.Equal("×1", tile.InCartText);
         Assert.Equal(0, tile.Left);
         Assert.Equal(StockState.Out, tile.State);
-        Assert.False(tile.CanAdd);
+        Assert.True(tile.CanAdd); // the stock never stops a sale
         Assert.Equal("Out of stock", tile.StockText);
 
         model.Language = AppLanguage.Arabic;
@@ -91,7 +91,8 @@ public sealed class CashierViewModelTests
         Assert.True(unknown.IsUnknown);
 
         var empty = await model.ScanAsync("6291001000059");
-        Assert.Equal(AddResult.OutOfStock, empty.Result);
+        Assert.Equal(AddResult.Added, empty.Result); // nothing in stock: sold all the same
+        model.Cart.Remove(model.Cart.Find(5)!);
 
         var inactive = await model.ScanAsync("6291001000172");
         Assert.Equal(AddResult.Inactive, inactive.Result);
@@ -258,25 +259,20 @@ public sealed class CashierViewModelTests
     }
 
     [Fact]
-    public async Task When_another_till_sold_the_stock_the_short_items_are_listed()
+    public async Task More_than_the_stock_is_sold_and_the_stock_goes_below_zero()
     {
-        var (api, model) = await StartAsync();
+        var (_, model) = await StartAsync();
         var water = P(model, 2);
-        for (var i = 0; i < water.Stock; i++)
+        for (var i = 0; i < 10; i++)
         {
             Assert.Equal(AddResult.Added, model.Add(water));
         }
 
-        await api.CreateSaleAsync(new CreateSaleRequest("Cafeteria 1", [new SaleLineRequest(2, 1)]));
         var outcome = await model.ChargeAsync(null);
 
-        Assert.False(outcome.IsPaid);
-        Assert.Equal("insufficient_stock", Assert.IsType<GymApiException>(outcome.Error).Code);
-        var shortage = Assert.Single(outcome.Shortages);
-        Assert.Equal((2, 8, 7), (shortage.ProductId, shortage.InCart, shortage.Available));
-        Assert.True(model.Cart.HasShortage);
-        Assert.Equal(1, model.Cart.Find(2)!.ShortBy);
-        Assert.Equal(7, P(model, 2).Stock);
+        Assert.True(outcome.IsPaid);
+        Assert.Equal(water.Stock - 10, P(model, 2).Stock);
+        Assert.True(P(model, 2).Stock < 0);
     }
 
     [Fact]
