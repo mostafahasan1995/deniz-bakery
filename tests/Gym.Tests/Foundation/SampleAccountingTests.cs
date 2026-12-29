@@ -192,6 +192,7 @@ public sealed class SampleAccountingTests
         await api.LoginAsync("ahmad", SampleGymApi.SamplePassword);
         var shift = (await api.GetCurrentShiftAsync())!;
         await api.CreateSaleAsync(new CreateSaleRequest("Cafeteria 1", [new SaleLineRequest(105, 10)]));
+        await api.LoginAsync("admin", SampleGymApi.SamplePassword); // the manager empties the boxes: a cashier sees only his own
         var boxes = await api.GetCashBoxesAsync();
         var (main, till) = (boxes.Single(b => b.Code == "main"), boxes.Single(b => b.Code == "cafeteria"));
         var counted = till.Balance.Minus(new CurrencyAmounts(1m));
