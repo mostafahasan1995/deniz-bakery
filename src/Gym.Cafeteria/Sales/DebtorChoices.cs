@@ -5,14 +5,15 @@ using Gym.UI;
 namespace Gym.Cafeteria.Sales;
 
 /// <summary>Someone a sale can be written on: a staff member, a known person, or the new name typed.</summary>
-public sealed record DebtorChoice(int? StaffId, int? PersonId, string Name, string? Phone, AppLanguage Language)
+public sealed record DebtorChoice(int? StaffId, int? PersonId, string Name, string? Phone, AppLanguage Language, bool IsTrader = false)
 {
     public bool IsNew => StaffId is null && PersonId is null;
 
     public string Title => IsNew ? CafeteriaStationText.NewPerson.Format(Language, Name) : Name;
 
-    /// <summary>"Staff", or the person's phone.</summary>
+    /// <summary>"Staff", "Trader", or the person's phone.</summary>
     public string Detail => StaffId is not null ? CafeteriaStationText.StaffMember.For(Language)
+        : IsTrader ? CafeteriaStationText.Trader.For(Language)
         : string.IsNullOrWhiteSpace(Phone) ? CafeteriaStationText.OtherPerson.For(Language)
         : BidiText.Ltr(Phone);
 
@@ -27,7 +28,7 @@ public sealed class DebtorChoices(IReadOnlyList<StaffNameDto> staff, IReadOnlyLi
     private readonly List<DebtorChoice> all =
     [
         .. staff.Select(s => new DebtorChoice(s.Id, null, s.FullName, null, language)),
-        .. people.Where(p => p.IsActive).Select(p => new DebtorChoice(null, p.Id, p.Name, p.Phone, language)),
+        .. people.Where(p => p.IsActive).Select(p => new DebtorChoice(null, p.Id, p.Name, p.Phone, language, p.IsTrader)),
     ];
 
     /// <summary>The names that contain the text; a name that is not there yet comes last as a new person.</summary>

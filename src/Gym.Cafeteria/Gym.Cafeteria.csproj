@@ -17,10 +17,15 @@
     <ProjectReference Include="..\Gym.Client\Gym.Client.csproj" />
     <!-- Local-first: the encrypted station database, the outbox and the sync (docs/PLAN.md, "Local-first storage and sync"). -->
     <ProjectReference Include="..\Gym.Station\Gym.Station.csproj" />
+    <!-- Deniz: the cake orders, and the Admin pages a login may open (bills, vouchers), as in the Reception app. -->
+    <ProjectReference Include="..\Gym.AdminPages\Gym.AdminPages.csproj" />
   </ItemGroup>
 
   <ItemGroup>
     <InternalsVisibleTo Include="Gym.Tests" />
   </ItemGroup>
+
+  <!-- OpenCV's FFmpeg plug-in left out (Gym.Camera.targets). -->
+  <Import Project="..\Gym.Camera\Gym.Camera.targets" />
 
 </Project>

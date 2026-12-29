@@ -73,13 +73,18 @@ public sealed class StockRow : ObservableObject
 
     public bool IsOut => Product.IsActive && Product.TracksStock && Product.Stock <= 0;
 
+    /// <summary>Below zero: "Not entered yet: 2", until the goods are entered or counted.</summary>
+    public bool IsBelow => Product.NotEntered > 0;
+
     public bool IsInactive => !Product.IsActive;
 
     public bool HasStatus => IsLow || IsOut || IsInactive;
 
-    public PillTone StatusTone => IsInactive ? PillTone.Neutral : IsOut ? PillTone.Bad : IsLow ? PillTone.Warning : PillTone.Good;
+    public PillTone StatusTone => IsInactive ? PillTone.Neutral : IsBelow ? PillTone.Warning : IsOut ? PillTone.Bad : IsLow ? PillTone.Warning : PillTone.Good;
 
-    public string StatusText => (IsInactive ? CafeteriaText.Inactive : IsOut ? CafeteriaText.OutShort : IsLow ? CafeteriaText.LowStock : CafeteriaText.InStock).For(Language);
+    public string StatusText => IsBelow
+        ? CafeteriaStationText.NotEnteredYet.Format(Language, CafeteriaStationText.Quantity(Product.NotEntered, Product.Unit, Language))
+        : (IsInactive ? CafeteriaText.Inactive : IsOut ? CafeteriaText.OutShort : IsLow ? CafeteriaText.LowStock : CafeteriaText.InStock).For(Language);
 }
 
 /// <summary>One stock movement in the history of an item.</summary>
@@ -319,7 +324,7 @@ public sealed class StockViewModel : ObservableObject
             var index = products.FindIndex(p => p.Id == level.ProductId);
             if (index >= 0)
             {
-                products[index] = products[index] with { Stock = level.Stock, MinStock = level.MinStock, IsLowStock = level.IsLow };
+                products[index] = products[index] with { Stock = level.Stock, MinStock = level.MinStock, IsLowStock = level.IsLow, HasQuantity = level.HasQuantity };
                 if (rows.TryGetValue(level.ProductId, out var row))
                 {
                     row.Product = products[index];

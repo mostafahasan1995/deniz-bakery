@@ -1,6 +1,7 @@
 using System.ComponentModel;
 using System.Net.Http;
 using System.Windows;
+using System.Windows.Automation;
 using System.Windows.Controls;
 using System.Windows.Controls.Primitives;
 using System.Windows.Input;
@@ -14,6 +15,7 @@ using Gym.Client;
 using Gym.Contracts;
 using Gym.Domain;
 using Gym.UI;
+using Gym.UI.Controls;
 using Gym.UI.Shell;
 using Gym.UI.Station;
 using Gym.UI.Updates;
@@ -24,7 +26,10 @@ namespace Gym.Cafeteria.Pages;
 public sealed record LowStockChip(string Name, string Stock);
 
 /// <summary>One line of the receipt on the "Sale complete" card: "Water 500 ml × 2" and its amount.</summary>
-public sealed record SaleLineView(string Text, string Amount);
+public sealed record SaleLineView(string Text, string Amount, string Mark)
+{
+    public bool IsMarked => Mark.Length > 0;
+}
 
 /// <summary>
 /// The cashier (POS) screen. The logic is in <see cref="CashierViewModel"/>; this class wires the controls, the
@@ -34,6 +39,10 @@ public partial class CashierPage : PageView, IUnfinishedWork
 {
     public static readonly DependencyProperty TileColumnsProperty = DependencyProperty.Register(
         nameof(TileColumns), typeof(int), typeof(CashierPage), new FrameworkPropertyMetadata(4));
+
+    /// <summary>The "Change the price" button on the lines: with <c>cafeteria.price</c>.</summary>
+    public static readonly DependencyProperty PriceButtonProperty = DependencyProperty.Register(
+        nameof(PriceButton), typeof(Visibility), typeof(CashierPage), new FrameworkPropertyMetadata(Visibility.Collapsed));
 
     private const double MinTileWidth = 162;
 
@@ -113,6 +122,12 @@ public partial class CashierPage : PageView, IUnfinishedWork
     {
         get => (int)GetValue(TileColumnsProperty);
         set => SetValue(TileColumnsProperty, value);
+    }
+
+    public Visibility PriceButton
+    {
+        get => (Visibility)GetValue(PriceButtonProperty);
+        set => SetValue(PriceButtonProperty, value);
     }
 
     /// <summary>For the tests and the smoke screenshots.</summary>
@@ -289,13 +304,35 @@ public partial class CashierPage : PageView, IUnfinishedWork
     }
 
     /// <summary>The smoke screenshots show a filled cart with the cash typed in (sample data only).</summary>
+    /// <summary>Smoke screenshots: how an item is sold this time, with a weight typed on the keypad.</summary>
+    internal Task ShowChoiceForScreenshotAsync(string icon, string? typed = null)
+    {
+        SearchInput.Text = "";
+        if (model.Products.FirstOrDefault(p => p.Icon == icon) is { } product)
+        {
+            _ = SellChoiceDialog.AskAsync(Context, product, trader: false, typed);
+        }
+
+        return Task.CompletedTask;
+    }
+
+    /// <summary>Smoke screenshot "cashier-search": every kaak for the word كعك.</summary>
+    internal Task SearchForScreenshotAsync(string words)
+    {
+        SearchInput.Text = words;
+        model.Search = words; // the box itself waits for the typing to stop
+        return Task.CompletedTask;
+    }
+
     private void FillSampleCart()
     {
-        foreach (var id in new[] { 6, 1, 1, 9 })
+        // Two croissants, an éclair more than the shelf had, a kilo box and bread by weight.
+        foreach (var (icon, weight) in new[] { ("croissant", 0m), ("croissant", 0m), ("eclair", 0m), ("barazek", 1m), ("samoon", 0.75m) })
         {
-            if (model.Products.FirstOrDefault(p => p.Id == id) is { } product)
+            if (model.Products.FirstOrDefault(p => p.Icon == icon) is { } product)
             {
-                model.Add(product);
+                var way = product.ActiveOptions.FirstOrDefault(o => o.Quantity == 1);
+                model.Add(product, way is null ? null : new SellChoice(way, way.Kind == ProductOptionKind.Weight ? weight : null));
             }
         }
 
@@ -445,9 +482,16 @@ public partial class CashierPage : PageView, IUnfinishedWork
                 ? CafeteriaStationText.SaleDetailMethod.Format(language, number, method, DateText.Time(receipt.At))
                 : CafeteriaText.SaleDetail.Format(language, number, DateText.Time(receipt.At)),
             language);
+        if (receipt.PaidNow is > 0 and var part)
+        {
+            PaidDetailText.Text += " · " + BidiText.FixNumbers(CafeteriaStationText.PaidNowIs.Format(language, Money.Format(receipt.Currency, part, language)), language);
+        }
+
+        InvoiceButton.Visibility = receipt.IsOnAccount ? Visibility.Visible : Visibility.Collapsed;
         SaleLines.ItemsSource = receipt.Lines.Select(line => new SaleLineView(
             LineText(ReceiptLayout.ProductName(line.NameEn, line.NameAr, language), line.Quantity, language),
-            Money.Format(receipt.PriceCurrency, line.LineTotal, language))).ToList();
+            Money.Format(receipt.PriceCurrency, line.LineTotal, language),
+            line.Unrecorded > 0 ? CafeteriaStationText.Unrecorded(line.Unrecorded, line.Unit, language) : "")).ToList();
         SaleTotalText.Currency = receipt.PriceCurrency;
         SaleTotalText.Amount = receipt.Total;
         var inPounds = receipt.Currency == Currency.Syp && receipt.PriceCurrency == Currency.Usd;
@@ -461,7 +505,7 @@ public partial class CashierPage : PageView, IUnfinishedWork
         PaidChangeText.Amount = receipt.Change ?? 0;
         PrintStatusText.Text = printError is { } error
             ? CafeteriaText.PrintFailedDetail.Format(language, error)
-            : (printStatus ?? CafeteriaText.Printing).For(language);
+            : (printStatus ?? CafeteriaStationText.PrintIfAsked).For(language);
         var printBrush = printError is null ? "Brush.TextSecondary" : "Brush.Bad";
         PrintStatusText.SetResourceReference(TextBlock.ForegroundProperty, printBrush);
         PrintIcon.SetResourceReference(Gym.UI.Controls.Icon.ForegroundProperty, printBrush);
@@ -561,7 +605,7 @@ public partial class CashierPage : PageView, IUnfinishedWork
         UpdateOrder();
     }
 
-    private AddResult AddProduct(ProductDto product)
+    private AddResult AddProduct(ProductDto product, SellChoice? choice = null)
     {
         if (paid is not null)
         {
@@ -570,18 +614,14 @@ public partial class CashierPage : PageView, IUnfinishedWork
 
         var language = Context.Language;
         var name = ReceiptLayout.ProductName(product.NameEn, product.NameAr, language);
-        var wasInCart = model.Cart.QuantityOf(product.Id);
-        var result = model.Add(product);
+        var result = model.Add(product, choice);
         switch (result)
         {
             case AddResult.Added:
-                AnimateAdded(product.Id, wasInCart == 0);
+                AnimateAdded(model.Cart.LastAdded);
                 break;
-            case AddResult.OutOfStock:
-                Warn(CafeteriaText.ItemOutOfStock.Format(language, name));
-                break;
-            case AddResult.NoMoreStock:
-                Warn(CafeteriaText.NoMoreInStock.Format(language, name, NumberText.Format(product.Stock)));
+            case AddResult.NoPrice:
+                Warn(CafeteriaStationText.NoPriceYet.Format(language, name));
                 break;
             case AddResult.Inactive:
                 Warn(CafeteriaText.ItemNotForSale.Format(language, name));
@@ -591,21 +631,32 @@ public partial class CashierPage : PageView, IUnfinishedWork
         return result;
     }
 
+    /// <summary>An item sold in several ways: a small choice of big buttons, the weight or the price typed, and it is in the cart.</summary>
+    private async Task ChooseAsync(ProductDto product)
+    {
+        if (await SellChoiceDialog.AskAsync(Context, product, model.Cart.IsTrader).ConfigureAwait(true) is { } choice)
+        {
+            _ = AddProduct(product, choice);
+        }
+    }
+
     /// <summary>
     /// Luxe motion after an item went into the cart: a new line slides in from the items with an aqua light that fades
     /// (and scrolls into view), or the line's quantity nods; the tile's ×N badge pops in or bumps.
     /// </summary>
-    private void AnimateAdded(int productId, bool newLine)
+    private void AnimateAdded(CartLine? line)
     {
-        if (Motion.IsReduced)
+        if (Motion.IsReduced || line is null)
         {
             return;
         }
 
+        var newLine = line.Quantity == 1;
+
         _ = Dispatcher.InvokeAsync(
             () =>
             {
-                if (model.Cart.Find(productId) is { } line && LineList.ItemContainerGenerator.ContainerFromItem(line) is ContentPresenter row)
+                if (LineList.ItemContainerGenerator.ContainerFromItem(line) is ContentPresenter row)
                 {
                     if (newLine)
                     {
@@ -623,7 +674,7 @@ public partial class CashierPage : PageView, IUnfinishedWork
                     }
                 }
 
-                if (model.Tiles.FirstOrDefault(t => t.Id == productId) is { } tile
+                if (model.Tiles.FirstOrDefault(t => t.Id == line.ProductId) is { } tile
                     && TileList.ItemContainerGenerator.ContainerFromItem(tile) is ContentPresenter cell
                     && TemplatePart<UIElement>(cell, "Badge") is { } badge)
                 {
@@ -675,14 +726,14 @@ public partial class CashierPage : PageView, IUnfinishedWork
             var name = ReceiptLayout.ProductName(outcome.Product.NameEn, outcome.Product.NameAr, Context.Language);
             switch (outcome.Result)
             {
+                case null:
+                    _ = ChooseAsync(outcome.Product);
+                    break;
                 case AddResult.Added:
-                    AnimateAdded(outcome.Product.Id, model.Cart.QuantityOf(outcome.Product.Id) == 1);
+                    AnimateAdded(model.Cart.LastAdded);
                     break;
-                case AddResult.OutOfStock:
-                    Warn(CafeteriaText.ItemOutOfStock.Format(Context.Language, name));
-                    break;
-                case AddResult.NoMoreStock:
-                    Warn(CafeteriaText.NoMoreInStock.Format(Context.Language, name, NumberText.Format(outcome.Product.Stock)));
+                case AddResult.NoPrice:
+                    Warn(CafeteriaStationText.NoPriceYet.Format(Context.Language, name));
                     break;
                 case AddResult.Inactive:
                     Warn(CafeteriaText.ItemNotForSale.Format(Context.Language, name));
@@ -699,23 +750,106 @@ public partial class CashierPage : PageView, IUnfinishedWork
         }
     }
 
-    private void ApplyPermissions() =>
-        OnAccountButton.Visibility = StationAccess.For(Context).Allows(PermissionNames.CafeteriaOnAccount) ? Visibility.Visible : Visibility.Collapsed;
+    private void ApplyPermissions()
+    {
+        var access = StationAccess.For(Context);
+        OnAccountButton.Visibility = access.Allows(PermissionNames.CafeteriaOnAccount) ? Visibility.Visible : Visibility.Collapsed;
+        PriceButton = access.Allows(PermissionNames.CafeteriaPrice) ? Visibility.Visible : Visibility.Collapsed;
+    }
+
+    /// <summary>A manager's price for one line of this sale; empty: the usual price again.</summary>
+    private async void OnChangePriceClick(object sender, RoutedEventArgs e)
+    {
+        if (sender is FrameworkElement { DataContext: CartLine line })
+        {
+            await ChangePriceAsync(line).ConfigureAwait(true);
+        }
+    }
+
+    private async Task ChangePriceAsync(CartLine line)
+    {
+        var language = Context.Language;
+        var currency = line.Product.PriceCurrency;
+        var made = line.Choice?.Option.Kind == ProductOptionKind.Custom;
+        var box = new TextBox { FlowDirection = FlowDirection.LeftToRight, MaxLength = 15, FontSize = 22, FontWeight = FontWeights.Bold, Text = Money.FormatAmount(currency, line.UnitPrice) };
+        AutomationProperties.SetName(box, CafeteriaStationText.NewPrice.For(language));
+        var field = new FormField { Label = CafeteriaStationText.NewPrice.For(language), Content = box, Hint = made ? null : CafeteriaStationText.OwnPrice.For(language) };
+        box.Loaded += (_, _) =>
+        {
+            box.Focus();
+            box.SelectAll();
+        };
+        await Context.Ui.ShowDialogAsync(new DialogRequest
+        {
+            Title = CafeteriaStationText.ChangePrice,
+            Message = new LocalText(line.Name, line.Name),
+            Content = field,
+            PrimaryText = CommonText.Save,
+            Tone = DialogTone.Gold,
+            Width = 420,
+            OnPrimary = () =>
+            {
+                var usual = box.Text.Trim().Length == 0 && !made;
+                if (!usual && Money.Parse(currency, box.Text) is not > 0)
+                {
+                    field.Error = CafeteriaStationText.PriceWrong.For(language);
+                    return Task.FromResult(false);
+                }
+
+                Cart.ChangePrice(line, usual ? null : Money.Parse(currency, box.Text));
+                return Task.FromResult(true);
+            },
+        }).ConfigureAwait(true);
+    }
+
+    private async void OnInvoiceClick(object sender, RoutedEventArgs e)
+    {
+        if (paid is { } sale)
+        {
+            await InvoicePaper.ShowAsync(this, sale).ConfigureAwait(true);
+        }
+    }
+
+    /// <summary>Smoke screenshot "cashier-invoice": the trader's sale made, its invoice.</summary>
+    internal async Task ShowInvoiceSampleAsync()
+    {
+        if (model.Cart.IsEmpty)
+        {
+            FillSampleCart();
+        }
+
+        var trader = (await Context.Api.GetPeopleAsync().ConfigureAwait(true)).First(p => p.IsTrader);
+        model.Cart.SetPricing(true, ExchangeRates.Current.RoundingStep);
+        await SellAsync(null, new OnAccountRequest(PersonId: trader.Id), 2m).ConfigureAwait(true);
+        if (paid is { } sale)
+        {
+            _ = InvoicePaper.ShowAsync(this, sale);
+        }
+    }
 
     private async void OnOnAccountClick(object sender, RoutedEventArgs e) => await SellOnAccountAsync().ConfigureAwait(true);
 
     /// <summary>A1: asks on whose account, then sells the cart without cash.</summary>
-    private async Task SellOnAccountAsync(string? typed = null)
+    private async Task SellOnAccountAsync(string? typed = null, string? paying = null)
     {
         if (model.Cart.IsEmpty)
         {
             return;
         }
 
-        var due = model.AmountDue;
-        if (await OnAccountDialog.AskAsync(Context, Money.Format(due.Currency, due.Amount, Context.Language), typed).ConfigureAwait(true) is { } account)
+        // A trader's name brings the wholesale prices into the order; not sold, they go again.
+        if (await OnAccountDialog.AskAsync(Context, Due, typed, paying).ConfigureAwait(true) is { } account)
         {
-            await SellAsync(null, account).ConfigureAwait(true);
+            model.PaymentMethodId = MethodPicker.MethodId;
+            await SellAsync(null, account.Who, account.PaidNow).ConfigureAwait(true);
+        }
+
+        _ = Due(false);
+
+        PaymentAmount Due(bool trader)
+        {
+            model.Cart.SetPricing(trader, ExchangeRates.Current.RoundingStep);
+            return model.AmountDue;
         }
     }
 
@@ -735,6 +869,19 @@ public partial class CashierPage : PageView, IUnfinishedWork
 
         _ = SellOnAccountAsync();
         return Task.CompletedTask;
+    }
+
+    /// <summary>Smoke screenshot "cashier-trader": a trader buys at the wholesale prices and pays a part now.</summary>
+    internal async Task ShowTraderSampleAsync()
+    {
+        MethodPicker.Reset();
+        if (model.Cart.IsEmpty)
+        {
+            FillSampleCart();
+        }
+
+        var trader = (await Context.Api.GetPeopleAsync().ConfigureAwait(true)).First(p => p.IsTrader);
+        _ = SellOnAccountAsync(trader.Name, "30000");
     }
 
     /// <summary>Smoke screenshot "cashier-on-account-paid": the sample cart written on a staff member's account.</summary>
@@ -768,20 +915,18 @@ public partial class CashierPage : PageView, IUnfinishedWork
         await SellAsync(cash, null).ConfigureAwait(true);
     }
 
-    private async Task SellAsync(decimal? cash, OnAccountRequest? onAccount)
+    private async Task SellAsync(decimal? cash, OnAccountRequest? onAccount, decimal? paidNow = null)
     {
-        var outcome = await Context.Ui.RunBusyAsync(() => model.ChargeAsync(cash, onAccount), CafeteriaText.Charging).ConfigureAwait(true);
+        var outcome = await Context.Ui.RunBusyAsync(() => model.ChargeAsync(cash, onAccount, paidNow), CafeteriaText.Charging).ConfigureAwait(true);
         if (outcome.Receipt is { } receipt)
         {
             paid = receipt;
             printError = null;
-            printStatus = Context.IsSample ? CafeteriaText.SampleNotPrinted : CafeteriaText.Printing;
+            printStatus = CafeteriaStationText.PrintIfAsked;
             CashInput.Text = "";
             UpdateOrder();
             SoundService.Play(UiSound.Sale);
             ShowPaid(receipt, animate: true);
-            await Dispatcher.Yield(DispatcherPriority.Background);
-            Print(receipt);
             return;
         }
 
@@ -980,9 +1125,15 @@ public partial class CashierPage : PageView, IUnfinishedWork
 
     private void OnTileClick(object sender, RoutedEventArgs e)
     {
+        if (sender is Button { DataContext: ProductTile { HasPrice: true } many } && CashierViewModel.NeedsChoice(many.Product))
+        {
+            _ = ChooseAsync(many.Product);
+            return;
+        }
+
         if (sender is Button { DataContext: ProductTile tile } button && AddProduct(tile.Product) != AddResult.Added)
         {
-            // Cannot be sold now (out of stock, no more in stock, not for sale): the tile shakes and its red ring flashes.
+            // Cannot be sold now (no price set yet, not for sale): the tile shakes and its red ring flashes.
             Motion.Shake(button, 0, 8, 600, 3);
             if (button.Template?.FindName("PART_BadRing", button) is UIElement ring)
             {
@@ -1034,7 +1185,7 @@ public partial class CashierPage : PageView, IUnfinishedWork
             e.Handled = true;
             SearchInput.Text = "";
             model.Search = "";
-            _ = AddProduct(product);
+            _ = CashierViewModel.NeedsChoice(product) ? ChooseAsync(product) : Task.FromResult(AddProduct(product));
         }
     }
 
@@ -1052,11 +1203,7 @@ public partial class CashierPage : PageView, IUnfinishedWork
         {
             if (model.Cart.Increase(line))
             {
-                AnimateAdded(line.ProductId, newLine: false);
-            }
-            else
-            {
-                Warn(CafeteriaText.NoMoreInStock.Format(Context.Language, line.Name, NumberText.Format(line.Product.Stock)));
+                AnimateAdded(line);
             }
         }
     }

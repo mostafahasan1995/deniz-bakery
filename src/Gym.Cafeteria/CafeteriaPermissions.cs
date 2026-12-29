@@ -14,6 +14,7 @@ public static class CafeteriaPermissions
     {
         "cashier" or "shift-close" or "receipts" => PermissionNames.CafeteriaSell,
         "stock" => PermissionNames.CafeteriaStock,
+        Gym.Admin.Pages.CakeOrdersPage.Id => PermissionNames.CafeteriaOrders,
         "stock-count" => PermissionNames.CafeteriaStockCount,
         _ => null,
     };
@@ -32,6 +33,8 @@ public static class CafeteriaPermissions
     public static bool CanOpen(string pageId, AccessDto access)
     {
         ArgumentNullException.ThrowIfNull(access);
-        return ForPage(pageId) is not { } name || access.Allows(name);
+        return Gym.Admin.StationManagement.Contains(pageId)
+            ? Gym.Admin.StationManagement.CanOpen(pageId, access)
+            : ForPage(pageId) is not { } name || access.Allows(name);
     }
 }

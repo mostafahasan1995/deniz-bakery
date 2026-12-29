@@ -27,8 +27,8 @@
             <Setter Property="BorderBrush" Value="{DynamicResource Brush.GlassEdge}" />
             <Setter Property="Foreground" Value="{DynamicResource Brush.Text}" />
             <Setter Property="BorderThickness" Value="1" />
-            <Setter Property="Padding" Value="14,14,14,12" />
-            <Setter Property="MinHeight" Value="156" />
+            <Setter Property="Padding" Value="12,10,12,10" />
+            <Setter Property="MinHeight" Value="118" />
             <Setter Property="Margin" Value="6" />
             <Setter Property="Cursor" Value="Hand" />
             <Setter Property="HorizontalContentAlignment" Value="Stretch" />
@@ -120,6 +120,7 @@
         </Style>
 
         <!-- The − and + buttons of a cart line (inside the dark quantity pill). -->
+        <BooleanToVisibilityConverter x:Key="PriceChangedVisibility" />
         <Style x:Key="Stepper" TargetType="Button" BasedOn="{StaticResource {x:Type Button}}">
             <Setter Property="Width" Value="44" />
             <Setter Property="Height" Value="44" />
@@ -172,8 +173,9 @@
                 <RowDefinition Height="*" />
             </Grid.RowDefinitions>
 
-            <!-- Low-stock warning (also on the Stock screen): an amber glass strip with the lowest items as chips. -->
-            <Border x:Name="LowStockBanner" Grid.Row="0" Margin="0,0,0,12" Padding="16,7" CornerRadius="16" Visibility="Collapsed"
+            <!-- Low-stock warning (also on the Stock screen): an amber glass strip with the lowest items as chips; a small screen keeps the room for the items. -->
+            <Grid Grid.Row="0" ui:Responsive.CollapseWhenVeryShort="True">
+            <Border x:Name="LowStockBanner" Margin="0,0,0,12" Padding="16,7" CornerRadius="16" Visibility="Collapsed"
                     Background="{DynamicResource Brush.WarningSoft}" BorderBrush="{DynamicResource Brush.WarningLine}" BorderThickness="1">
                 <DockPanel>
                     <controls:Icon DockPanel.Dock="Left" Data="{x:Static ui:UiIcons.Alert}" Size="20" VerticalAlignment="Center"
@@ -204,6 +206,7 @@
                     </ItemsControl>
                 </DockPanel>
             </Border>
+            </Grid>
 
             <!-- Search or scan: the glass box with "Scanner ready" at its end (the keyboard wedge listens on this screen). -->
             <Grid Grid.Row="1">
@@ -259,10 +262,13 @@
                                         AutomationProperties.Name="{Binding AccessibleName}">
                                     <Grid>
                                         <Grid.RowDefinitions>
-                                            <RowDefinition Height="Auto" />
-                                            <RowDefinition Height="*" />
+                                            <RowDefinition Height="*" MinHeight="60" />
                                             <RowDefinition Height="Auto" />
                                         </Grid.RowDefinitions>
+                                        <Grid.ColumnDefinitions>
+                                            <ColumnDefinition Width="Auto" />
+                                            <ColumnDefinition Width="*" />
+                                        </Grid.ColumnDefinitions>
                                         <!-- Icon, name and price dim when the item cannot be added (the stock line stays readable). -->
                                         <Grid.Resources>
                                             <Style x:Key="Dimmed" TargetType="FrameworkElement">
@@ -273,14 +279,27 @@
                                                 </Style.Triggers>
                                             </Style>
                                         </Grid.Resources>
-                                        <Border Grid.Row="0" Width="46" Height="46" CornerRadius="14" HorizontalAlignment="Left" BorderThickness="1"
-                                                Background="{DynamicResource Brush.Tinted}" BorderBrush="{DynamicResource Brush.TintedLine}"
-                                                Style="{StaticResource Dimmed}">
+                                        <Image Grid.Row="0" Source="{Binding Picture}" Height="60" MaxWidth="72" Margin="-4,-2,8,0" Stretch="Uniform" FlowDirection="LeftToRight"
+                                               VerticalAlignment="Top" RenderOptions.BitmapScalingMode="HighQuality" />
+                                        <Border Grid.Row="0" Width="46" Height="46" Margin="0,2,10,0" VerticalAlignment="Top" BorderThickness="1"
+                                                CornerRadius="14" Background="{DynamicResource Brush.Tinted}" BorderBrush="{DynamicResource Brush.TintedLine}">
+                                            <Border.Style>
+                                                <Style TargetType="Border">
+                                                    <Style.Triggers>
+                                                        <DataTrigger Binding="{Binding CanAdd}" Value="False">
+                                                            <Setter Property="Opacity" Value="0.42" />
+                                                        </DataTrigger>
+                                                        <DataTrigger Binding="{Binding HasPicture}" Value="True">
+                                                            <Setter Property="Visibility" Value="Collapsed" />
+                                                        </DataTrigger>
+                                                    </Style.Triggers>
+                                                </Style>
+                                            </Border.Style>
                                             <controls:Icon Data="{Binding Icon}" Size="24" Foreground="{DynamicResource Brush.Accent}"
                                                            HorizontalAlignment="Center" VerticalAlignment="Center" />
                                         </Border>
                                         <!-- ×N in the cart: a bright aqua badge with a soft glow (it pops in and bumps on +1, code). -->
-                                        <Grid x:Name="Badge" Grid.Row="0" HorizontalAlignment="Right" VerticalAlignment="Top">
+                                        <Grid x:Name="Badge" Grid.Row="0" Grid.RowSpan="2" Grid.ColumnSpan="2" Margin="0,0,-5,-7" HorizontalAlignment="Right" VerticalAlignment="Bottom">
                                             <Grid.Style>
                                                 <Style TargetType="Grid">
                                                     <Setter Property="Visibility" Value="Collapsed" />
@@ -298,23 +317,38 @@
                                                            HorizontalAlignment="Center" VerticalAlignment="Center" Foreground="{DynamicResource Brush.TextOnAccent}" />
                                             </Border>
                                         </Grid>
-                                        <TextBlock Grid.Row="1" Text="{Binding Name}" FontSize="16" FontWeight="Bold" Margin="0,12,0,8"
-                                                   TextWrapping="Wrap" TextTrimming="CharacterEllipsis" MaxHeight="44" LineHeight="21"
+                                        <TextBlock Grid.Row="0" Grid.Column="1" Text="{Binding Name}" ToolTip="{Binding Name}" FontSize="16" FontWeight="Bold" VerticalAlignment="Center"
+                                                   TextWrapping="Wrap" TextTrimming="CharacterEllipsis" MaxHeight="63" LineHeight="21"
                                                    LineStackingStrategy="BlockLineHeight" Foreground="{DynamicResource Brush.Text}"
                                                    Style="{StaticResource Dimmed}" />
-                                        <StackPanel Grid.Row="2">
+                                        <StackPanel Grid.Row="1" Grid.ColumnSpan="2" Margin="0,4,0,0">
                                             <DockPanel Style="{StaticResource Dimmed}">
                                                 <controls:SypText DockPanel.Dock="Right" Amount="{Binding Price}" FontSize="11" Margin="6,0,0,3"
                                                                   VerticalAlignment="Bottom" />
+                                                <TextBlock DockPanel.Dock="Right" Text="{Binding PriceNote}" FontSize="12" FontWeight="SemiBold" Margin="6,0,0,3"
+                                                           VerticalAlignment="Bottom" Foreground="{DynamicResource Brush.TextSecondary}" />
                                                 <controls:MoneyText Amount="{Binding Price}" FontSize="20" FontWeight="Bold" VerticalAlignment="Bottom"
-                                                                    HorizontalAlignment="Left" />
+                                                                    HorizontalAlignment="Left">
+                                                    <controls:MoneyText.Style>
+                                                        <Style TargetType="controls:MoneyText" BasedOn="{StaticResource {x:Type controls:MoneyText}}">
+                                                            <Style.Triggers>
+                                                                <DataTrigger Binding="{Binding HasPrice}" Value="False">
+                                                                    <Setter Property="Visibility" Value="Collapsed" />
+                                                                </DataTrigger>
+                                                            </Style.Triggers>
+                                                        </Style>
+                                                    </controls:MoneyText.Style>
+                                                </controls:MoneyText>
                                             </DockPanel>
-                                            <StackPanel Orientation="Horizontal" Margin="0,6,0,0">
+                                            <StackPanel Orientation="Horizontal" Margin="0,2,0,0">
                                                 <StackPanel.Style>
                                                     <Style TargetType="StackPanel">
                                                         <Setter Property="TextElement.Foreground" Value="{DynamicResource Brush.TextSecondary}" />
                                                         <Style.Triggers>
                                                             <DataTrigger Binding="{Binding State}" Value="{x:Static sales:StockState.Low}">
+                                                                <Setter Property="TextElement.Foreground" Value="{DynamicResource Brush.Warning}" />
+                                                            </DataTrigger>
+                                                            <DataTrigger Binding="{Binding State}" Value="{x:Static sales:StockState.Below}">
                                                                 <Setter Property="TextElement.Foreground" Value="{DynamicResource Brush.Warning}" />
                                                             </DataTrigger>
                                                             <DataTrigger Binding="{Binding State}" Value="{x:Static sales:StockState.Out}">
@@ -486,7 +520,28 @@
                                                                                 Foreground="{DynamicResource Brush.TextSecondary}" />
                                                             <TextBlock Text="{ui:Loc {x:Static local:CafeteriaText.Each}}" FontSize="12" Margin="4,0,0,0"
                                                                        Foreground="{DynamicResource Brush.TextSecondary}" />
+                                                            <TextBlock Text="{ui:Loc {x:Static local:CafeteriaStationText.PriceChanged}}" FontSize="12" FontWeight="Bold" Margin="6,0,0,0"
+                                                                       Foreground="{DynamicResource Brush.Accent}"
+                                                                       Visibility="{Binding IsPriceChanged, Converter={StaticResource PriceChangedVisibility}}" />
                                                         </StackPanel>
+                                                        <!-- Another price in this sale: only with the permission cafeteria.price. -->
+                                                        <Button Style="{DynamicResource Button.Ghost}" MinHeight="30" MinWidth="0" Padding="6,0" Margin="-6,2,0,0" FontSize="12" HorizontalAlignment="Left"
+                                                                Content="{ui:Loc {x:Static local:CafeteriaStationText.ChangePrice}}" Click="OnChangePriceClick"
+                                                                Visibility="{Binding PriceButton, RelativeSource={RelativeSource AncestorType={x:Type pages:CashierPage}}}" />
+                                                        <!-- Above the recorded stock: marked, never stopped. -->
+                                                        <TextBlock Text="{Binding UnrecordedText}" FontSize="12" FontWeight="Bold" Margin="0,2,0,0" HorizontalAlignment="Left"
+                                                                   Foreground="{DynamicResource Brush.Warning}" TextWrapping="Wrap">
+                                                            <TextBlock.Style>
+                                                                <Style TargetType="TextBlock">
+                                                                    <Setter Property="Visibility" Value="Collapsed" />
+                                                                    <Style.Triggers>
+                                                                        <DataTrigger Binding="{Binding IsUnrecorded}" Value="True">
+                                                                            <Setter Property="Visibility" Value="Visible" />
+                                                                        </DataTrigger>
+                                                                    </Style.Triggers>
+                                                                </Style>
+                                                            </TextBlock.Style>
+                                                        </TextBlock>
                                                         <TextBlock Text="{Binding ShortText}" FontSize="12" FontWeight="SemiBold" Margin="0,2,0,0"
                                                                    Foreground="{DynamicResource Brush.Bad}" TextWrapping="Wrap">
                                                             <TextBlock.Style>
@@ -560,16 +615,23 @@
                         </Grid>
                         <DockPanel Margin="20,18,20,18">
                             <Grid x:Name="SaleButtons" DockPanel.Dock="Bottom" Margin="0,14,0,0">
+                                <Grid.RowDefinitions>
+                                    <RowDefinition Height="Auto" />
+                                    <RowDefinition Height="Auto" />
+                                </Grid.RowDefinitions>
                                 <Grid.ColumnDefinitions>
                                     <ColumnDefinition Width="*" />
                                     <ColumnDefinition Width="10" />
                                     <ColumnDefinition Width="*" />
                                 </Grid.ColumnDefinitions>
-                                <Button x:Name="ReprintButton" Grid.Column="0" Style="{DynamicResource Button.Secondary}" MinHeight="54" Padding="10,0"
+                                <!-- Written on an account: the full-page invoice for the trader. -->
+                                <Button x:Name="InvoiceButton" Grid.Row="0" Grid.ColumnSpan="3" Style="{DynamicResource Button.Gold}" MinHeight="50" Margin="0,0,0,10" Visibility="Collapsed"
+                                        ui:ThemeAssist.Icon="{x:Static ui:UiIcons.Receipt}" Content="{ui:Loc {x:Static station:InvoiceText.Open}}" Click="OnInvoiceClick" />
+                                <Button x:Name="ReprintButton" Grid.Row="1" Grid.Column="0" Style="{DynamicResource Button.Secondary}" MinHeight="54" Padding="10,0"
                                         ui:ThemeAssist.Icon="{x:Static ui:UiIcons.Printer}" Click="OnReprintClick">
                                     <TextBlock Text="{ui:Loc {x:Static local:CafeteriaText.ReprintReceipt}}" TextWrapping="Wrap" TextAlignment="Center" />
                                 </Button>
-                                <Button Grid.Column="2" Style="{DynamicResource Button.Primary}" MinHeight="54" FontSize="17" Padding="10,0"
+                                <Button Grid.Row="1" Grid.Column="2" Style="{DynamicResource Button.Primary}" MinHeight="54" FontSize="17" Padding="10,0"
                                         ui:ThemeAssist.Icon="{x:Static ui:UiIcons.Cart}" Content="{ui:Loc {x:Static local:CafeteriaText.NewOrder}}"
                                         Click="OnNewOrderClick" />
                             </Grid>
@@ -616,12 +678,27 @@
                                             <ItemsControl x:Name="SaleLines" Focusable="False">
                                                 <ItemsControl.ItemTemplate>
                                                     <DataTemplate DataType="{x:Type pages:SaleLineView}">
+                                                        <StackPanel>
                                                         <DockPanel Margin="0,3">
                                                             <TextBlock DockPanel.Dock="Right" Text="{Binding Amount}" FontSize="14" FontWeight="Bold" Margin="10,0,0,0"
                                                                        FlowDirection="LeftToRight" Foreground="{DynamicResource Brush.Text}" VerticalAlignment="Center" />
                                                             <TextBlock Text="{Binding Text}" FontSize="14" Foreground="{DynamicResource Brush.TextTertiary}"
                                                                        TextTrimming="CharacterEllipsis" VerticalAlignment="Center" HorizontalAlignment="Left" />
                                                         </DockPanel>
+                                                        <TextBlock Text="{Binding Mark}" FontSize="12" FontWeight="Bold" Margin="0,2,0,0" HorizontalAlignment="Left"
+                                                                   Foreground="{DynamicResource Brush.Warning}" TextWrapping="Wrap">
+                                                            <TextBlock.Style>
+                                                                <Style TargetType="TextBlock">
+                                                                    <Setter Property="Visibility" Value="Collapsed" />
+                                                                    <Style.Triggers>
+                                                                        <DataTrigger Binding="{Binding IsMarked}" Value="True">
+                                                                            <Setter Property="Visibility" Value="Visible" />
+                                                                        </DataTrigger>
+                                                                    </Style.Triggers>
+                                                                </Style>
+                                                            </TextBlock.Style>
+                                                        </TextBlock>
+                                                        </StackPanel>
                                                     </DataTemplate>
                                                 </ItemsControl.ItemTemplate>
                                             </ItemsControl>

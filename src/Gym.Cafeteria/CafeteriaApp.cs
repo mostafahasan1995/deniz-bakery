@@ -38,7 +38,13 @@ internal static class CafeteriaApp
             new("stock-count", UiIcons.Barcode, CafeteriaStationText.StockCount, context => new StockCountPage(context)),
             new("shift-close", UiIcons.Clock, CafeteriaText.ShiftClose, context => new ShiftClosePage(context)),
             new("receipts", UiIcons.Receipt, CafeteriaText.Receipts, context => new ReceiptsPage(context)) { Title = CafeteriaText.ReceiptsTitle },
+
+            // Deniz: the cake orders (they need the server), and the Admin pages the login may open (supplier bills, vouchers), as
+            // in the Reception app's Management group.
+            Gym.Admin.AdminPages.CakeOrders with { Group = null, Create = context => new ServerPage(context, Gym.Admin.AdminPages.CakeOrders.Create) },
+            .. Gym.Admin.StationManagement.Pages,
         ],
+        TextAssemblies = [typeof(Gym.Admin.StationManagement).Assembly],
 
         // H2 stage 2: the sidebar shows the pages the login's permissions allow (and follows a live change).
         CanOpenPage = CafeteriaPermissions.CanOpen,
@@ -52,12 +58,24 @@ internal static class CafeteriaApp
         // zero, the shift report, a receipt paid in pounds, and last the exchange rate warnings (they stay on).
         SmokeStates =
         [
+            // Deniz: the ways an item is sold (boxes, by weight on the keypad, a cake for some people or as ordered), the search.
+            new("cashier-search", "cashier", view => ((CashierPage)view).SearchForScreenshotAsync("معمول")),
+            new("cashier-ways", "cashier", view => ((CashierPage)view).ShowChoiceForScreenshotAsync("barazek")),
+            new("cashier-weight", "cashier", view => ((CashierPage)view).ShowChoiceForScreenshotAsync("samoon", "750")),
+            new("cashier-cake", "cashier", view => ((CashierPage)view).ShowChoiceForScreenshotAsync("cake-decorated")),
             new("cashier-paid", "cashier", view => ((CashierPage)view).ChargeForScreenshotAsync()),
             new("cashier-syp", "cashier", view => ((CashierPage)view).PayInSypForScreenshotAsync()),
             new("cashier-paid-syp", "cashier", view => ((CashierPage)view).ChargeInSypForScreenshotAsync()),
             // A1: a sale written on someone's account (choosing who, then sold), counting the box at the close.
             new("cashier-on-account", "cashier", view => ((CashierPage)view).ShowOnAccountSampleAsync()),
             new("cashier-on-account-paid", "cashier", view => ((CashierPage)view).SellOnAccountSampleAsync()),
+            // Deniz: a trader with wholesale prices and a part paid now; the A4 invoice.
+            new("cashier-trader", "cashier", view => ((CashierPage)view).ShowTraderSampleAsync()),
+            new("cashier-invoice", "cashier", view => ((CashierPage)view).ShowInvoiceSampleAsync()),
+            // Deniz: a new cake order, its delivery; what the cashier may do of the Admin pages (bills, vouchers).
+            new("cake-orders-new", Gym.Admin.Pages.CakeOrdersPage.Id, view => OpenOrder(view, page => page.NewForSmoke())),
+            new("cake-orders-deliver", Gym.Admin.Pages.CakeOrdersPage.Id, view => OpenOrder(view, page => page.ActForSmoke(cancel: false))),
+            new("management-group", "cashier", view => Gym.Admin.AdminNav.OpenGroupForSmokeAsync(view, Gym.Admin.StationManagement.GroupId)),
             new("shift-close-count", "shift-close", view => ((ShiftClosePage)view).ShowCountSampleAsync()),
             new("stock-adjust", "stock", view => ((StockPage)view).OpenAdjustForScreenshotAsync()),
             new("shift-report", "shift-close", view => ((ShiftClosePage)view).OpenReportForScreenshot()),
@@ -97,6 +115,13 @@ internal static class CafeteriaApp
         // Local-first (owner, 2026-12-01): this PC works on its own encrypted copy, also when the server cannot be reached.
         OpenLocalFirst = settings => StationApp.Open(settings.ServerUri, ModelScope.Cafeteria),
     };
+
+    /// <summary>Opens a form of the cake orders page and lets the screenshot go on over it.</summary>
+    private static Task OpenOrder(System.Windows.FrameworkElement view, Func<Gym.Admin.Pages.CakeOrdersPage, Task> open)
+    {
+        _ = open((Gym.Admin.Pages.CakeOrdersPage)((ServerPage)view).Page);
+        return Task.CompletedTask;
+    }
 
     /// <summary>The receipt printer: nothing is printed in the smoke screenshots (no hardware in CI).</summary>
     public static IReceiptPrinter PrinterFor(PageContext context) => context.IsSample ? SamplePrinter : WindowsPrinter;
