@@ -385,6 +385,17 @@ public sealed record AccessDto(bool IsAdministrator, IReadOnlyList<string> Permi
 public static class PermissionRules
 {
     /// <summary>
+    /// The login keeps accounts: any <c>accounting.*</c> permission besides vouchers and bills, which every cashier of Deniz has.
+    /// Without it he pays out of his own box only, and sees no other box's balance and no other person's voucher.
+    /// </summary>
+    public static bool KeepsAccounts(AccessDto access)
+    {
+        ArgumentNullException.ThrowIfNull(access);
+        return access.IsAdministrator || access.Permissions.Any(
+            p => p.StartsWith("accounting.", StringComparison.Ordinal) && p is not (PermissionNames.AccountingVouchers or PermissionNames.AccountingPurchases));
+    }
+
+    /// <summary>
     /// A full administrator (role <see cref="StaffRole.Admin"/>) has every name; otherwise the position's names plus his
     /// grants minus his denies, in catalog order. Unknown names are ignored.
     /// </summary>

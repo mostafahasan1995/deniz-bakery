@@ -281,4 +281,21 @@ public sealed class SampleAccountingTests
         Assert.Equal("not_own_box", other.Code);
         Assert.Equal(4, (await api.RefundSaleAsync(sale.Id, new RefundSaleRequest("changed", AtTill: true))).Item.CashBoxId);
     }
+
+    [Fact]
+    public async Task A_cashier_pays_from_the_own_box_and_sees_the_own_vouchers()
+    {
+        var before = await api.GetVouchersAsync(Today.AddMonths(-2), Today.AddYears(5));
+        await api.LoginAsync("ahmad", SampleGymApi.SamplePassword);
+
+        var refused = await Assert.ThrowsAsync<GymApiException>(() => api.CreateVoucherAsync(new CreateVoucherRequest(VoucherPurpose.ManagementWithdrawal, 1, Currency.Usd, 1m)));
+        Assert.Equal("not_own_box", refused.Code);
+        var own = Assert.Single(await api.GetCashBoxesAsync(), b => !b.BalanceHidden);
+        var made = (await api.CreateVoucherAsync(new CreateVoucherRequest(VoucherPurpose.ManagementWithdrawal, own.Id, Currency.Usd, 1m))).Item;
+        var seen = await api.GetVouchersAsync(Today.AddMonths(-2), Today.AddYears(5));
+
+        Assert.Contains(seen, v => v.Id == made.Id);
+        Assert.All(seen, v => Assert.Equal(made.CreatedBy, v.CreatedBy));
+        Assert.True(seen.Count < before.Count);
+    }
 }

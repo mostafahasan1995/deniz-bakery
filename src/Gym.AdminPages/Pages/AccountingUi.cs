@@ -91,6 +91,9 @@ internal static class AccountingUi
     public static IReadOnlyList<Choice> BoxChoices(IEnumerable<CashBoxDto> boxes, AppLanguage language) =>
         boxes.Where(b => b.IsActive).OrderBy(b => b.Kind).ThenBy(b => b.Id).Select(b => new Choice(b.Id, HrFormat.Name(b.NameEn, b.NameAr, language))).ToList();
 
+    /// <summary>The boxes this login may pay out of: a cashier only his own (the server hides the balance of the others and refuses them).</summary>
+    public static IReadOnlyList<CashBoxDto> PayBoxes(IEnumerable<CashBoxDto> boxes) => boxes.Where(b => !b.BalanceHidden).ToList();
+
     public static IReadOnlyList<Choice> SectionChoices(IEnumerable<SectionDto> sections, LocalText none, AppLanguage language, int? current = null) =>
         sections.Where(s => s.IsActive || s.Id == current).OrderBy(s => s.SortOrder).ThenBy(s => s.Id)
             .Select(s => new Choice(s.Id, HrFormat.Name(s.NameEn, s.NameAr, language)))
@@ -104,7 +107,7 @@ internal static class AccountingUi
         {
             var language = UiLanguage.Current;
             var chosen = boxes.FirstOrDefault(b => b.Id == FinanceUi.SelectedId(box));
-            field.Hint = chosen is null or { BalanceHidden: true } ? null : AccountingUiText.BoxHolds.Format(language, AccountingFormat.Pair(chosen.Balance, language));
+            field.Hint = box.Items.Count == 0 ? AccountingErrors.NotOwnBox.For(language) : chosen is null or { BalanceHidden: true } ? null : AccountingUiText.BoxHolds.Format(language, AccountingFormat.Pair(chosen.Balance, language));
         }
 
         box.SelectionChanged += (_, _) => Update();

@@ -76,7 +76,22 @@ public sealed partial class SampleGymApi
         (await GetStaffAsync(null, includeInactive: false, ct).ConfigureAwait(false)).Select(s => new StaffNameDto(s.Id, s.FullName)).OrderBy(s => s.FullName, StringComparer.Ordinal).ToList();
 
     public Task<IReadOnlyList<CashBoxDto>> GetCashBoxesAsync(bool includeInactive = false, CancellationToken ct = default) =>
-        ListOf(boxes.Where(b => includeInactive || b.IsActive).OrderBy(b => b.Id).Select(ToDto));
+        ListOf(boxes.Where(b => includeInactive || b.IsActive).OrderBy(b => b.Id).Select(ToDto)
+            .Select(b => IsOwnBox(b.Id) ? b : b with { Balance = CurrencyAmounts.Zero, LastCount = null, BalanceHidden = true }));
+
+    /// <summary>True for every box when the login keeps accounts; else his section's, the one he holds and his open shift's (as on the server).</summary>
+    private bool IsOwnBox(int id) =>
+        PermissionRules.KeepsAccounts(AccessFor(Me))
+        || boxes.Any(b => b.Id == id && ((b.SectionId is { } section && section == Me.SectionId) || b.HolderId == Me.Id))
+        || shifts.Any(s => s.CashBoxId == id && s.CashierId == Me.Id && s.ClosedAt is null);
+
+    private void CheckMayPay(int boxId)
+    {
+        if (!IsOwnBox(boxId))
+        {
+            throw new GymApiException(HttpStatusCode.Forbidden, "not_own_box", "A payment leaves only your own box: the one of your open shift.");
+        }
+    }
 
     public Task<CashBoxDto> CreateCashBoxAsync(SaveCashBoxRequest request, CancellationToken ct = default)
     {
@@ -168,6 +183,7 @@ public sealed partial class SampleGymApi
     public Task<IReadOnlyList<VoucherDto>> GetVouchersAsync(
         DateOnly from, DateOnly to, VoucherKind? kind = null, VoucherPurpose? purpose = null, int? cashBoxId = null, CancellationToken ct = default) =>
         ListOf(vouchers
+            .Where(v => PermissionRules.KeepsAccounts(AccessFor(Me)) || v.CreatedBy == Me.FullName)
             .Where(v => v.Date >= from && v.Date <= to && (kind is null || v.Kind == kind)
                         && (purpose is null || v.Purpose == purpose || (purpose == VoucherPurpose.ManagementWithdrawal && VoucherRules.IsWithdrawal(v.Purpose)))
                         && (cashBoxId is null || v.CashBoxId == cashBoxId))
@@ -183,6 +199,11 @@ public sealed partial class SampleGymApi
 
     private AccountingResult<VoucherDto> CreateVoucher(CreateVoucherRequest request)
     {
+        if (VoucherRules.KindOf(request.Purpose) == VoucherKind.Payment)
+        {
+            CheckMayPay(request.CashBoxId);
+        }
+
         var voucher = AddVoucher(request, DateTime.UtcNow, Me);
         var warnings = voucher.Kind == VoucherKind.Payment ? BoxWarnings(voucher.CashBoxId, voucher.Currency) : [];
         if (voucher.BillId is { } billId && Purchase(billId) is { } bill && ToSummary(bill).Remaining < 0)

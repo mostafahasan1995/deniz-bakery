@@ -111,9 +111,9 @@ internal static class AccountingEndpoints
         group.MapPost("/cash-collections/{id:int}/cancel", (int id, CancelRequest request, ClaimsPrincipal user, CashCollectionService service, CancellationToken ct) =>
             service.CancelAsync(id, request, user.StaffId(), ct)).RequirePermission(PermissionNames.AccountingCancel);
 
-        group.MapGet("/vouchers", (DateOnly from, DateOnly to, VoucherKind? kind, VoucherPurpose? purpose, int? cashBoxId, VoucherService service, CancellationToken ct) =>
-            service.ListAsync(from, to, kind, purpose, cashBoxId, ct)).RequirePermission(PermissionNames.AccountingVouchers);
-        group.MapGet("/vouchers/{id:int}", (int id, VoucherService service, CancellationToken ct) => service.GetAsync(id, ct))
+        group.MapGet("/vouchers", (DateOnly from, DateOnly to, VoucherKind? kind, VoucherPurpose? purpose, int? cashBoxId, ClaimsPrincipal user, VoucherService service, CancellationToken ct) =>
+            service.ListAsync(from, to, kind, purpose, cashBoxId, user.StaffId(), ct)).RequirePermission(PermissionNames.AccountingVouchers);
+        group.MapGet("/vouchers/{id:int}", (int id, ClaimsPrincipal user, VoucherService service, CancellationToken ct) => service.OpenAsync(id, user.StaffId(), ct))
             .RequirePermission(PermissionNames.AccountingVouchers, PermissionNames.AccountingBoxes, PermissionNames.AccountingPurchases, PermissionNames.AccountingDebts, PermissionNames.AccountingSuppliers);
         group.MapPost("/vouchers", async (CreateVoucherRequest request, ClaimsPrincipal user, VoucherService service, CancellationToken ct) =>
         {

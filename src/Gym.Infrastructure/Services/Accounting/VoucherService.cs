@@ -9,15 +9,27 @@ public sealed class VoucherService(GymDbContext db, GymClock clock)
 {
     private readonly CashBook book = new(db, clock);
 
+    /// <summary>The vouchers of these days; a <paramref name="viewerId"/> that is no accountant (a cashier) gets only what he made himself.</summary>
     public async Task<IReadOnlyList<VoucherDto>> ListAsync(
-        DateOnly from, DateOnly to, VoucherKind? kind, VoucherPurpose? purpose, int? cashBoxId, CancellationToken ct = default) =>
-        await ToDtosAsync(
+        DateOnly from, DateOnly to, VoucherKind? kind, VoucherPurpose? purpose, int? cashBoxId, int? viewerId = null, CancellationToken ct = default)
+    {
+        var madeBy = viewerId is { } viewer && !await book.HasAccountingAsync(viewer, ct) ? viewerId : null;
+        return await ToDtosAsync(
             db.Vouchers.AsNoTracking()
+                .Where(v => madeBy == null || v.CreatedById == madeBy)
                 .Where(v => v.Date >= from && v.Date <= to && (kind == null || v.Kind == kind) && (purpose == null || v.Purpose == purpose || (purpose == VoucherPurpose.ManagementWithdrawal && v.Purpose == VoucherPurpose.OtherPayment))
                             && (cashBoxId == null || v.CashBoxId == cashBoxId))
                 .OrderByDescending(v => v.Date).ThenByDescending(v => v.Id)
                 .Take(5000),
             ct);
+    }
+
+    /// <summary>One voucher for a login: a cashier's own, or one that paid a bill (the bill he may open shows it).</summary>
+    public async Task<VoucherDto> OpenAsync(int id, int viewerId, CancellationToken ct = default) =>
+        await book.HasAccountingAsync(viewerId, ct)
+        || await db.Vouchers.AsNoTracking().AnyAsync(v => v.Id == id && (v.CreatedById == viewerId || v.BillId != null), ct)
+            ? await GetAsync(id, ct)
+            : throw NotFound(id);
 
     public async Task<VoucherDto> GetAsync(int id, CancellationToken ct = default) =>
         (await ToDtosAsync(db.Vouchers.AsNoTracking().Where(v => v.Id == id), ct)).SingleOrDefault() ?? throw NotFound(id);
@@ -41,7 +53,7 @@ public sealed class VoucherService(GymDbContext db, GymClock clock)
         await using var transaction = await Transactions.BeginAsync(db, ct);
         var voucher = await Requests.FirstAsync<Voucher>(db, request.RequestId, ct) is { } first
             ? await db.Vouchers.AsNoTracking().SingleAsync(v => v.Id == first, ct)
-            : await AddAsync(request, staffId, ct);
+            : await AddOwnAsync();
         await transaction.CommitAsync(ct);
 
         var warnings = new List<AccountingWarningDto>();
@@ -56,6 +68,16 @@ public sealed class VoucherService(GymDbContext db, GymClock clock)
         }
 
         return new AccountingResult<VoucherDto>(await GetAsync(voucher.Id, ct), warnings);
+
+        async Task<Voucher> AddOwnAsync()
+        {
+            if (VoucherRules.KindOf(Guard.Defined(request.Purpose, "Purpose")) == VoucherKind.Payment)
+            {
+                await book.EnsureMayPayAsync(request.CashBoxId, staffId, ct);
+            }
+
+            return await AddAsync(request, staffId, ct);
+        }
     }
 
     /// <summary>

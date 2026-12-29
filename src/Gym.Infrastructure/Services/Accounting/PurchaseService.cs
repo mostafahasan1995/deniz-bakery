@@ -108,6 +108,7 @@ public sealed class PurchaseService(GymDbContext db, GymClock clock)
         IReadOnlyList<AccountingWarningDto> warnings = [];
         if (request.Payment is { Amount: not 0 } payment)
         {
+            await book.EnsureMayPayAsync(payment.CashBoxId, staffId, ct);
             await new VoucherService(db, clock).AddAsync(
                 new CreateVoucherRequest(VoucherPurpose.SupplierPayment, payment.CashBoxId, payment.Currency, payment.Amount, bill.Date, BillId: bill.Id), staffId, ct);
             warnings = await book.WarningsAsync(payment.CashBoxId, payment.Currency, ct);

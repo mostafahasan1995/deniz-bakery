@@ -23,7 +23,7 @@ internal static class PurchaseDialog
             return false;
         }
 
-        var boxes = await AccountingUi.TryAsync(page, () => context.Api.GetCashBoxesAsync()).ConfigureAwait(true) ?? [];
+        var boxes = AccountingUi.PayBoxes(await AccountingUi.TryAsync(page, () => context.Api.GetCashBoxesAsync()).ConfigureAwait(true) ?? []);
         var supplier = Forms.Pick(VouchersText.Supplier, lists.Suppliers.Select(s => new Choice(s.Id, s.Name)), null);
         var number = Forms.Text(PurchasesText.SupplierBillNo, leftToRight: true, maxLength: 40);
         var warehouse = Forms.Pick(PurchasesText.IntoWarehouse, WarehouseChoices(lists.Warehouses, language), lists.Main);

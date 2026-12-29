@@ -70,6 +70,11 @@ public sealed partial class SampleGymApi
 
     private AccountingResult<PurchaseBillDto> CreateBill(CreatePurchaseBillRequest request)
     {
+        if (request.Payment is { Amount: > 0 } paid)
+        {
+            CheckMayPay(paid.CashBoxId);
+        }
+
         var bill = AddPurchase(
             PurchaseKind.Bill, request.SupplierId, request.Currency, request.WarehouseId, request.Lines, request.Date, request.SectionId, request.SupplierBillNo,
             request.Discount, request.Note, null, DateTime.UtcNow, Me);

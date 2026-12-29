@@ -72,11 +72,35 @@ public sealed class CashBook(GymDbContext db, GymClock clock)
     /// The login has any <c>accounting.*</c> permission besides bills and vouchers: every cashier of Deniz has those two, and
     /// a cashier still sells into the drawers of the sections only and sees no other box's balance.
     /// </summary>
-    public async Task<bool> HasAccountingAsync(int staffId, CancellationToken ct = default)
+    public async Task<bool> HasAccountingAsync(int staffId, CancellationToken ct = default) =>
+        PermissionRules.KeepsAccounts(await new PermissionService(db, clock).AccessAsync(staffId, ct));
+
+    /// <summary>
+    /// The boxes of a login that is no accountant (<see cref="HasAccountingAsync"/>): of his section, held by him, or of his open
+    /// shift. He sees only their balances and pays a voucher or a bill only out of them. Null: an accountant, every box.
+    /// </summary>
+    public async Task<IReadOnlyList<int>?> OwnBoxesAsync(int staffId, CancellationToken ct = default)
     {
-        var access = await new PermissionService(db, clock).AccessAsync(staffId, ct);
-        return access.IsAdministrator || access.Permissions.Any(
-            p => p.StartsWith("accounting.", StringComparison.Ordinal) && p is not (PermissionNames.AccountingVouchers or PermissionNames.AccountingPurchases));
+        if (await HasAccountingAsync(staffId, ct))
+        {
+            return null;
+        }
+
+        var section = await db.Staff.AsNoTracking().Where(s => s.Id == staffId).Select(s => s.SectionId).FirstOrDefaultAsync(ct);
+        var working = await db.Shifts.AsNoTracking().Where(s => s.CashierId == staffId && s.ClosedAt == null && s.CashBoxId != null).Select(s => s.CashBoxId!.Value).ToListAsync(ct);
+        return await db.CashBoxes.AsNoTracking()
+            .Where(b => (section != null && b.SectionId == section) || b.HolderId == staffId || working.Contains(b.Id))
+            .Select(b => b.Id)
+            .ToListAsync(ct);
+    }
+
+    /// <summary>Refuses a payment out of a box that is not the login's own (Deniz, owner 2026-12-29: a cashier pays from his box only).</summary>
+    public async Task EnsureMayPayAsync(int boxId, int staffId, CancellationToken ct = default)
+    {
+        if (await OwnBoxesAsync(staffId, ct) is { } own && !own.Contains(boxId))
+        {
+            throw new ForbiddenException("not_own_box", "A payment leaves only your own box: the one of your open shift.");
+        }
     }
 
     /// <summary>Where a payment goes: another method than cash into its bank box, never a drawer; cash into <paramref name="boxId"/>.</summary>

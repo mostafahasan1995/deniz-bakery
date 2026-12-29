@@ -251,13 +251,8 @@ public sealed class CashBoxService(GymDbContext db, GymClock clock)
 
     private async Task<List<CashBoxDto>> ToDtosAsync(IReadOnlyList<CashBox> boxes, CancellationToken ct, int? viewerId = null, int? viewerSectionId = null)
     {
-        var limited = viewerId is { } login && !await book.HasAccountingAsync(login, ct);
-        var ownSection = limited ? await db.Staff.AsNoTracking().Where(s => s.Id == viewerId).Select(s => s.SectionId).FirstOrDefaultAsync(ct) : null;
-        var working = limited
-            ? await db.Shifts.AsNoTracking().Where(s => s.CashierId == viewerId && s.ClosedAt == null).Select(s => s.CashBoxId).ToListAsync(ct)
-            : [];
-        bool Hidden(CashBox box) =>
-            limited && !(box.SectionId is { } section && (section == viewerSectionId || section == ownSection)) && box.HolderId != viewerId && !working.Contains(box.Id);
+        var own = viewerId is { } login ? await book.OwnBoxesAsync(login, ct) : null;
+        bool Hidden(CashBox box) => own is not null && !own.Contains(box.Id) && !(box.SectionId is { } section && section == viewerSectionId);
         var names = await StaffNamesAsync(ct);
         var open = (await db.Shifts.AsNoTracking()
                 .Where(s => s.ClosedAt == null && s.CashBoxId != null)

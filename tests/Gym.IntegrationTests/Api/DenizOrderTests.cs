@@ -187,4 +187,48 @@ public sealed partial class DenizSellingTests
         var report = await shop.Admin.GetSalesReportAsync(Day, Day);
         Assert.Equal((476_500m, 40_000m), (report.Total, report.Refunds));
     });
+
+    /// <summary>
+    /// The owner, 2026-12-29: a cashier pays out of his own box only and sees only his own vouchers. 100,000 in the box: gas 10,000
+    /// and flour paid at once 20,000 leave 70,000. The main box and the bank refuse him, also inside a bill (which is then not
+    /// saved). The manager's advance and withdrawal are not in his list, and cannot be opened by their number.
+    /// </summary>
+    [Fact]
+    public Task A_cashier_pays_from_his_own_box_and_sees_his_own_vouchers() => InShopAsync(async shop =>
+    {
+        var category = (await shop.Till.GetExpenseCategoriesAsync())[0].Id;
+        var supplier = await shop.Admin.CreateSupplierAsync(new SaveSupplierRequest("Mill"));
+        var advance = (await shop.Admin.CreateVoucherAsync(new CreateVoucherRequest(VoucherPurpose.StaffAdvance, AccountingIds.MainBox, Currency.Syp, 5_000m, StaffId: shop.TillStaff))).Item;
+        await shop.Admin.CreateVoucherAsync(new CreateVoucherRequest(VoucherPurpose.ManagementWithdrawal, Box, Currency.Syp, 1_000m, Reason: "Owner"));
+        await shop.Admin.CreateVoucherAsync(new CreateVoucherRequest(VoucherPurpose.OtherReceipt, Box, Currency.Syp, 1_000m, Reason: "Owner"));
+        CreateVoucherRequest Gas(int box) => new(VoucherPurpose.Expense, box, Currency.Syp, 10_000m, ExpenseCategoryId: category, Reason: "Gas");
+        CreatePurchaseBillRequest Flour(int box) => new(
+            supplier.Id, Currency.Syp, AccountingIds.CafeteriaWarehouse, [new(shop.Barazek.Id, 1m, 20_000m)], Payment: new(box, Currency.Syp, 20_000m));
+
+        foreach (var box in new[] { AccountingIds.MainBox, AccountingIds.BankBox })
+        {
+            Assert.Equal("not_own_box", await CodeAsync(() => shop.Till.CreateVoucherAsync(Gas(box))));
+            Assert.Equal("not_own_box", await CodeAsync(() => shop.Till.CreatePurchaseBillAsync(Flour(box))));
+        }
+
+        Assert.Empty(await shop.Admin.GetPurchasesAsync(Day, Day));
+        Assert.Equal([Box], (await shop.Till.GetCashBoxesAsync()).Where(b => !b.BalanceHidden).Select(b => b.Id)); // the boxes his payment form offers
+
+        shop.Later();
+        var gas = (await shop.Till.CreateVoucherAsync(Gas(Box))).Item;
+        var bill = (await shop.Till.CreatePurchaseBillAsync(Flour(Box))).Item;
+        Assert.Equal(Syp(70_000m), await shop.HeldAsync());
+
+        var paid = Assert.Single(bill.Payments);
+        Assert.Equal([gas.Id, paid.Id], (await shop.Till.GetVouchersAsync(Day, Day)).Select(v => v.Id).Order());
+        Assert.Equal(5, (await shop.Admin.GetVouchersAsync(Day, Day)).Count);
+        Assert.Equal(gas.Id, (await shop.Till.GetVoucherAsync(gas.Id)).Id);
+        Assert.Equal("voucher_not_found", await CodeAsync(() => shop.Till.GetVoucherAsync(advance.Id)));
+
+        // The manager pays from any box, and a payment of his on a bill the cashier can open stays readable there.
+        await shop.Admin.CreateVoucherAsync(Gas(AccountingIds.MainBox));
+        var more = (await shop.Admin.CreateVoucherAsync(new CreateVoucherRequest(VoucherPurpose.SupplierPayment, AccountingIds.MainBox, Currency.Syp, 1_000m, BillId: bill.Id))).Item;
+        Assert.Equal(more.Id, (await shop.Till.GetVoucherAsync(more.Id)).Id);
+        Assert.Equal(2, (await shop.Till.GetVouchersAsync(Day, Day)).Count);
+    });
 }

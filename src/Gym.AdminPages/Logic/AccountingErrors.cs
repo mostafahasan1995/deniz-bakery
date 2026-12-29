@@ -40,6 +40,9 @@ public static class AccountingErrors
 
     public static LocalText NotFound { get; } = new("It is no longer there. Open the page again.", "لم يعد موجودًا. افتح الصفحة من جديد.");
 
+    public static LocalText NotOwnBox { get; } = new(
+        "You can pay only out of your own box. Open your shift first.", "يمكنك الدفع من صندوقك فقط. افتح ورديتك أولًا.");
+
     private static readonly Dictionary<string, LocalText> ByCode = new(StringComparer.Ordinal)
     {
         ["month_closed"] = MonthClosed,
@@ -47,6 +50,7 @@ public static class AccountingErrors
         ["month_not_closed"] = MonthStateChanged,
         ["already_cancelled"] = AlreadyCancelled,
         ["same_cash_box"] = SameBox,
+        ["not_own_box"] = NotOwnBox,
         ["same_warehouse"] = SameWarehouse,
         ["supplier_required"] = SupplierRequired,
         ["staff_required"] = StaffRequired,

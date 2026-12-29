@@ -740,7 +740,7 @@ The bakery sells one item in several ways. Built on the cafeteria and the accoun
 | Cancelled, given back | payment voucher (CreditPayback) | - deposit | 0 | none |
 | Cancelled, kept | sale of the deposit, without goods | none | 0 | the deposit |
 
-A deposit whose voucher was cancelled counts as 0. Cancelling an order needs `cafeteria.orders-cancel` (the manager); everything else `cafeteria.orders`. The cashier position also has the supplier bills and the vouchers: the Cashier app shows those Admin pages in its Management group, as the Reception app does. Those two permissions alone do not make a login an accountant: it still sells into the drawers of the sections only, sees no other box's balance and gets the names of the staff, not the staff list.
+A deposit whose voucher was cancelled counts as 0. Cancelling an order needs `cafeteria.orders-cancel` (the manager); everything else `cafeteria.orders`. The cashier position also has the supplier bills and the vouchers: the Cashier app shows those Admin pages in its Management group, as the Reception app does. Those two permissions alone do not make a login an accountant: it still sells into the drawers of the sections only, sees no other box's balance and gets the names of the staff, not the staff list. Such a login pays (payment vouchers, a bill paid at once) only out of its own box: its section's, the one it holds or its open shift's (`CashBook.OwnBoxesAsync`, else `not_own_box`), and lists only the vouchers it made itself (owner, 2026-12-29). Receipts may go into any box.
 
 ## Attending without renewing (late payment)
 

@@ -78,8 +78,9 @@ internal static class VoucherDialog
         supplierRow.Children.Add(bill.Field);
 
         var money = MoneyInput.Create(currency: start.Currency, amount: start.Amount);
-        var box = Forms.Pick(AccountingUiText.Box, AccountingUi.BoxChoices(lists.Boxes, language), null);
-        AccountingUi.ShowBalance(box.Field, box.Box, lists.Boxes);
+        var boxes = start.Kind == VoucherKind.Payment ? AccountingUi.PayBoxes(lists.Boxes) : lists.Boxes;
+        var box = Forms.Pick(AccountingUiText.Box, AccountingUi.BoxChoices(boxes, language), null);
+        AccountingUi.ShowBalance(box.Field, box.Box, boxes);
         var date = Forms.Date(AdminText.Date, FinanceUi.Today);
         var reason = Forms.Text(VouchersText.ReasonOptional, start.Reason, maxLength: 200);
         var print = Forms.Check(AccountingUiText.PrintAfterSaving, false);
