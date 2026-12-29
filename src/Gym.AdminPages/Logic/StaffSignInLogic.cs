@@ -97,7 +97,7 @@ public static class StaffSignInText
 
     public static LocalText NotYet { get; } = new("Not signed in yet {0}", "لم يسجّل بعد {0}");
 
-    public static LocalText NotYetShift { get; } = new("Not yet · from {0}", "لم يسجّل بعد · من {0}");
+    public static LocalText NotYetShift { get; } = new("Not yet · from {0}", "لم يسجّل بعد · {0}");
 
     public static LocalText LeftAt { get; } = new("Left at {0}", "خرج {0}");
 

@@ -51,27 +51,43 @@
             </Border.Style>
             <DockPanel>
                 <StackPanel DockPanel.Dock="Top">
-                    <!-- The logo on its dark tile in both themes; smaller on a short window. -->
-                    <Border CornerRadius="14" HorizontalAlignment="Center" Background="{DynamicResource Brush.LogoTile}"
-                            BorderBrush="{DynamicResource Brush.AccentLine}" BorderThickness="1">
-                        <Border.Style>
-                            <Style TargetType="Border">
-                                <Setter Property="Width" Value="190" />
-                                <Setter Property="Height" Value="168" />
-                                <Setter Property="Padding" Value="14,10" />
+                    <!-- Left out on a short window while "Choose a server" is offered: the fields need the room. -->
+                    <StackPanel>
+                        <StackPanel.Style>
+                            <Style TargetType="StackPanel">
                                 <Style.Triggers>
-                                    <Trigger Property="ui:Responsive.IsShort" Value="True">
-                                        <Setter Property="Width" Value="70" />
-                                        <Setter Property="Height" Value="54" />
-                                        <Setter Property="Padding" Value="6,4" />
-                                    </Trigger>
+                                    <MultiDataTrigger>
+                                        <MultiDataTrigger.Conditions>
+                                            <Condition Binding="{Binding Visibility, ElementName=MessageAction}" Value="Visible" />
+                                            <Condition Binding="{Binding Path=(ui:Responsive.IsShort), RelativeSource={RelativeSource Self}}" Value="True" />
+                                        </MultiDataTrigger.Conditions>
+                                        <Setter Property="Visibility" Value="Collapsed" />
+                                    </MultiDataTrigger>
                                 </Style.Triggers>
                             </Style>
-                        </Border.Style>
-                        <Image Source="{DynamicResource Image.LogoMark}" Stretch="Uniform" />
-                    </Border>
-                    <TextBlock x:Name="AppNameText" Style="{DynamicResource Text.Caption}" HorizontalAlignment="Center" Margin="0,4,0,0"
-                               FontSize="14" />
+                        </StackPanel.Style>
+                        <!-- The logo on its dark tile in both themes; smaller on a short window. -->
+                        <Border CornerRadius="14" HorizontalAlignment="Center" Background="{DynamicResource Brush.LogoTile}"
+                                BorderBrush="{DynamicResource Brush.AccentLine}" BorderThickness="1">
+                            <Border.Style>
+                                <Style TargetType="Border">
+                                    <Setter Property="Width" Value="190" />
+                                    <Setter Property="Height" Value="168" />
+                                    <Setter Property="Padding" Value="14,10" />
+                                    <Style.Triggers>
+                                        <Trigger Property="ui:Responsive.IsShort" Value="True">
+                                            <Setter Property="Width" Value="70" />
+                                            <Setter Property="Height" Value="54" />
+                                            <Setter Property="Padding" Value="6,4" />
+                                        </Trigger>
+                                    </Style.Triggers>
+                                </Style>
+                            </Border.Style>
+                            <Image Source="{DynamicResource Image.LogoMark}" Stretch="Uniform" />
+                        </Border>
+                        <TextBlock x:Name="AppNameText" Style="{DynamicResource Text.Caption}" HorizontalAlignment="Center" Margin="0,4,0,0"
+                                   FontSize="14" />
+                    </StackPanel>
 
                     <TextBlock x:Name="TitleText" FontSize="22">
                         <TextBlock.Style>
@@ -85,8 +101,21 @@
                             </Style>
                         </TextBlock.Style>
                     </TextBlock>
-                    <TextBlock x:Name="SubtitleText" Style="{DynamicResource Text.Caption}" TextWrapping="Wrap" TextTrimming="None"
-                               Margin="0,4,0,0" FontSize="14" />
+                    <TextBlock x:Name="SubtitleText" TextWrapping="Wrap" TextTrimming="None" Margin="0,4,0,0" FontSize="14">
+                        <TextBlock.Style>
+                            <Style TargetType="TextBlock" BasedOn="{StaticResource Text.Caption}">
+                                <Style.Triggers>
+                                    <MultiDataTrigger>
+                                        <MultiDataTrigger.Conditions>
+                                            <Condition Binding="{Binding Visibility, ElementName=MessageAction}" Value="Visible" />
+                                            <Condition Binding="{Binding Path=(ui:Responsive.IsShort), RelativeSource={RelativeSource Self}}" Value="True" />
+                                        </MultiDataTrigger.Conditions>
+                                        <Setter Property="Visibility" Value="Collapsed" />
+                                    </MultiDataTrigger>
+                                </Style.Triggers>
+                            </Style>
+                        </TextBlock.Style>
+                    </TextBlock>
                 </StackPanel>
 
                 <StackPanel DockPanel.Dock="Bottom">
