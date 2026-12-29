@@ -406,7 +406,7 @@ public static class AccountingTables
                         ReportTables.DateCell(e.Date, language),
                         ReportTables.TextCell(AccountingText.Entry(e.Kind).For(language)),
                         NumberOrEmpty(e.Number),
-                        ReportTables.TextCell(e.Note ?? ""),
+                        ReportTables.TextCell(e.Note ?? (language == AppLanguage.Arabic ? e.ItemsAr : e.ItemsEn) ?? ""),
                         ReportTables.TextCell((e.Currency == Currency.Syp ? CommonText.CurrencySyp : CommonText.CurrencyUsd).For(language)),
                         ReportTables.MoneyCell(e.Amount, e.Currency, language),
                         ReportTables.MoneyCell(e.Balance, e.Currency, language))).ToList()),

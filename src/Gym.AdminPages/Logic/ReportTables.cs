@@ -124,7 +124,7 @@ public static class ReportTables
             ReportsText.ByItem.For(language),
             [new(ReportsText.ColumnItem.For(language), ReportColumnKind.Text), new(ReportsText.ColumnQuantity.For(language), ReportColumnKind.Number), new(total, ReportColumnKind.Money)],
             report.ByProduct.OrderByDescending(p => p.Total).ThenBy(p => p.NameEn, StringComparer.OrdinalIgnoreCase)
-                .Select(p => Row(TextCell(language == AppLanguage.Arabic ? p.NameAr : p.NameEn), NumberCell(p.Quantity), MoneyCell(p.Total, currency, language))).ToList());
+                .Select(p => Row(TextCell(language == AppLanguage.Arabic ? p.NameAr : p.NameEn), QuantityCell(p.Quantity, p.Unit, language), MoneyCell(p.Total, currency, language))).ToList());
         var byDay = new ReportTable(
             ReportsText.ByDay.For(language),
             [new(ReportsText.ColumnDate.For(language), ReportColumnKind.Text), new(sales, ReportColumnKind.Number), new(total, ReportColumnKind.Money)],
@@ -178,6 +178,11 @@ public static class ReportTables
     public static ReportCell TextCell(string text) => new(text, text);
 
     public static ReportCell NumberCell(long value) => new(NumberText.Format(value), value.ToString(CultureInfo.InvariantCulture));
+
+    /// <summary>"1,250", or "3.5 kg" for an item that is not counted by the piece ("3.5" in the CSV file).</summary>
+    public static ReportCell QuantityCell(decimal quantity, ProductUnit unit, AppLanguage language) => new(
+        unit == ProductUnit.Piece ? AccountingFormat.Quantity(quantity) : AccountingFormat.QuantityWithUnit(quantity, unit, language),
+        quantity.ToString("0.###", CultureInfo.InvariantCulture));
 
     /// <summary>US dollars: "$12.50" on screen, "12.50" in the CSV file.</summary>
     public static ReportCell MoneyCell(decimal amount, AppLanguage language) => MoneyCell(amount, Currency.Usd, language);

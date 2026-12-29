@@ -42,6 +42,18 @@
                         <DataGridTemplateColumn Header="{ui:Loc {x:Static pages:ItemsText.Item}}" Width="2.7*" MinWidth="86">
                             <DataGridTemplateColumn.CellTemplate>
                                 <DataTemplate>
+                                    <DockPanel VerticalAlignment="Center">
+                                    <Image DockPanel.Dock="Left" Source="{Binding Picture}" Width="38" Height="38" Margin="0,0,10,0" FlowDirection="LeftToRight">
+                                        <Image.Style>
+                                            <Style TargetType="Image">
+                                                <Style.Triggers>
+                                                    <DataTrigger Binding="{Binding Picture}" Value="{x:Null}">
+                                                        <Setter Property="Visibility" Value="Collapsed" />
+                                                    </DataTrigger>
+                                                </Style.Triggers>
+                                            </Style>
+                                        </Image.Style>
+                                    </Image>
                                     <StackPanel VerticalAlignment="Center">
                                         <TextBlock Text="{Binding Name}" Style="{DynamicResource Text.Strong}" FontSize="14" FlowDirection="{Binding NameDirection}" HorizontalAlignment="Left" />
                                         <TextBlock Text="{Binding OtherName}" Style="{DynamicResource Text.Caption}" FontSize="12" Margin="0,2,0,0"
@@ -59,6 +71,7 @@
                                             </TextBlock.Style>
                                         </TextBlock>
                                     </StackPanel>
+                                    </DockPanel>
                                 </DataTemplate>
                             </DataGridTemplateColumn.CellTemplate>
                         </DataGridTemplateColumn>
@@ -80,10 +93,13 @@
                         <DataGridTemplateColumn Header="{ui:Loc {x:Static pages:ItemsText.Price}}" Width="1.48*" MinWidth="96">
                             <DataGridTemplateColumn.CellTemplate>
                                 <DataTemplate>
-                                    <StackPanel VerticalAlignment="Center" Visibility="{Binding PriceVisibility}">
-                                        <controls:MoneyText Amount="{Binding Price}" Style="{DynamicResource Text.Strong}" FontSize="14" Foreground="{DynamicResource Brush.Gold}" />
-                                        <controls:SypText Amount="{Binding Price}" FontSize="12" />
-                                    </StackPanel>
+                                    <Grid VerticalAlignment="Center">
+                                        <StackPanel Visibility="{Binding PriceVisibility}">
+                                            <controls:MoneyText Amount="{Binding Price}" Style="{DynamicResource Text.Strong}" FontSize="14" Foreground="{DynamicResource Brush.Gold}" />
+                                            <controls:SypText Amount="{Binding Price}" FontSize="12" />
+                                        </StackPanel>
+                                        <TextBlock Text="{Binding PriceNote}" FontSize="13" FontWeight="SemiBold" Foreground="{DynamicResource Brush.Warning}" />
+                                    </Grid>
                                 </DataTemplate>
                             </DataGridTemplateColumn.CellTemplate>
                         </DataGridTemplateColumn>
@@ -93,7 +109,7 @@
                                     <StackPanel VerticalAlignment="Center">
                                         <TextBlock Text="{Binding Stock}" Style="{DynamicResource Text.Strong}" FontSize="15" Foreground="{Binding StockBrush}"
                                                    Visibility="{Binding StockVisibility}" />
-                                        <TextBlock Text="{Binding StockText}" Style="{DynamicResource Text.Caption}" FontSize="12" Foreground="{Binding StockBrush}"
+                                        <TextBlock Text="{Binding StockText}" ToolTip="{Binding StockTip}" Style="{DynamicResource Text.Caption}" FontSize="12" Foreground="{Binding StockBrush}" TextWrapping="Wrap" TextTrimming="None"
                                                    Visibility="{Binding StockTextVisibility}" />
                                     </StackPanel>
                                 </DataTemplate>

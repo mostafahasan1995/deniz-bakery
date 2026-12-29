@@ -288,6 +288,8 @@ public static class VouchersText
 
     public static LocalText SignReceiver { get; } = new("Received by (signature)", "المستلم (التوقيع)");
 
+    public static LocalText CreditPayback { get; } = new("Give a customer his credit back", "إرجاع رصيد لزبون");
+
     public static LocalText Purpose(VoucherPurpose purpose) => purpose switch
     {
         VoucherPurpose.SupplierPayment => SupplierPayment,
@@ -295,6 +297,7 @@ public static class VouchersText
         VoucherPurpose.StaffAdvance => StaffAdvance,
         VoucherPurpose.ManagementWithdrawal or VoucherPurpose.OtherPayment => Withdrawal, // the old "other payment" is one too
         VoucherPurpose.DebtPayment => DebtPayment,
+        VoucherPurpose.CreditPayback => CreditPayback,
         VoucherPurpose.SupplierRefund => SupplierRefund,
         VoucherPurpose.ManagementDeposit => Deposit,
         _ => OtherReceipt,
@@ -338,6 +341,8 @@ public static class DebtsText
     public static LocalText Receive { get; } = new("Receive a payment", "استلام دفعة");
 
     public static LocalText Advance { get; } = new("Staff advance", "سلفة لموظف");
+
+    public static LocalText Trader { get; } = new("Trader: buys at the wholesale prices", "تاجر: يشتري بأسعار الجملة");
 
     public static LocalText AddPerson { get; } = new("Add a person", "إضافة شخص");
 

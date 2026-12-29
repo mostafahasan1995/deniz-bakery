@@ -50,6 +50,15 @@ public static class ItemsText
 
     public static LocalText Out { get; } = new("Out", "نفد");
 
+    /// <summary>0 = how much was sold that nobody entered.</summary>
+    public static LocalText NotEntered { get; } = new(
+        "Not entered yet: {0}. Correct the quantities or do a stock count.", "غير مسجل بعد: {0} — يرجى تصحيح الكميات أو إجراء جرد");
+
+    /// <summary>The same in the list, under the quantity below zero.</summary>
+    public static LocalText NotEnteredShort { get; } = new("Not entered", "غير مسجل");
+
+    public static LocalText NoQuantityYet { get; } = new("No quantity entered yet", "لم تُدخل كمية بعد");
+
     public static LocalText NoItemsText { get; } = new("Try another name or barcode, or add an item.", "جرّب اسمًا أو باركودًا آخر، أو أضف صنفًا.");
 
     public static LocalText NameEn { get; } = new("Name in English", "الاسم بالإنجليزية");
@@ -104,6 +113,46 @@ public static class ItemsText
     public static LocalText LastBought { get; } = new("Last bought at {0} on {1}.", "آخر سعر شراء {0} بتاريخ {1}.");
 
     public static LocalText Warehouse { get; } = new("Warehouse", "المستودع");
+
+    // Deniz: the ways of selling and the drawing
+
+    public static LocalText Ways { get; } = new("Ways of selling", "طرق البيع");
+
+    public static LocalText WaysNote { get; } = new(
+        "Boxes, sizes, by weight, as ordered. Without any, the item is sold by the piece at the price above. An empty price means it is not set yet.",
+        "علب أو أحجام أو بالوزن أو حسب الطلب. بدونها يُباع الصنف بالقطعة بالسعر أعلاه. السعر الفارغ يعني أنه لم يُحدَّد بعد.");
+
+    public static LocalText AddWay { get; } = new("Add a way of selling", "إضافة طريقة بيع");
+
+    public static LocalText RemoveWay { get; } = new("Take it out", "إزالة");
+
+    public static LocalText WayKind { get; } = new("Kind", "النوع");
+
+    public static LocalText WayPack { get; } = new("Box", "علبة");
+
+    public static LocalText WaySize { get; } = new("Size", "حجم");
+
+    public static LocalText WayWeight { get; } = new("By weight", "بالوزن");
+
+    public static LocalText WayCustom { get; } = new("As ordered", "حسب الطلب");
+
+    public static LocalText WayQuantity { get; } = new("Quantity", "الكمية");
+
+    public static LocalText WayWholesale { get; } = new("Wholesale", "الجملة");
+
+    public static LocalText WayOn { get; } = new("On", "مفعّلة");
+
+    public static LocalText WayNameMissing { get; } = new("Give each way of selling a name.", "اكتب اسمًا لكل طريقة بيع.");
+
+    public static LocalText WholesalePrice { get; } = new("Wholesale price (for traders)", "سعر الجملة (للتجار)");
+
+    public static LocalText WholesaleHint { get; } = new("Optional. Empty: the same price.", "اختياري. إذا تُرك فارغًا فالسعر نفسه.");
+
+    public static LocalText Picture { get; } = new("Picture", "الصورة");
+
+    public static LocalText NoPicture { get; } = new("No picture", "بدون صورة");
+
+    public static LocalText PriceNotSet { get; } = new("Not set", "غير محدد");
 
     public static LocalText StockSaved { get; } = new("Stock saved: {0} in stock.", "تم حفظ المخزون: الكمية الآن {0}.");
 }
@@ -183,7 +232,7 @@ public partial class CafeteriaItemsPage : PageView
         ListEmpty.Visibility = rows.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
         CountText.Text = ItemsText.ItemCount.Format(language, NumberText.Format(rows.Count));
         var low = products.Count(p => p.IsActive && p.IsLowStock && p.Stock > 0);
-        var empty = products.Count(p => p.IsActive && p.TracksStock && p.Stock <= 0);
+        var empty = products.Count(p => p.IsActive && p.TracksStock && p.HasQuantity && p.Stock <= 0);
         LowPill.Text = ItemsText.LowCount.Format(language, NumberText.Format(low));
         LowPill.Visibility = low > 0 ? Visibility.Visible : Visibility.Collapsed;
         EmptyPill.Text = ItemsText.EmptyCount.Format(language, NumberText.Format(empty));
@@ -195,6 +244,8 @@ public partial class CafeteriaItemsPage : PageView
         var name = language == AppLanguage.Arabic ? p.NameAr : p.NameEn;
         var other = language == AppLanguage.Arabic ? p.NameEn : p.NameAr;
         var (brush, text) = !p.TracksStock ? ("Brush.TextTertiary", ItemsText.NoStock.For(language))
+            : p.NotEntered > 0 ? ("Brush.Warning", ItemsText.NotEnteredShort.For(language))
+            : !p.HasQuantity ? ("Brush.TextTertiary", ItemsText.NoQuantityYet.For(language))
             : p.Stock <= 0 ? ("Brush.Bad", ItemsText.Out.For(language))
             : p.IsLowStock ? ("Brush.Warning", ItemsText.Low.For(language))
             : ("Brush.Text", "");
@@ -211,7 +262,9 @@ public partial class CafeteriaItemsPage : PageView
             category,
             p.Barcode ?? AdminText.Dash.For(language),
             p.Price,
-            p.IsForSale || p.Price > 0 ? Visibility.Visible : Visibility.Collapsed,
+            p.Price > 0 ? Visibility.Visible : Visibility.Collapsed,
+            p.IsForSale && p.Price <= 0 ? ItemsText.PriceNotSet.For(language) : "",
+            ProductPictures.Get(p.Icon),
             !p.TracksStock ? "" : p.Unit == ProductUnit.Piece ? AccountingFormat.Quantity(p.Stock) : AccountingFormat.QuantityWithUnit(p.Stock, p.Unit, language),
             p.TracksStock ? Visibility.Visible : Visibility.Collapsed,
             ThemeBrush(brush),
@@ -219,10 +272,13 @@ public partial class CafeteriaItemsPage : PageView
             text.Length == 0 ? Visibility.Collapsed : Visibility.Visible,
             NumberText.Format(p.MinStock),
             (p.IsActive ? AdminText.Active : AdminText.Inactive).For(language),
-            p.IsActive ? PillTone.Good : PillTone.Neutral);
+            p.IsActive ? PillTone.Good : PillTone.Neutral)
+        {
+            StockTip = p.NotEntered > 0 ? ItemsText.NotEntered.Format(language, AccountingFormat.QuantityWithUnit(p.NotEntered, p.Unit, language)) : null,
+        };
     }
 
-    private async Task EditAsync(ProductDto? product)
+    private async Task EditAsync(ProductDto? product, bool showWays = false)
     {
         var language = Context.Language;
         var nameEn = Forms.Text(ItemsText.NameEn, product?.NameEn, leftToRight: true, maxLength: Product.NameMaxLength);
@@ -253,11 +309,27 @@ public partial class CafeteriaItemsPage : PageView
         price.Box.TextChanged += (_, _) => ShowMargin();
         cost.Box.TextChanged += (_, _) => ShowMargin();
         ShowMargin();
+
+        // Deniz: with ways of selling the prices are theirs; the item's own price is only for a sale by the piece.
+        var wholesale = Forms.Text(
+            ItemsText.WholesalePrice, product?.WholesalePrice is { } trade ? Money.FormatAmount(product.PriceCurrency, trade) : null, leftToRight: true, hint: ItemsText.WholesaleHint,
+            maxLength: 15);
+        var ways = new ItemWaysEditor(product?.Options ?? [], currency, language);
+        var picture = new ItemPicturePicker(product?.Icon, language);
+        void FollowWays() => price.Box.IsEnabled = wholesale.Box.IsEnabled = !ways.HasWays;
+        ways.Changed += (_, _) => FollowWays();
+        if (showWays)
+        {
+            ways.Loaded += (_, _) => _ = ways.Dispatcher.BeginInvoke(() => ways.BringIntoView(), System.Windows.Threading.DispatcherPriority.Background);
+        }
+
+        FollowWays();
         var content = Forms.Stack(
-            Forms.Columns(nameEn.Field, nameAr.Field),
-            Forms.Columns(category.Field, price.Field),
-            Forms.Columns(barcode.Field, minimum.Field),
-            seesCosts ? Forms.Columns(unit.Field, cost.Field) : Forms.Columns(unit.Field, new Border()),
+            Forms.Columns(nameAr.Field, nameEn.Field, category.Field),
+            Forms.Columns(price.Field, wholesale.Field, unit.Field),
+            ways,
+            seesCosts ? Forms.Columns(barcode.Field, minimum.Field, cost.Field) : Forms.Columns(barcode.Field, minimum.Field, new Border()),
+            picture,
             forSale,
             tracksStock,
             active);
@@ -267,12 +339,15 @@ public partial class CafeteriaItemsPage : PageView
             Title = product is null ? ItemsText.AddItem : ItemsText.EditItem,
             Content = content,
             PrimaryText = CommonText.Save,
-            Width = 640,
+            Width = 900,
             OnPrimary = async () =>
             {
                 var (en, enError) = FormChecks.Required(nameEn.Box.Text);
                 var (ar, arError) = FormChecks.Required(nameAr.Box.Text);
-                var (priceValue, priceError) = FormChecks.Amount(price.Box.Text, currency);
+                var (priceValue, priceError) = ways.HasWays || string.IsNullOrWhiteSpace(price.Box.Text) ? (0m, null) : FormChecks.Amount(price.Box.Text, currency);
+                var (tradeValue, tradeError) = ways.HasWays || string.IsNullOrWhiteSpace(wholesale.Box.Text) ? (null, null) : FormChecks.Amount(wholesale.Box.Text, currency);
+                wholesale.Field.Error = tradeError?.For(language);
+                var options = ways.Read();
                 var (minValue, minError) = ItemCosts.Minimum(minimum.Box.Text);
                 var (costValue, costError) = seesCosts && !string.IsNullOrWhiteSpace(cost.Box.Text) ? GoodsForms.UnitCost(cost.Box.Text, currency) : (null, null);
                 cost.Field.Error = costError?.For(language);
@@ -281,13 +356,13 @@ public partial class CafeteriaItemsPage : PageView
                 price.Field.Error = priceError?.For(language);
                 minimum.Field.Error = minError?.For(language);
                 var categoryId = Forms.Selected<int>(category.Box);
-                if (en is null || ar is null || priceValue is not { } p || minValue is not { } min || costError is not null || categoryId <= 0)
+                if (en is null || ar is null || priceValue is not { } p || minValue is not { } min || costError is not null || tradeError is not null || options is null || categoryId <= 0)
                 {
                     return false;
                 }
 
                 var request = new SaveProductRequest(en, ar, categoryId, p, FormChecks.Optional(barcode.Box.Text), min, active.IsChecked == true,
-                    Forms.Selected<ProductUnit>(unit.Box), forSale.IsChecked == true, tracksStock.IsChecked == true);
+                    Forms.Selected<ProductUnit>(unit.Box), forSale.IsChecked == true, tracksStock.IsChecked == true, tradeValue, picture.Key, options);
                 try
                 {
                     product = product is null
@@ -324,6 +399,12 @@ public partial class CafeteriaItemsPage : PageView
         var language = Context.Language;
         var now = Forms.Note(ItemsText.StockNow.Format(language, NumberText.Format(product.Stock), NumberText.Format(product.MinStock)));
         now.SetResourceReference(TextBlock.StyleProperty, "Text.Strong");
+        if (product.NotEntered > 0)
+        {
+            now.Text += "\n" + ItemsText.NotEntered.Format(language, AccountingFormat.QuantityWithUnit(product.NotEntered, product.Unit, language));
+            now.SetResourceReference(TextBlock.ForegroundProperty, "Brush.Warning");
+        }
+
         var mode = Forms.Pick(ItemsText.Change, [new Choice(true, ItemsText.StockIn.For(language)), new Choice(false, ItemsText.StockCount.For(language))], true);
         if (await AccountingUi.TryAsync(this, () => Context.Api.GetWarehousesAsync()).ConfigureAwait(true) is not { } warehouses)
         {
@@ -389,6 +470,15 @@ public partial class CafeteriaItemsPage : PageView
         if (products.FirstOrDefault(p => p is { TracksStock: false, IsForSale: true }) is { } product)
         {
             _ = EditAsync(product);
+        }
+    }
+
+    /// <summary>Smoke screenshots (Deniz): the item with the most ways of selling.</summary>
+    internal void EditWaysForSmoke()
+    {
+        if (products.OrderByDescending(p => p.ActiveOptions.Count).FirstOrDefault() is { } product)
+        {
+            _ = EditAsync(product, showWays: true);
         }
     }
 
@@ -460,6 +550,8 @@ public partial class CafeteriaItemsPage : PageView
         string Barcode,
         decimal Price,
         Visibility PriceVisibility,
+        string PriceNote,
+        ImageSource? Picture,
         string Stock,
         Visibility StockVisibility,
         Brush StockBrush,
@@ -467,5 +559,9 @@ public partial class CafeteriaItemsPage : PageView
         Visibility StockTextVisibility,
         string Minimum,
         string StatusText,
-        PillTone Tone);
+        PillTone Tone)
+    {
+        /// <summary>What to do about goods that were sold and never entered.</summary>
+        public string? StockTip { get; init; }
+    }
 }

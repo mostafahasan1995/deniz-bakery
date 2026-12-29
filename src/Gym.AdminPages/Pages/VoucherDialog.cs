@@ -32,7 +32,7 @@ internal static class VoucherDialog
     private sealed record Lists(
         IReadOnlyList<CashBoxDto> Boxes,
         IReadOnlyList<SupplierDto> Suppliers,
-        IReadOnlyList<EmployeeDto> Staff,
+        IReadOnlyList<StaffNameDto> Staff,
         IReadOnlyList<DebtorDto> Debtors,
         IReadOnlyList<ExpenseCategoryDto> Categories,
         IReadOnlyList<SectionDto> Sections);
@@ -59,7 +59,7 @@ internal static class VoucherDialog
             start.SupplierId);
         supplier.Box.IsEnabled = start.SupplierId is null;
         var bill = Forms.Pick(VouchersText.Bill, [NoBill(language)], null);
-        var staff = Forms.Pick(VouchersText.StaffMember, FinanceUi.StaffChoices(lists.Staff, start.StaffId), start.StaffId);
+        var staff = Forms.Pick(VouchersText.StaffMember, lists.Staff.Select(s => new Choice(s.Id, s.FullName)), start.StaffId);
         staff.Box.IsEnabled = start.StaffId is null;
         var debtorKey = start.StaffId is not null || start.PersonId is not null ? DebtorKey(start.StaffId, start.PersonId) : null;
         var debtor = Forms.Pick(VouchersText.WhoPays, lists.Debtors.Select(d => new Choice(DebtorKey(d.StaffId, d.PersonId), d.Name)), debtorKey);
@@ -96,7 +96,7 @@ internal static class VoucherDialog
         CurrencyAmounts? Owed() => Purpose() switch
         {
             VoucherPurpose.SupplierPayment => Bill() is { } b ? CurrencyAmounts.Of(b.Currency, b.Remaining) : lists.Suppliers.FirstOrDefault(s => s.Id == SupplierId())?.Balance,
-            VoucherPurpose.DebtPayment => Debtor()?.Balance,
+            VoucherPurpose.DebtPayment or VoucherPurpose.CreditPayback => Debtor()?.Balance,
             _ => null,
         };
 
@@ -117,7 +117,7 @@ internal static class VoucherDialog
             supplierRow.Visibility = Shown(AccountingForms.NeedsSupplier(now));
             bill.Field.Visibility = Shown(now == VoucherPurpose.SupplierPayment);
             staff.Field.Visibility = Shown(now == VoucherPurpose.StaffAdvance);
-            debtor.Field.Visibility = Shown(now == VoucherPurpose.DebtPayment);
+            debtor.Field.Visibility = Shown(now is VoucherPurpose.DebtPayment or VoucherPurpose.CreditPayback);
             expense.Visibility = Shown(now == VoucherPurpose.Expense);
             party.Field.Visibility = Shown(AccountingForms.HasTypedName(now));
             withdrawal.Visibility = Shown(VoucherRules.IsWithdrawal(now));
@@ -176,7 +176,7 @@ internal static class VoucherDialog
             OnPrimary = async () =>
             {
                 var now = Purpose();
-                var who = now == VoucherPurpose.DebtPayment ? (Debtor()?.StaffId, Debtor()?.PersonId) : (FinanceUi.SelectedId(staff.Box), (int?)null);
+                var who = now is VoucherPurpose.DebtPayment or VoucherPurpose.CreditPayback ? (Debtor()?.StaffId, Debtor()?.PersonId) : (FinanceUi.SelectedId(staff.Box), (int?)null);
                 var result = AccountingForms.Voucher(new VoucherInput(
                     now, FinanceUi.SelectedId(box.Box), money.Currency, money.Box.Text, FinanceUi.SelectedDay(date.Box), party.Box.Text, reason.Box.Text,
                     SupplierId(), Bill()?.Id, who.Item1, who.Item2, FinanceUi.SelectedId(category.Box), FinanceUi.SelectedId(section.Box),
@@ -241,12 +241,12 @@ internal static class VoucherDialog
         bool Needs(params VoucherPurpose[] purposes) =>
             start.Purpose is { } only ? purposes.Contains(only) : purposes.Any(p => VoucherRules.KindOf(p) == start.Kind);
 
-        var debt = Needs(VoucherPurpose.DebtPayment);
+        var debt = Needs(VoucherPurpose.DebtPayment, VoucherPurpose.CreditPayback);
         var expense = Needs(VoucherPurpose.Expense);
         return new Lists(
             await api.GetCashBoxesAsync().ConfigureAwait(true),
             Needs(VoucherPurpose.SupplierPayment, VoucherPurpose.SupplierRefund) ? await api.GetSuppliersAsync(start.SupplierId is not null).ConfigureAwait(true) : [],
-            Needs(VoucherPurpose.StaffAdvance) ? await api.GetEmployeesAsync().ConfigureAwait(true) : [],
+            Needs(VoucherPurpose.StaffAdvance) ? await api.GetColleaguesAsync().ConfigureAwait(true) : [],
             debt ? await api.GetDebtorsAsync(start.StaffId is not null || start.PersonId is not null).ConfigureAwait(true) : [],
             expense ? await api.GetExpenseCategoriesAsync().ConfigureAwait(true) : [],
             expense ? await api.GetSectionsAsync().ConfigureAwait(true) : []);

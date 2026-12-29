@@ -18,6 +18,9 @@ internal static class AdminPages
     public static ShellPage UnpaidVisits { get; } =
         new(UnpaidVisitsPage.Id, UiIcons.Alert, UnpaidVisitsText.Page, context => new UnpaidVisitsPage(context)) { Title = UnpaidVisitsText.Title };
 
+    /// <summary>Cakes ordered for a day and hour (Deniz): also a page of the Cashier itself.</summary>
+    public static ShellPage CakeOrders { get; } = new(CakeOrdersPage.Id, UiIcons.Calendar, CakeOrdersText.Page, context => new CakeOrdersPage(context));
+
     /// <summary>Every Admin page in the owner's sidebar order and groups.</summary>
     public static IReadOnlyList<ShellPage> All { get; } = AdminNav.Arrange(
     [
@@ -26,6 +29,8 @@ internal static class AdminPages
         UnpaidVisits,
         new("plans", UiIcons.Tag, AdminText.Plans, context => new PlansPage(context)),
         new("cafeteria-items", UiIcons.Box, AdminText.CafeteriaItems, context => new CafeteriaItemsPage(context)),
+        new(UnrecordedPage.Id, UiIcons.Alert, UnrecordedText.Page, context => new UnrecordedPage(context)),
+        CakeOrders,
         new("settings", UiIcons.Settings, AdminText.Settings, context => new SettingsPage(context)),
         new("reports", UiIcons.Reports, AdminText.Reports, context => new ReportsPage(context)),
         new("backups", UiIcons.Database, AdminText.Backups, context => new BackupsPage(context)),
@@ -58,7 +63,8 @@ internal static class AdminPages
 /// order and with its names; the group is hidden when none is allowed. Each page is the Admin app's own page, held by a
 /// <see cref="ServerPage"/>: it works on the server's data (never the station's copy) and shows "Needs a connection to the
 /// server" while the server cannot be reached. Left out: Reset data (full administrators only, on the server PC) and the
-/// Admin Members and Attending unpaid pages (the Reception app has its own for <c>members.view</c>).
+/// Admin Members and Attending unpaid pages (the Reception app has its own for <c>members.view</c>). Deniz: the Cashier has the
+/// group too (bills and vouchers for the cashier), without the cake orders (a page of its own there).
 /// </summary>
 internal static class StationManagement
 {
@@ -66,7 +72,7 @@ internal static class StationManagement
     public const string GroupId = "management";
 
     /// <summary>The Admin pages a station never shows (see the class summary).</summary>
-    public static IReadOnlyList<string> LeftOut { get; } = ["members", UnpaidVisitsPage.Id, ResetDataPage.Id];
+    public static IReadOnlyList<string> LeftOut { get; } = ["members", UnpaidVisitsPage.Id, ResetDataPage.Id, CakeOrdersPage.Id];
 
     /// <summary>إدارة / Management.</summary>
     public static NavGroup Group { get; } = new(GroupId, NetworkText.Management, HrIcons.Briefcase);

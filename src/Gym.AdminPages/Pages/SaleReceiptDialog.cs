@@ -1,5 +1,8 @@
 using Gym.Admin.Logic;
+using Gym.Contracts;
+using Gym.UI;
 using Gym.UI.Shell;
+using Gym.UI.Station;
 
 namespace Gym.Admin.Pages;
 
@@ -11,7 +14,13 @@ internal static class SaleReceiptDialog
         ArgumentNullException.ThrowIfNull(page);
         if (await AccountingUi.TryAsync(page, () => page.Context.Api.GetSaleAsync(saleId)).ConfigureAwait(true) is { } sale)
         {
-            await SlipDialog.ShowAsync(page, sale, CollectionsText.SaleReceipt, SlipLayout.Sale).ConfigureAwait(true);
+            await SlipDialog.ShowAsync(
+                page, sale, CollectionsText.SaleReceipt, SlipLayout.Sale,
+                new SlipAction<ReceiptDto>(InvoiceText.Open, UiIcons.Receipt, _ => true, async s =>
+                {
+                    await InvoicePaper.ShowAsync(page, s).ConfigureAwait(true);
+                    return null;
+                })).ConfigureAwait(true);
         }
     }
 }

@@ -468,8 +468,19 @@ public partial class DashboardPage : PageView
         LowCount.Text = low.Count == 0 ? "" : DashboardText.LowItems.Format(language, NumberText.Format(low.Count));
         LowEmpty.Visibility = low.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
 
+        ShowNotEntered(d.LowStock.Where(l => l.NotEntered > 0).ToList(), language);
         ShowBackupBanner(language);
         ShowAlertsBanner(language);
+    }
+
+    /// <summary>Deniz: items below zero, until their goods are entered or counted.</summary>
+    private void ShowNotEntered(List<StockLevelDto> items, AppLanguage language)
+    {
+        NotEnteredBanner.Visibility = items.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
+        NotEnteredTitle.Text = BidiText.FixNumbers(UnrecordedText.BelowZero.Format(language, NumberText.Format(items.Count)), language);
+        BidiText.SetText(NotEnteredText, string.Join(" · ", items.OrderByDescending(l => l.NotEntered).Take(4)
+            .Select(l => HrFormat.Name(l.NameEn, l.NameAr, language) + " (" + NumberText.Format(l.NotEntered) + ")")));
+        NotEnteredHint.Text = UnrecordedText.BelowZeroHint.For(language);
     }
 
     /// <summary>On show the numbers count up from 0; on a live refresh a tile whose number changed glows for a moment.</summary>

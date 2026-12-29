@@ -201,10 +201,11 @@ public partial class DebtsPage : PageView
         var name = Forms.Text(AdminText.Name, person?.Name, maxLength: 120);
         var phone = Forms.Text(AdminText.Phone, person?.Phone, leftToRight: true, maxLength: 30);
         var note = Forms.Text(FinanceText.NoteOptional, person?.Note, maxLength: 200);
+        var trader = new System.Windows.Controls.CheckBox { Content = DebtsText.Trader.For(language), IsChecked = person?.IsTrader == true, Margin = new System.Windows.Thickness(2, 14, 0, 0) };
         await Context.Ui.ShowDialogAsync(new DialogRequest
         {
             Title = person is null ? DebtsText.AddPerson : DebtsText.EditPerson,
-            Content = Forms.Stack(name.Field, phone.Field, note.Field),
+            Content = Forms.Stack(name.Field, phone.Field, note.Field, trader),
             PrimaryText = CommonText.Save,
             OnPrimary = async () =>
             {
@@ -215,7 +216,7 @@ public partial class DebtsPage : PageView
                     return false;
                 }
 
-                var request = new SavePersonRequest(value, FormChecks.Optional(phone.Box.Text), FormChecks.Optional(note.Box.Text), person?.IsActive ?? true);
+                var request = new SavePersonRequest(value, FormChecks.Optional(phone.Box.Text), FormChecks.Optional(note.Box.Text), person?.IsActive ?? true, trader.IsChecked == true);
                 if (await AccountingUi.TryAsync(this, () => person is null ? Context.Api.CreatePersonAsync(request) : Context.Api.UpdatePersonAsync(person.Id, request))
                         .ConfigureAwait(true) is null)
                 {

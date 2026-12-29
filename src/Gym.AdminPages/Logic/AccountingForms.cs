@@ -28,7 +28,7 @@ public static class AccountingForms
     /// <summary>What money goes out for, the most common first (without the old "other payment": it is a withdrawal).</summary>
     public static IReadOnlyList<VoucherPurpose> PaymentPurposes { get; } =
     [
-        VoucherPurpose.SupplierPayment, VoucherPurpose.Expense, VoucherPurpose.StaffAdvance, VoucherPurpose.ManagementWithdrawal,
+        VoucherPurpose.SupplierPayment, VoucherPurpose.Expense, VoucherPurpose.StaffAdvance, VoucherPurpose.ManagementWithdrawal, VoucherPurpose.CreditPayback,
     ];
 
     /// <summary>What money comes in for, the most common first (sales and subscriptions need no voucher).</summary>
@@ -48,7 +48,7 @@ public static class AccountingForms
     /// server converts another day at its own). Null: nothing to show.
     /// </summary>
     public static decimal? Settles(VoucherPurpose purpose, decimal? amount, Currency paid, Currency debt, DateOnly? day, DateOnly today, decimal? sypPerUsd) =>
-        purpose is VoucherPurpose.SupplierPayment or VoucherPurpose.DebtPayment && debt != paid && day == today && amount is { } value
+        purpose is VoucherPurpose.SupplierPayment or VoucherPurpose.DebtPayment or VoucherPurpose.CreditPayback && debt != paid && day == today && amount is { } value
             ? AccountingFormat.Convert(value, paid, debt, sypPerUsd)
             : null;
 
@@ -60,11 +60,12 @@ public static class AccountingForms
         ArgumentNullException.ThrowIfNull(input);
         var purpose = input.Purpose;
         var supplier = NeedsSupplier(purpose);
-        var debtor = purpose is VoucherPurpose.StaffAdvance or VoucherPurpose.DebtPayment;
+        var account = purpose is VoucherPurpose.DebtPayment or VoucherPurpose.CreditPayback;
+        var debtor = account || purpose == VoucherPurpose.StaffAdvance;
         LocalText? whoError =
             supplier && input.SupplierId is null ? AccountingErrors.SupplierRequired
             : purpose == VoucherPurpose.StaffAdvance && input.StaffId is null ? AccountingErrors.StaffRequired
-            : purpose == VoucherPurpose.DebtPayment && input.StaffId is null && input.PersonId is null ? AccountingErrors.DebtorRequired
+            : account && input.StaffId is null && input.PersonId is null ? AccountingErrors.DebtorRequired
             : purpose == VoucherPurpose.Expense && input.CategoryId is null ? AccountingErrors.CategoryRequired
             : null;
         LocalText? boxError = input.CashBoxId is null ? AdminText.Required : null;
@@ -87,10 +88,10 @@ public static class AccountingForms
             supplier ? input.SupplierId : null,
             bill,
             debtor ? input.StaffId : null,
-            purpose == VoucherPurpose.DebtPayment && input.StaffId is null ? input.PersonId : null,
+            account && input.StaffId is null ? input.PersonId : null,
             ExpenseCategoryId: purpose == VoucherPurpose.Expense ? input.CategoryId : null,
             SectionId: purpose == VoucherPurpose.Expense ? input.SectionId : null,
-            SettleCurrency: bill is null && purpose is VoucherPurpose.SupplierPayment or VoucherPurpose.DebtPayment ? input.SettleCurrency : null);
+            SettleCurrency: (bill is null && purpose == VoucherPurpose.SupplierPayment) || account ? input.SettleCurrency : null);
         return new VoucherResult(request, null, null, null, null);
     }
 
