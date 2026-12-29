@@ -249,5 +249,20 @@ public sealed class HrRulesTests
         Assert.Equal(7, ExpenseCategory.Defaults().Count);
     }
 
+    [Fact]
+    public void The_shops_positions_and_shifts_are_the_owners()
+    {
+        var positions = Position.ShopDefaults();
+        Assert.Equal(PositionCodes.Shop, positions.Select(p => p.Code!));
+        Assert.Equal(["إداري", "بائع", "عامل", "شيف عام", "شيف مساعد 1", "شيف مساعد 2"], positions.Select(p => p.NameAr));
+        Assert.Equal([PositionCodes.Chef, PositionCodes.AssistantChef1, PositionCodes.AssistantChef2], positions.Where(p => p.ShiftGroup == ShiftGroup.Trainers).Select(p => p.Code!));
+
+        // The owner: the workshop 07:00-17:00 (10 hours), the hall 07:00-15:00 and 15:00-23:00.
+        var shifts = WorkShift.ShopDefaults();
+        Assert.Equal((new TimeOnly(7, 0), new TimeOnly(17, 0)), (shifts[0].Start, shifts[0].End));
+        Assert.Equal(new[] { 600, 480, 480 }, shifts.Select(s => s.Minutes));
+        Assert.Equal((new TimeOnly(15, 0), new TimeOnly(23, 0)), (shifts[2].Start, shifts[2].End));
+    }
+
     private sealed record Punch(long Id, DateTime At);
 }

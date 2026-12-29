@@ -43,6 +43,20 @@ public class Position
         New("waiter", "Waiter", "نادل", StaffType.Other, ShiftGroup.Staff, 11),
     ];
 
+    /// <summary>
+    /// The shop's positions (a new Deniz database). The chefs are in the first shift group (<see cref="ShiftGroup.Trainers"/>,
+    /// shown as the workshop), the others in the second one (the hall).
+    /// </summary>
+    public static IReadOnlyList<Position> ShopDefaults() =>
+    [
+        New("administrator", "Administrator", "إداري", StaffType.Admin, ShiftGroup.Staff, 1),
+        New("cashier", "Seller", "بائع", StaffType.Cashier, ShiftGroup.Staff, 2),
+        New("cleaning", "Worker", "عامل", StaffType.Other, ShiftGroup.Staff, 3),
+        New("chef", "Head chef", "شيف عام", StaffType.Other, ShiftGroup.Trainers, 4),
+        New("assistant_chef_1", "Assistant chef 1", "شيف مساعد 1", StaffType.Other, ShiftGroup.Trainers, 5),
+        New("assistant_chef_2", "Assistant chef 2", "شيف مساعد 2", StaffType.Other, ShiftGroup.Trainers, 6),
+    ];
+
     private static Position New(string code, string en, string ar, StaffType type, ShiftGroup group, int sort) =>
         new() { Code = code, NameEn = en, NameAr = ar, StaffType = type, ShiftGroup = group, SortOrder = sort };
 }
@@ -109,6 +123,14 @@ public class WorkShift
         New("Trainers – evening", "المدربون – مسائي", ShiftGroup.Trainers, new(17, 30), new(23, 0), 3),
         New("Staff – morning", "الموظفون – صباحي", ShiftGroup.Staff, new(7, 0), new(15, 0), 4),
         New("Staff – evening", "الموظفون – مسائي", ShiftGroup.Staff, new(15, 0), new(23, 0), 5),
+    ];
+
+    /// <summary>The shop's shifts: the workshop 10 hours in one shift, the hall in two (the manager can change them).</summary>
+    public static IReadOnlyList<WorkShift> ShopDefaults() =>
+    [
+        New("Workshop", "المعمل", ShiftGroup.Trainers, new(7, 0), new(17, 0), 1),
+        New("Hall – morning", "الصالة – صباحي", ShiftGroup.Staff, new(7, 0), new(15, 0), 2),
+        New("Hall – evening", "الصالة – مسائي", ShiftGroup.Staff, new(15, 0), new(23, 0), 3),
     ];
 
     private static WorkShift New(string en, string ar, ShiftGroup group, TimeOnly start, TimeOnly end, int sort) =>
