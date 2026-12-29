@@ -95,9 +95,9 @@ public static class PermissionsText
 
     public static LocalText GroupApps { get; } = new("Opening the apps", "فتح البرامج");
 
-    public static LocalText GroupReception { get; } = new("Reception", "الاستقبال");
+    public static LocalText GroupReception { get; } = new("Attendance", "الدوام");
 
-    public static LocalText GroupCafeteria { get; } = new("Cafeteria", "الكافتيريا");
+    public static LocalText GroupCafeteria { get; } = new("Cashier", "الكاشير");
 
     public static LocalText GroupAdmin { get; } = new("Admin", "الإدارة");
 
@@ -116,7 +116,7 @@ public static class PermissionHelp
     public static LocalText AppReception { get; } = new(
         "Sign in to the Reception app (and let a reception PC sync).", "تسجيل الدخول إلى برنامج الاستقبال (ومزامنة جهاز الاستقبال).");
 
-    public static LocalText AppCafeteria { get; } = new("Sign in to the Cafeteria app at the till.", "تسجيل الدخول إلى برنامج الكافتيريا على جهاز البيع.");
+    public static LocalText AppCafeteria { get; } = new("Sign in to the Cashier app at the till.", "تسجيل الدخول إلى برنامج الكاشير على جهاز البيع.");
 
     public static LocalText AppAdmin { get; } = new(
         "Sign in to this Admin app; each of its pages needs its own permission.", "تسجيل الدخول إلى برنامج الإدارة؛ كل صفحة فيه تحتاج صلاحيتها.");
@@ -143,7 +143,7 @@ public static class PermissionHelp
         "The private training payment, client links, trainer or regular member.", "دفعة التدريب الخاص، وربط المتدربين، وتحويل المشترك إلى مدرب أو عادي.");
 
     public static LocalText StaffAttendance { get; } = new(
-        "The attendance screen at reception, where every employee punches in and out.", "شاشة الحضور في الاستقبال حيث يسجّل كل موظف دخوله وخروجه.");
+        "The attendance screen, where every employee signs in and out.", "شاشة الدوام حيث يسجّل كل موظف دخوله وخروجه.");
 
     public static LocalText CafeteriaSell { get; } = new(
         "Sell at the till, open a shift, see one's own receipts and shifts.", "البيع وفتح وردية ورؤية إيصالاته وورديّاته.");
@@ -166,13 +166,13 @@ public static class PermissionHelp
     public static LocalText Plans { get; } = new("Add and edit plans and their prices.", "إضافة الخطط وأسعارها وتعديلها.");
 
     public static LocalText Reports { get; } = new(
-        "Subscriptions, attendance and sales reports, with CSV and print.", "تقارير الاشتراكات والحضور والمبيعات مع التصدير والطباعة.");
+        "The sales report, with CSV and print.", "تقرير المبيعات مع التصدير والطباعة.");
 
     public static LocalText ReportsWeekly { get; } = new(
         "Revenue, expenses and profit of a week against the week before.", "إيرادات الأسبوع ومصاريفه وربحه مقارنة بالأسبوع السابق.");
 
     public static LocalText Settings { get; } = new(
-        "Gym rules, the gym name, the week's first day and the input currency.", "قواعد النادي واسمه وأول يوم في الأسبوع وعملة الإدخال.");
+        "Shop rules, the shop name, the week's first day and the input currency.", "قواعد المحل واسمه وأول يوم في الأسبوع وعملة الإدخال.");
 
     public static LocalText ExchangeRate { get; } = new("Enter today's exchange rate or keep the last one.", "إدخال سعر صرف اليوم أو إبقاء السعر السابق.");
 
@@ -190,12 +190,12 @@ public static class PermissionHelp
         "زر التحديث في كل البرامج: ينقل الخادم وكل الأجهزة إلى النسخة الجديدة.");
 
     public static LocalText Staff { get; } = new(
-        "Staff, logins, passwords, ratings, HR data, cards, fingerprints and extra fields.", "الموظفون وحسابات الدخول وكلمات المرور والتقييمات وبيانات الموارد البشرية والبطاقات والبصمات والحقول الإضافية.");
+        "Staff, logins, passwords, HR data, cards, fingerprints and extra fields.", "الموظفون وحسابات الدخول وكلمات المرور وبيانات الموارد البشرية والبطاقات والبصمات والحقول الإضافية.");
 
     public static LocalText StaffDelete { get; } = new(
         "Delete a staff member (sign-in stops, history kept) and restore him.", "حذف موظف (يتوقف دخوله وتبقى سجلاته) واستعادته.");
 
-    public static LocalText Positions { get; } = new("Positions, work shifts and the gym hours.", "الوظائف والورديات وساعات النادي.");
+    public static LocalText Positions { get; } = new("Positions, work shifts and the shop hours.", "الوظائف والورديات وساعات المحل.");
 
     public static LocalText Schedule { get; } = new("Change single days of the work schedule.", "تغيير أيام محددة في جدول الدوام.");
 
@@ -242,7 +242,7 @@ public static class PermissionHelp
 
     public static LocalText AccountingCosts { get; } = new("Item cost estimates and margins.", "تكلفة الأصناف التقديرية وهامش الربح التقديري.");
 
-    public static LocalText AccountingRefunds { get; } = new("Refunds of sales and subscriptions.", "إرجاع مبيعات واشتراكات.");
+    public static LocalText AccountingRefunds { get; } = new("Refunds of sales.", "إرجاع مبيعات.");
 
     public static LocalText AccountingSections { get; } = new("What each section brings in and what it costs.", "دخل كل قسم ومصروفه.");
 

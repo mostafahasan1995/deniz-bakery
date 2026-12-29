@@ -30,9 +30,12 @@ public sealed partial class SampleGymApi
             AddSaleRefund(refunded.Id, new RefundSaleRequest("المنتج منتهي الصلاحية", [new RefundSaleLineRequest(refunded.Lines[0].ProductId, 1, Waste: true)]), At(yesterday, 21, 0), cashier);
         }
 
-        var member = members.First(m => m.MemberNo == 231);
-        var membership = subscriptions.Last(s => s.MemberId == member.Id && s.Kind == SubscriptionKind.Membership);
-        AddSubscriptionRefund(membership.Id, new RefundSubscriptionRequest("سفر المشترك", 5m, Currency.Usd, BoxCalled(AccountingCodes.Reception).Id), At(yesterday, 18, 30), admin);
+        if (!shop)
+        {
+            var member = members.First(m => m.MemberNo == 231);
+            var membership = subscriptions.Last(s => s.MemberId == member.Id && s.Kind == SubscriptionKind.Membership);
+            AddSubscriptionRefund(membership.Id, new RefundSubscriptionRequest("سفر المشترك", 5m, Currency.Usd, BoxCalled(AccountingCodes.Reception).Id), At(yesterday, 18, 30), admin);
+        }
 
         SeedShiftCounts(admin);
         SeedCollections(admin);
@@ -48,22 +51,31 @@ public sealed partial class SampleGymApi
     {
         sections.AddRange(
         [
-            new(1, AccountingCodes.Reception, "Reception", "الاستقبال", null, 1, true),
-            new(2, AccountingCodes.Bar, "Bar", "البار", 2, 2, true),
-            new(3, AccountingCodes.Cafeteria, "Cafeteria", "الكافتيريا", CafeteriaWarehouseId, 3, true),
+            new(1, AccountingCodes.Reception, "Reception", "الاستقبال", null, 1, !shop),
+            new(2, AccountingCodes.Bar, shop ? "Workshop" : "Bar", shop ? "المعمل" : "البار", shop ? 1 : 2, 2, true),
+            new(3, AccountingCodes.Cafeteria, shop ? "Hall" : "Cafeteria", shop ? "الصالة" : "الكافتيريا", CafeteriaWarehouseId, 3, true),
         ]);
         boxes.AddRange(
         [
             new BoxRow { Id = 1, Code = AccountingCodes.Main, NameEn = "Main box", NameAr = "الصندوق الرئيسي", HolderId = staff[0].Id },
-            new BoxRow { Id = 2, Code = AccountingCodes.Reception, NameEn = "Reception box", NameAr = "صندوق الاستقبال", SectionId = 1, HolderId = reception.Id },
-            new BoxRow { Id = 3, Code = AccountingCodes.Bar, NameEn = "Bar box", NameAr = "صندوق البار", SectionId = 2 },
-            new BoxRow { Id = 4, Code = AccountingCodes.Cafeteria, NameEn = "Cafeteria box", NameAr = "صندوق الكافتيريا", SectionId = 3, HolderId = cashier.Id },
+            new BoxRow { Id = 2, Code = AccountingCodes.Reception, NameEn = "Reception box", NameAr = "صندوق الاستقبال", SectionId = 1, HolderId = shop ? null : reception.Id, IsActive = !shop },
+            new BoxRow { Id = 3, Code = AccountingCodes.Bar, NameEn = shop ? "Workshop box" : "Bar box", NameAr = shop ? "صندوق المعمل" : "صندوق البار", SectionId = 2, HolderId = shop ? 10 : null },
+            new BoxRow { Id = 4, Code = AccountingCodes.Cafeteria, NameEn = shop ? "Hall box" : "Cafeteria box", NameAr = shop ? "صندوق الصالة" : "صندوق الكافتيريا", SectionId = 3, HolderId = cashier.Id },
             new BoxRow { Id = 5, Code = AccountingCodes.Bank, NameEn = "Bank", NameAr = "البنك", Kind = CashBoxKind.Bank },
         ]);
 
         foreach (var person in staff.Where(s => s.Role is StaffRole.Reception or StaffRole.Cashier).ToList())
         {
             Replace(person, person with { SectionId = person.Role == StaffRole.Reception ? 1 : 3 });
+        }
+
+        if (shop)
+        {
+            // The staff on the workshop's shift are the workshop's, the others the hall's.
+            foreach (var person in staff.Where(s => s.Role != StaffRole.Admin && s.Deleted is null).ToList())
+            {
+                Replace(person, person with { SectionId = employees.GetValueOrDefault(person.Id)?.ShiftId == 1 ? 2 : 3 });
+            }
         }
 
         foreach (var (month, payroll) in paidPayrolls.ToList())
@@ -78,7 +90,11 @@ public sealed partial class SampleGymApi
         var start = Today.AddDays(-14);
         var (main, front, bar, cafeteria, bank) = (1, 2, 3, 4, 5);
         Opening(main, 1_850m, 14_500_000m);
-        Opening(front, 40m, 350_000m);
+        if (!shop)
+        {
+            Opening(front, 40m, 350_000m);
+        }
+
         Opening(bar, 30m, 150_000m);
         Opening(cafeteria, 20m, 0m);
         Opening(bank, 640m, 0m);
@@ -213,7 +229,7 @@ public sealed partial class SampleGymApi
         var milk = Buy(1, Currency.Syp, 1, [new(101, 60m, 15_000m), new(102, 12.5m, 140_000m), new(103, 5m, 70_000m)], -9, 3, "A-1180", 0, "مواد أولية");
         Pay(milk, 1, Currency.Syp, 1_500_000m, -9);
         Pay(milk, 1, Currency.Syp, 500_000m, -4);
-        var tobacco = Buy(2, Currency.Usd, 2, [new(104, 6.75m, 12m)], -8, 2, "552", 1m, null);
+        var tobacco = Buy(2, Currency.Usd, shop ? 1 : 2, [new(104, 6.75m, 12m)], -8, 2, "552", 1m, null);
         Pay(tobacco, 1, Currency.Usd, 80m, -8);
         var stock = Buy(1, Currency.Syp, 1, [new(101, 24m, 15_500m)], -3, null, "A-1204", 0, "للمستودع الرئيسي");
         AddPurchase(PurchaseKind.Return, 1, Currency.Syp, 1, [new(101, 4m, 15_500m)], Today.AddDays(-2), null, null, 0, "عبوات تالفة", stock.Id, At(Today.AddDays(-2), 11, 0), admin);
@@ -221,7 +237,7 @@ public sealed partial class SampleGymApi
         AddStockDocument(
             StockDocumentKind.Transfer, 1, CafeteriaWarehouseId, [new(101, 20m), new(102, 3.25m), new(103, 1.5m)], Today.AddDays(-7), "حاجة الأسبوع", admin.Id, cashier.Id,
             At(Today.AddDays(-7), 9, 30), admin);
-        AddStockDocument(StockDocumentKind.Transfer, 1, 2, [new(102, 1m)], Today.AddDays(-5), null, admin.Id, cashier.Id, At(Today.AddDays(-5), 9, 30), admin);
+        AddStockDocument(StockDocumentKind.Transfer, 1, shop ? CafeteriaWarehouseId : 2, [new(102, 1m)], Today.AddDays(-5), null, admin.Id, cashier.Id, At(Today.AddDays(-5), 9, 30), admin);
         AddStockDocument(StockDocumentKind.Issue, CafeteriaWarehouseId, null, [new(101, 6m), new(102, 0.75m)], Today.AddDays(-4), "استهلاك تحضير القهوة", null, null, At(Today.AddDays(-4), 22, 0), cashier);
         AddStockDocument(StockDocumentKind.Waste, CafeteriaWarehouseId, null, [new(101, 1.5m)], Today.AddDays(-1), "حليب فاسد", null, null, At(Today.AddDays(-1), 22, 0), cashier);
 
@@ -240,7 +256,7 @@ public sealed partial class SampleGymApi
         people.AddRange(
         [
             new(1, "أبو سامر (محل الجوار)", "0900000011", null, true),
-            new(2, "كابتن رامي (مدرب زائر)", "0900000012", "يدفع آخر الشهر", true),
+            new(2, shop ? "مطعم الزاوية" : "كابتن رامي (مدرب زائر)", "0900000012", "يدفع آخر الشهر", true),
         ]);
         OnAccount(6, null, Today.AddDays(-5), [(9, 2), (105, 3)]);
         OnAccount(null, 1, Today.AddDays(-4), [(105, 4), (10, 1)]);

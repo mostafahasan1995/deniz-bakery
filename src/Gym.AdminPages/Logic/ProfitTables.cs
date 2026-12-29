@@ -21,7 +21,7 @@ public enum ProfitPreset
 }
 
 /// <summary>
-/// The profit report: revenue (subscriptions, private training, cafeteria) − expenses by category = profit, with each
+/// The profit report: revenue (sales; the gym's subscriptions and private training are hidden, ShopParts) − expenses by category = profit, with each
 /// month; the purchases (A1) and the cash differences only when there are some. The same <see cref="ReportDocument"/> feeds the screen, the CSV file and the print-out.
 /// </summary>
 public static class ProfitTables
@@ -62,8 +62,13 @@ public static class ProfitTables
             ProfitText.RevenueTable.For(language),
             [new(ProfitText.ColumnSource.For(language), ReportColumnKind.Text), new(amountHeader, ReportColumnKind.Money)],
             [
-                Row(ReportTables.TextCell(ProfitText.Subscriptions.For(language)), Amount(report.Subscriptions)),
-                Row(ReportTables.TextCell(ProfitText.PrivateTraining.For(language)), Amount(report.PrivateTraining)),
+                .. ShopParts.ShowsGym
+                    ? new[]
+                    {
+                        Row(ReportTables.TextCell(ProfitText.Subscriptions.For(language)), Amount(report.Subscriptions)),
+                        Row(ReportTables.TextCell(ProfitText.PrivateTraining.For(language)), Amount(report.PrivateTraining)),
+                    }
+                    : [],
                 Row(ReportTables.TextCell(ProfitText.Cafeteria.For(language)), Amount(report.Cafeteria)),
                 Row(ReportTables.TextCell(ProfitText.TotalRevenue.For(language)), Amount(report.Revenue)),
             ]);
@@ -91,8 +96,13 @@ public static class ProfitTables
             ProfitText.ByMonth.For(language),
             [
                 new(ProfitText.ColumnMonth.For(language), ReportColumnKind.Text),
-                new(ProfitText.Subscriptions.For(language), ReportColumnKind.Money),
-                new(ProfitText.PrivateTraining.For(language), ReportColumnKind.Money),
+                .. ShopParts.ShowsGym
+                    ? new ReportColumn[]
+                    {
+                        new(ProfitText.Subscriptions.For(language), ReportColumnKind.Money),
+                        new(ProfitText.PrivateTraining.For(language), ReportColumnKind.Money),
+                    }
+                    : [],
                 new(ProfitText.Cafeteria.For(language), ReportColumnKind.Money),
                 new(ProfitText.Revenue.For(language), ReportColumnKind.Money),
                 .. bought ? new[] { new ReportColumn(ProfitText.Purchases.For(language), ReportColumnKind.Money) } : [],
@@ -103,8 +113,7 @@ public static class ProfitTables
             report.ByMonth.Select(m => (IReadOnlyList<ReportCell>)
             [
                 new ReportCell(FinanceMonths.Name(m.Year, m.Month, language), string.Create(CultureInfo.InvariantCulture, $"{m.Year:0000}-{m.Month:00}")),
-                Amount(m.Subscriptions),
-                Amount(m.PrivateTraining),
+                .. ShopParts.ShowsGym ? new[] { Amount(m.Subscriptions), Amount(m.PrivateTraining) } : [],
                 Amount(m.Cafeteria),
                 Amount(m.Revenue),
                 .. bought ? new[] { Amount(m.Purchases) } : [],
@@ -123,8 +132,13 @@ public static class ProfitTables
                 Total(ProfitText.Revenue, report.Revenue, currency, language),
                 Total(ProfitText.Expenses, report.Expenses, currency, language),
                 Total(ProfitLabel(report.Profit), report.Profit, currency, language),
-                Total(ProfitText.Subscriptions, report.Subscriptions, currency, language),
-                Total(ProfitText.PrivateTraining, report.PrivateTraining, currency, language),
+                .. ShopParts.ShowsGym
+                    ? new[]
+                    {
+                        Total(ProfitText.Subscriptions, report.Subscriptions, currency, language),
+                        Total(ProfitText.PrivateTraining, report.PrivateTraining, currency, language),
+                    }
+                    : [],
                 Total(ProfitText.Cafeteria, report.Cafeteria, currency, language),
                 .. bought ? new[] { Total(ProfitText.Purchases, report.Purchases, currency, language) } : [],
                 .. counted ? new[] { Total(ProfitText.CashDifferences, report.CashDifferences, currency, language) } : [],

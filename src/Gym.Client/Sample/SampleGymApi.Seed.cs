@@ -60,6 +60,18 @@ public sealed partial class SampleGymApi
             new(8, "مايا صالح", "0944000008", StaffType.ClubTrainer, true, null, null, false, created, null),
             new(9, "وائل عبدو", "0944000009", StaffType.Reception, false, "wael", StaffRole.Reception, true, created, At(Today.AddDays(-90), 9, 0)),
         ]);
+        if (shop)
+        {
+            // The shop has no reception and no trainers: they are its workers and chefs, without a login.
+            for (var i = 0; i < staff.Count; i++)
+            {
+                if (staff[i].Type is StaffType.Reception or StaffType.ClubTrainer)
+                {
+                    staff[i] = staff[i] with { Type = StaffType.Other, Username = null, Role = null, CanLogIn = false, LastLoginAt = null };
+                }
+            }
+        }
+
         var admin = staff[0];
         var reception = staff[1];
         SeedRates();
@@ -175,6 +187,11 @@ public sealed partial class SampleGymApi
         }
 
         checkIns.Sort((a, b) => a.At.CompareTo(b.At));
+        if (shop)
+        {
+            subscriptions.Clear();
+            checkIns.Clear();
+        }
 
         SeedCafeteria(random);
         SeedListTypes();
@@ -185,15 +202,22 @@ public sealed partial class SampleGymApi
         SeedDocuments();
         SeedStaffPhotos();
         SeedAccounting();
+        if (shop)
+        {
+            // The members were only needed to build the shared parts.
+            members.Clear();
+            documentAcceptances.RemoveAll(a => a.MemberId is not null);
+            fingerprints.RemoveAll(f => f.MemberId is not null);
+        }
     }
 
     private void SeedCafeteria(Random random)
     {
         warehouses.AddRange(
         [
-            new(1, AccountingCodes.Main, "Main warehouse", "المستودع الرئيسي", true, 1, true),
-            new(2, AccountingCodes.Bar, "Bar warehouse", "مستودع البار", false, 2, true),
-            new(CafeteriaWarehouseId, AccountingCodes.Cafeteria, "Cafeteria warehouse", "مستودع الكافتيريا", false, 3, true),
+            new(1, AccountingCodes.Main, shop ? "Main warehouse (raw materials)" : "Main warehouse", shop ? "المستودع الرئيسي (مواد أولية)" : "المستودع الرئيسي", true, 1, true),
+            new(2, AccountingCodes.Bar, "Bar warehouse", "مستودع البار", false, 2, !shop),
+            new(CafeteriaWarehouseId, AccountingCodes.Cafeteria, shop ? "Shop warehouse" : "Cafeteria warehouse", shop ? "مستودع المحل" : "مستودع الكافتيريا", false, 3, true),
         ]);
         categories.AddRange(
         [
@@ -247,7 +271,7 @@ public sealed partial class SampleGymApi
         {
             var day = Today.AddDays(-back);
             var cashier = cashiers[back % cashiers.Count];
-            var station = back % 2 == 0 ? "Cafeteria 1" : "Cafeteria 2";
+            var station = (shop ? "Cashier " : "Cafeteria ") + (back % 2 == 0 ? "1" : "2");
             var shift = OpenShift(cashier, station, 20m, At(day, 8, 0));
             var count = back == 0 ? 14 : 9 + random.Next(9);
             for (var n = 0; n < count; n++)

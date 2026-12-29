@@ -164,7 +164,7 @@ public static class SmokeScreenshot
     private static async Task RunScreenAsync(
         AppDefinition definition, string folder, AppLanguage language, AppTheme theme, SmokeScreen screen, List<SmokeShot> shots)
     {
-        var sample = new SampleGymApi();
+        var sample = new SampleGymApi(shop: definition.App != GymApp.Reception);
         if (definition.SampleSetup is { } setup)
         {
             await setup(sample).ConfigureAwait(true);

@@ -54,7 +54,7 @@ public partial class PermissionsPage : PageView, IUnfinishedWork
         catalog = await Context.Api.GetPermissionCatalogAsync(cancellationToken).ConfigureAwait(true);
         positions = await Context.Api.GetPositionPermissionsAsync(cancellationToken).ConfigureAwait(true);
         employees = await Context.Api.GetEmployeesAsync(includeInactive: false, ct: cancellationToken).ConfigureAwait(true);
-        positionId ??= (positions.FirstOrDefault(p => p.Code == PositionCodes.Receptionist) ?? positions.FirstOrDefault(p => !p.IsAdministrator)
+        positionId ??= (positions.FirstOrDefault(p => p.Code == PositionCodes.Cashier) ?? positions.FirstOrDefault(p => !p.IsAdministrator)
             ?? positions.FirstOrDefault())?.PositionId;
         staffId ??= employees.OrderBy(e => e.Staff.FullName, StringComparer.CurrentCulture).FirstOrDefault()?.Staff.Id;
         if (IsDirty)
@@ -82,15 +82,15 @@ public partial class PermissionsPage : PageView, IUnfinishedWork
         await LoadSelectionAsync(CancellationToken.None).ConfigureAwait(true);
     }
 
-    /// <summary>Smoke screenshots: the Receptionist's set with two switches changed, not saved yet.</summary>
+    /// <summary>Smoke screenshots: the seller's set with two switches changed, not saved yet.</summary>
     internal async Task ChangeForSmokeAsync()
     {
         await SetModeAsync(staffMode: false).ConfigureAwait(true);
-        positionId = positions.FirstOrDefault(p => p.Code == PositionCodes.Receptionist)?.PositionId ?? positionId;
+        positionId = positions.FirstOrDefault(p => p.Code == PositionCodes.Cashier)?.PositionId ?? positionId;
         ShowList();
         await LoadSelectionAsync(CancellationToken.None).ConfigureAwait(true);
-        shownSet.Add(PermissionNames.MembersDelete);
-        shownSet.Remove(PermissionNames.MembersQr);
+        shownSet.Add(PermissionNames.CafeteriaRefund);
+        shownSet.Remove(PermissionNames.CafeteriaItems);
         Render();
     }
 
@@ -157,7 +157,7 @@ public partial class PermissionsPage : PageView, IUnfinishedWork
                         ? PermissionsText.Everything.For(language)
                         : BidiText.FixNumbers(
                             PermissionsText.PositionCaption.Format(
-                                language, NumberText.Format(p.StaffCount), PermissionMatrix.CountText(p.Permissions.Count, language)),
+                                language, NumberText.Format(p.StaffCount), PermissionMatrix.CountText(p.Permissions, language)),
                             language)))
                 .ToList();
         }
@@ -386,7 +386,7 @@ public partial class PermissionsPage : PageView, IUnfinishedWork
             var position = p.PositionId is null ? PermissionsText.NoPosition.For(language) : HrFormat.Name(p.PositionNameEn, p.PositionNameAr, language);
             DetailCaption.Text = BidiText.FixNumbers(
                 PermissionsText.PositionLine.Format(language, position) + " · " + PermissionsText.EffectiveTitle.For(language) + ": "
-                + PermissionMatrix.CountText(effective.Permissions.Count, language),
+                + PermissionMatrix.CountText(effective.Permissions, language),
                 language);
             if (p.Role == StaffRole.Admin)
             {
@@ -414,7 +414,7 @@ public partial class PermissionsPage : PageView, IUnfinishedWork
             DetailIcon.Data = HrIcons.Briefcase;
             DetailTitle.Text = HrFormat.Name(position.NameEn, position.NameAr, language);
             DetailCaption.Text = BidiText.FixNumbers(
-                (position.IsAdministrator ? PermissionsText.Everything.For(language) : PermissionMatrix.CountText(shownSet.Count, language))
+                (position.IsAdministrator ? PermissionsText.Everything.For(language) : PermissionMatrix.CountText(shownSet, language))
                 + " · " + PermissionMatrix.LastChange(position.UpdatedBy, position.UpdatedAt, language),
                 language);
             if (position.IsAdministrator)

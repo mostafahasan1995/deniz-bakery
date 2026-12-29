@@ -625,8 +625,8 @@ public sealed partial class SampleGymApi
 
         // The company policy edited once (a uniform rule), the member terms edited (refunds within 3 days) then restored.
         var policy = documentTemplates.Single(t => t.Code == DocumentCodes.CompanyPolicy);
-        var policyAr = Edit(CurrentVersion(policy.Id).Ar, "المظهر والسلوك", "\nزي العمل: القميص الأسود الذي يحمل شعار النادي.");
-        var policyEn = Edit(CurrentVersion(policy.Id).En, "Appearance and conduct", "\nWork uniform: the black shirt with the gym's logo.");
+        var policyAr = Edit(CurrentVersion(policy.Id).Ar, "المظهر والسلوك", "\nزي العمل: القميص الأسود الذي يحمل شعار المحل.");
+        var policyEn = Edit(CurrentVersion(policy.Id).En, "Appearance and conduct", "\nWork uniform: the black shirt with the shop's logo.");
         AddVersion(policy.Id, policyAr, policyEn, false, "زي العمل", admin.FullName, At(Today.AddDays(-40), 11, 0));
         var terms = documentTemplates.Single(t => t.Code == DocumentCodes.MemberTerms);
         var termsAr = Edit(CurrentVersion(terms.Id).Ar, "الاسترداد والتجميد", "\n- يمكن استرداد الرسوم خلال 3 أيام من الدفع إذا لم يُستخدم الاشتراك.");
@@ -703,8 +703,8 @@ public sealed partial class SampleGymApi
         Sign(later, ContractSignMethod.Paper, Today.AddDays(-1), null, null, by, At(Today.AddDays(-1), 14, 0));
 
         var draft = NewContract(Person(5), Today.AddDays(7), 6, 2, DocumentLanguage.Ar, "بانتظار موافقة الموظف", null, by, At(Today.AddDays(-1), 10, 0));
-        draft.ExtraAr = [new DocumentSection("بند إضافي: التدريب", "يلتزم الموظف بحضور دورة تدريبية واحدة على الأقل في السنة على نفقة النادي.")];
-        draft.ExtraEn = [new DocumentSection("Extra clause: training", "The employee attends at least one training course a year, paid by the gym.")];
+        draft.ExtraAr = [new DocumentSection("بند إضافي: التدريب", "يلتزم الموظف بحضور دورة تدريبية واحدة على الأقل في السنة على نفقة المحل.")];
+        draft.ExtraEn = [new DocumentSection("Extra clause: training", "The employee attends at least one training course a year, paid by the shop.")];
         draft.Overrides[DocumentPlaceholders.Allowance] = "15 دولار أمريكي";
 
         var endedStart = m0.AddMonths(-8);

@@ -37,16 +37,19 @@ public static class CurrencySwitch
                 : AdminText.Dash.For(language);
 
         var rows = new List<CurrencySwitchRow>();
-        foreach (var plan in plans.OrderByDescending(p => p.IsActive).ThenBy(p => p.Days))
+        foreach (var plan in plans.Where(_ => ShopParts.ShowsGym).OrderByDescending(p => p.IsActive).ThenBy(p => p.Days))
         {
             var name = SettingsText.PlanRow.Format(language, PlanLengthText.Days(plan.Days, language));
             rows.Add(new(name, Money.Format(plan.PriceCurrency, plan.Price, language), After(plan.Price, plan.PriceCurrency)));
         }
 
-        rows.Add(new(
-            SettingsText.FeeRow.For(language),
-            Money.Format(settings.InputCurrency, settings.PrivateTrainingMonthlyFee, language),
-            After(settings.PrivateTrainingMonthlyFee, settings.InputCurrency)));
+        if (ShopParts.ShowsGym)
+        {
+            rows.Add(new(
+                SettingsText.FeeRow.For(language),
+                Money.Format(settings.InputCurrency, settings.PrivateTrainingMonthlyFee, language),
+                After(settings.PrivateTrainingMonthlyFee, settings.InputCurrency)));
+        }
 
         foreach (var product in products.Where(p => p.IsActive).OrderBy(p => p.CategoryId).ThenBy(p => p.NameEn, StringComparer.OrdinalIgnoreCase).Take(ItemExamples))
         {
@@ -57,7 +60,8 @@ public static class CurrencySwitch
         return rows;
     }
 
-    /// <summary>"4 plans, the private training fee and 17 cafeteria items are converted."</summary>
-    public static string Summary(int plans, int products, AppLanguage language) =>
-        SettingsText.SwitchCounts.Format(language, NumberText.Format(plans), NumberText.Format(products));
+    /// <summary>"Converted: the prices of 17 items." (with the plans and the private training fee where the gym parts show).</summary>
+    public static string Summary(int plans, int products, AppLanguage language) => !ShopParts.ShowsGym
+        ? SettingsText.SwitchItems.Format(language, NumberText.Format(products))
+        : SettingsText.SwitchCounts.Format(language, NumberText.Format(plans), NumberText.Format(products));
 }

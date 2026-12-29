@@ -72,15 +72,40 @@ public sealed partial class SampleGymApi
     /// <summary>The sample alerts and change log, built once on first use (after the members and items exist).</summary>
     private void EnsureAlerts()
     {
-        if (alerts.Count > 0 || members.Count < 3 || products.Count == 0)
+        if (alerts.Count > 0 || products.Count == 0 || (!shop && members.Count < 3))
         {
             return;
         }
 
-        var renewed = members[1];
-        var edited = members[0];
         var low = products.OrderBy(p => p.Id).First();
         var morning = At(Today, 9, 40);
+        if (!shop)
+        {
+            AddMemberAlerts(morning);
+        }
+
+        var station = shop ? "Cashier 2" : "Cafeteria 2";
+        var (box, boxAr) = shop ? ("Hall box", "صندوق الصالة") : ("Cafeteria box", "صندوق الكافتيريا");
+        alerts.Add(new AlertDto(
+            3, AlertKinds.NegativeStock, morning.AddMinutes(10), station, null, null, null, low.Id, low.NameEn, low.NameAr,
+            "هبة ناصر", SyncOpKinds.SaleCreate, null, "stock=-2", null));
+        alerts.Add(new AlertDto(
+            5, AlertKinds.SalesAfterShiftClose, morning.AddMinutes(-25), station, null, null, null, null, null, null,
+            "هبة ناصر", SyncOpKinds.SaleCreate, null, "shift=12;currency=Usd;count=3;total=7.5", null));
+        alerts.Add(new AlertDto(
+            6, AlertKinds.CashAfterCount, morning.AddMinutes(-30), station, null, null, null, null, null, null,
+            "هبة ناصر", SyncOpKinds.SaleCreate, null,
+            string.Create(CultureInfo.InvariantCulture, $"box={box};boxAr={boxAr};amount=2.5;currency=Usd;counted={morning.AddHours(-1):yyyy-MM-ddTHH:mm:ssZ}"), null));
+        alerts.Add(new AlertDto(
+            7, AlertKinds.CashBoxReplaced, morning.AddMinutes(-35), station, null, null, null, null, null, null,
+            "هبة ناصر", SyncOpKinds.ShiftOpen, null, $"box=Main box;boxAr=الصندوق الرئيسي;used={box};usedAr={boxAr}", null));
+    }
+
+    /// <summary>The alerts about members, and the change log of one.</summary>
+    private void AddMemberAlerts(DateTime morning)
+    {
+        var renewed = members[1];
+        var edited = members[0];
         alerts.Add(new AlertDto(
             1, AlertKinds.RenewedTwice, morning.AddMinutes(35), "Reception 2", renewed.Id, renewed.FullName, renewed.MemberNo, null, null, null,
             "رنا يوسف", SyncOpKinds.MemberRenew, null,
@@ -90,22 +115,8 @@ public sealed partial class SampleGymApi
             2, AlertKinds.MemberEditConflict, morning.AddMinutes(20), "Reception 1", edited.Id, edited.FullName, edited.MemberNo, null, null, null,
             "سارة منصور", SyncOpKinds.MemberUpdate, null, "earlier=Reception 2", null));
         alerts.Add(new AlertDto(
-            3, AlertKinds.NegativeStock, morning.AddMinutes(10), "Cafeteria 2", null, null, null, low.Id, low.NameEn, low.NameAr,
-            "هبة ناصر", SyncOpKinds.SaleCreate, null, "stock=-2", null));
-        alerts.Add(new AlertDto(
             4, AlertKinds.OperationRejected, morning, "Reception 2", null, null, null, null, null, null,
             "رنا يوسف", SyncOpKinds.MemberCreate, "duplicate_national_no", "Another member already has this national number.", null));
-        alerts.Add(new AlertDto(
-            5, AlertKinds.SalesAfterShiftClose, morning.AddMinutes(-25), "Cafeteria 2", null, null, null, null, null, null,
-            "هبة ناصر", SyncOpKinds.SaleCreate, null, "shift=12;currency=Usd;count=3;total=7.5", null));
-        alerts.Add(new AlertDto(
-            6, AlertKinds.CashAfterCount, morning.AddMinutes(-30), "Cafeteria 2", null, null, null, null, null, null,
-            "هبة ناصر", SyncOpKinds.SaleCreate, null,
-            string.Create(CultureInfo.InvariantCulture, $"box=Cafeteria box;boxAr=صندوق الكافتيريا;amount=2.5;currency=Usd;counted={morning.AddHours(-1):yyyy-MM-ddTHH:mm:ssZ}"), null));
-        alerts.Add(new AlertDto(
-            7, AlertKinds.CashBoxReplaced, morning.AddMinutes(-35), "Cafeteria 2", null, null, null, null, null, null,
-            "هبة ناصر", SyncOpKinds.ShiftOpen, null, "box=Main box;boxAr=الصندوق الرئيسي;used=Cafeteria box;usedAr=صندوق الكافتيريا", null));
-
         memberChanges[edited.Id] = SampleChanges(edited);
     }
 

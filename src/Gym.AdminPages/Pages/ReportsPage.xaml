@@ -39,7 +39,7 @@
         <Border Grid.Row="0" Style="{DynamicResource Card}" Padding="18,14">
             <StackPanel>
                 <controls:SplitRow Gap="16">
-                    <Border Style="{StaticResource Segment}" HorizontalAlignment="Left" VerticalAlignment="Center">
+                    <Border x:Name="KindButtons" Style="{StaticResource Segment}" HorizontalAlignment="Left" VerticalAlignment="Center">
                         <StackPanel Orientation="Horizontal">
                             <RadioButton x:Name="SubscriptionsButton" Style="{DynamicResource Lang.Toggle}" GroupName="ReportKind" MinWidth="120"
                                          Content="{ui:Loc {x:Static pages:ReportsText.Subscriptions}}" Checked="OnKindChecked" />
@@ -103,12 +103,12 @@
             <ItemsControl x:Name="TotalsList" Grid.Column="1" Focusable="False">
                 <ItemsControl.ItemsPanel>
                     <ItemsPanelTemplate>
-                        <UniformGrid Rows="1" />
+                        <controls:ResponsiveColumns Columns="7" MinColumnWidth="118" Gap="12" RowGap="10" />
                     </ItemsPanelTemplate>
                 </ItemsControl.ItemsPanel>
                 <ItemsControl.ItemTemplate>
                     <DataTemplate>
-                        <Border Style="{DynamicResource Card}" Padding="16,12" Margin="6,0" CornerRadius="16">
+                        <Border Style="{DynamicResource Card}" Padding="14,12" CornerRadius="14">
                             <StackPanel>
                                 <TextBlock Text="{Binding Label}" Style="{DynamicResource Text.Caption}" />
                                 <Viewbox StretchDirection="DownOnly" HorizontalAlignment="Left" Margin="0,6,0,0">

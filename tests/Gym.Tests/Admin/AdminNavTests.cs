@@ -19,17 +19,17 @@ public sealed class AdminNavTests
             ["home", "members", "staff", "finance", "accounting", "cafeteria", "reports", "settings"],
             AdminNav.Layout.Select(g => g.Group.Id));
         Assert.Equal(
-            ["الرئيسية", "الأعضاء والاشتراكات", "الموظفون", "الرواتب والمالية", "المحاسبة", "الكافتيريا والمخزون", "التقارير", "الإعدادات"],
+            ["الرئيسية", "الأعضاء والاشتراكات", "الموظفون", "الرواتب والمالية", "المحاسبة", "الأصناف والمخزون", "التقارير", "الإعدادات"],
             AdminNav.Layout.Select(g => g.Group.Label.Ar));
         Assert.Equal(
-            ["Home", "Members & subscriptions", "Staff", "Payroll & finance", "Accounting", "Cafeteria & stock", "Reports", "Settings"],
+            ["Home", "Members & subscriptions", "Staff", "Payroll & finance", "Accounting", "Items & stock", "Reports", "Settings"],
             AdminNav.Layout.Select(g => g.Group.Label.En));
     }
 
     [Fact]
     public void Every_admin_page_is_in_one_group_and_the_groups_are_runs_in_order()
     {
-        var pages = AdminApp.Definition.Pages;
+        var pages = AdminPages.All;
         Assert.All(pages, p => Assert.NotNull(p.Group));
         Assert.Equal(pages.Count, pages.Select(p => p.Id).Distinct().Count());
         Assert.Equal(AdminNav.Layout.SelectMany(g => g.Pages), pages.Select(p => p.Id));
@@ -51,7 +51,7 @@ public sealed class AdminNavTests
     [Fact]
     public void The_owners_pages_are_in_their_groups()
     {
-        string[] Of(NavGroup group) => AdminApp.Definition.Pages.Where(p => p.Group == group).Select(p => p.Id).ToArray();
+        string[] Of(NavGroup group) => AdminPages.All.Where(p => p.Group == group).Select(p => p.Id).ToArray();
 
         Assert.Equal(["dashboard"], Of(AdminNav.Home));
         Assert.Equal(["members", "unpaid-visits", "plans"], Of(AdminNav.Members));
@@ -68,12 +68,34 @@ public sealed class AdminNavTests
     [Fact]
     public void A_page_without_a_group_or_a_group_naming_no_page_is_refused()
     {
-        var pages = AdminApp.Definition.Pages.Select(p => p with { Group = null }).ToList();
+        var pages = AdminPages.All.Select(p => p with { Group = null }).ToList();
         var extra = new ShellPage("later", UiIcons.Box, new LocalText("Later", "لاحقًا"), _ => throw new InvalidOperationException());
 
         Assert.Contains("later", Assert.Throws<InvalidOperationException>(() => AdminNav.Arrange([.. pages, extra])).Message, StringComparison.Ordinal);
         Assert.Throws<InvalidOperationException>(() => AdminNav.Arrange(pages.Where(p => p.Id != "plans").ToList()));
         Assert.Equal(pages.Count, AdminNav.Arrange(pages).Count);
+    }
+
+    [Fact]
+    public void The_gym_pages_are_in_no_sidebar_and_nobody_may_open_them()
+    {
+        var pages = AdminApp.Definition.Pages;
+
+        Assert.False(ShopParts.ShowsGym);
+        Assert.Equal(["members", "unpaid-visits", "plans"], ShopParts.GymPages);
+        Assert.Equal(AdminPages.All.Count - ShopParts.GymPages.Count, pages.Count);
+        Assert.All(ShopParts.GymPages, id =>
+        {
+            Assert.Contains(AdminPages.All, p => p.Id == id); // the code is kept, only hidden
+            Assert.DoesNotContain(pages, p => p.Id == id);
+            Assert.False(AdminApp.Definition.CanOpenPage!(id, AccessDto.Administrator));
+        });
+        Assert.DoesNotContain(pages, p => p.Group == AdminNav.Members);
+        Assert.Null(AdminApp.Definition.DailyNotice);
+        Assert.All(AdminApp.Definition.SmokeStates, s => Assert.Contains(pages, p => p.Id == s.PageId));
+        Assert.True(AdminApp.Definition.CanOpenPage!("staff", AccessDto.Administrator));
+        Assert.All(pages, p => Assert.DoesNotContain(new[] { "gym", "member", "Cafeteria", "Reception" }, w => p.Label.En.Contains(w, StringComparison.OrdinalIgnoreCase)));
+        Assert.All(pages, p => Assert.DoesNotContain(new[] { "النادي", "مشترك", "الكافتيريا", "الاستقبال" }, w => p.Label.Ar.Contains(w, StringComparison.Ordinal)));
     }
 
     [Fact]
@@ -84,7 +106,7 @@ public sealed class AdminNavTests
         Assert.Equal(("Currency & exchange rate", "العملة وسعر الصرف"), (pages["settings"].Label.En, pages["settings"].Label.Ar));
         Assert.Equal(NavText.CurrencyRateTitle, pages["settings"].Title);
         Assert.Equal("Bonuses & deductions", pages["pay-adjustments"].Label.En);
-        Assert.Equal("Items & stock", pages["cafeteria-items"].Label.En);
+        Assert.Equal(("Items", "الأصناف"), (pages["cafeteria-items"].Label.En, pages["cafeteria-items"].Label.Ar));
         Assert.Equal(("Reset data", "تصفير البيانات"), (pages[ResetDataPage.Id].Label.En, pages[ResetDataPage.Id].Label.Ar));
         Assert.Empty(LocalTextAudit.FindProblems(typeof(NavText).Assembly).Where(p => p.StartsWith("NavText.", StringComparison.Ordinal)));
         Assert.Equal(AdminNav.Settings, AdminNav.GroupOf(ResetDataPage.Id));

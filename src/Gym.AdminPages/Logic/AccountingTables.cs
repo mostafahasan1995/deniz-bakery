@@ -314,9 +314,14 @@ public static class AccountingTables
         ArgumentNullException.ThrowIfNull(report);
         ReportCell Amount(decimal value) => ReportTables.MoneyCell(value, report.Currency, language);
         IReadOnlyList<ReportCell> Line(string name, decimal subscriptions, decimal training, decimal sales, decimal purchases, decimal goodsMoved, decimal salaries, decimal expenses, decimal differences, decimal profit) =>
-            Row(ReportTables.TextCell(name), Amount(subscriptions), Amount(training), Amount(sales), Amount(purchases), Amount(goodsMoved), Amount(salaries), Amount(expenses), Amount(differences), Amount(profit));
+            [
+                ReportTables.TextCell(name),
+                .. ShopParts.ShowsGym ? new[] { Amount(subscriptions), Amount(training) } : [],
+                Amount(sales), Amount(purchases), Amount(goodsMoved), Amount(salaries), Amount(expenses), Amount(differences), Amount(profit),
+            ];
 
         var rows = report.Sections
+            .Where(ShopParts.ShowsProfitOf)
             .Select(s => Line(Name(s.NameEn, s.NameAr, language), s.Subscriptions, s.PrivateTraining, s.Sales, s.Purchases, s.GoodsMoved, s.Salaries, s.Expenses, s.CashDifferences, s.Profit))
             .ToList();
         rows.Add(Line(
@@ -363,8 +368,7 @@ public static class AccountingTables
                     AccountingText.BySection.For(language),
                     [
                         Text(AccountingText.ColumnSection, language),
-                        MoneyColumn(ProfitText.Subscriptions, language),
-                        MoneyColumn(ProfitText.PrivateTraining, language),
+                        .. ShopParts.ShowsGym ? new[] { MoneyColumn(ProfitText.Subscriptions, language), MoneyColumn(ProfitText.PrivateTraining, language) } : [],
                         MoneyColumn(ReportsText.ColumnSales, language),
                         MoneyColumn(ProfitText.Purchases, language),
                         MoneyColumn(SectionProfitText.GoodsMoved, language),

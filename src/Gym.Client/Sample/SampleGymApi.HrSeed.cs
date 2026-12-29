@@ -19,8 +19,13 @@ public sealed partial class SampleGymApi
         var m1 = m0.AddMonths(-1);
         var m2 = m0.AddMonths(-2);
 
-        // The owner's shifts: trainers in 3, everyone else in 2 (gym open 07:00-23:00).
-        workShifts.AddRange(
+        // The owner's shifts: trainers in 3, everyone else in 2 (gym open 07:00-23:00). The shop: the workshop in 1, the hall in 2.
+        workShifts.AddRange(shop ?
+        [
+            new(1, "Workshop", "المعمل", ShiftGroup.Trainers, new(7, 0), new(17, 0), 1, true),
+            new(4, "Hall – morning", "الصالة – صباحي", ShiftGroup.Staff, new(7, 0), new(15, 0), 2, true),
+            new(5, "Hall – evening", "الصالة – مسائي", ShiftGroup.Staff, new(15, 0), new(23, 0), 3, true),
+        ] :
         [
             new(1, "Trainers – morning", "المدربون – صباحي", ShiftGroup.Trainers, new(7, 0), new(12, 0), 1, true),
             new(2, "Trainers – midday", "المدربون – ظهري", ShiftGroup.Trainers, new(12, 0), new(17, 30), 2, true),
@@ -30,7 +35,15 @@ public sealed partial class SampleGymApi
         ]);
 
         // The 11 positions (the 4 old staff types + the 8 new jobs; Trainer is both). The barista's salary is not set yet.
-        (string Code, string En, string Ar, StaffType Type, ShiftGroup Group, decimal Salary, int Hours, decimal Multiplier)[] seeded =
+        (string Code, string En, string Ar, StaffType Type, ShiftGroup Group, decimal Salary, int Hours, decimal Multiplier)[] seeded = shop ?
+        [
+            (PositionCodes.Administrator, "Administrator", "إداري", StaffType.Admin, ShiftGroup.Staff, 400m, HrDefaults.MonthlyHoursStaff, 1m),
+            (PositionCodes.Cashier, "Seller", "بائع", StaffType.Cashier, ShiftGroup.Staff, 180m, HrDefaults.MonthlyHoursStaff, 1m),
+            (PositionCodes.Cleaning, "Worker", "عامل", StaffType.Other, ShiftGroup.Staff, 120m, HrDefaults.MonthlyHoursStaff, 1m),
+            (PositionCodes.Chef, "Head chef", "شيف عام", StaffType.Other, ShiftGroup.Trainers, 350m, HrDefaults.MonthlyHoursWorkshop, 1.5m),
+            (PositionCodes.AssistantChef1, "Assistant chef 1", "شيف مساعد 1", StaffType.Other, ShiftGroup.Trainers, 250m, HrDefaults.MonthlyHoursWorkshop, 1.25m),
+            (PositionCodes.AssistantChef2, "Assistant chef 2", "شيف مساعد 2", StaffType.Other, ShiftGroup.Trainers, 0m, HrDefaults.MonthlyHoursWorkshop, 1m),
+        ] :
         [
             (PositionCodes.Administrator, "Administrator", "إداري", StaffType.Admin, ShiftGroup.Staff, 400m, HrDefaults.MonthlyHoursStaff, 1m),
             (PositionCodes.Receptionist, "Receptionist", "موظف استقبال", StaffType.Reception, ShiftGroup.Staff, 180m, HrDefaults.MonthlyHoursStaff, 1m),
@@ -57,7 +70,7 @@ public sealed partial class SampleGymApi
         positionTerms.Add(new PositionTermsDto(
             NextId(), 2, m0, 200m, Currency.Usd, HrDefaults.MonthlyHoursStaff, 1m, HrDefaults.AnnualLeaveDays, admin.FullName, At(m0.AddDays(-3), 11, 0)));
         positionTerms.Add(new PositionTermsDto(
-            NextId(), 7, m0.AddMonths(1), 130m, Currency.Usd, HrDefaults.MonthlyHoursStaff, 1m, HrDefaults.AnnualLeaveDays, admin.FullName, At(m0, 9, 30)));
+            NextId(), shop ? 3 : 7, m0.AddMonths(1), 130m, Currency.Usd, HrDefaults.MonthlyHoursStaff, 1m, HrDefaults.AnnualLeaveDays, admin.FullName, At(m0, 9, 30)));
 
         // The new staff (no logins), after the 9 of the older sample.
         staff.AddRange(
@@ -73,7 +86,7 @@ public sealed partial class SampleGymApi
         ]);
 
         // The head trainer is rated like the club trainers.
-        for (var back = 0; back < 3; back++)
+        for (var back = 0; back < 3 && !shop; back++)
         {
             var month = FirstOfMonth(Today.AddMonths(-back));
             ratings.Add(new RatingDto(
@@ -82,7 +95,26 @@ public sealed partial class SampleGymApi
         }
 
         // Position, weekly shift, day off, national number, QR card. Trainers on the 3 trainer shifts, the others on the 2 staff shifts.
-        (int Staff, int Position, int Shift, DayOfWeek Off, string? NationalNo, bool Card)[] jobs =
+        (int Staff, int Position, int Shift, DayOfWeek Off, string? NationalNo, bool Card)[] jobs = shop ?
+        [
+            (1, 1, 4, DayOfWeek.Friday, "01020011223", true),
+            (2, 3, 4, DayOfWeek.Friday, "01020022334", true),
+            (3, 3, 5, DayOfWeek.Saturday, "01020033445", true),
+            (4, 2, 4, DayOfWeek.Friday, "01020044556", true),
+            (5, 2, 5, DayOfWeek.Saturday, "01020055667", true),
+            (6, 5, 1, DayOfWeek.Friday, "01020066778", true),
+            (7, 6, 1, DayOfWeek.Saturday, "01020077889", true),
+            (8, 6, 1, DayOfWeek.Sunday, "01020088990", true),
+            (9, 3, 5, DayOfWeek.Saturday, "01020099001", false),
+            (10, 4, 1, DayOfWeek.Friday, "01020010112", true),
+            (11, 3, 5, DayOfWeek.Friday, "01020011124", true),
+            (12, 3, 4, DayOfWeek.Friday, "01020012135", true),
+            (13, 3, 5, DayOfWeek.Saturday, null, true),
+            (14, 5, 1, DayOfWeek.Friday, "01020014157", true),
+            (15, 3, 5, DayOfWeek.Saturday, "01020015168", false),
+            (16, 2, 5, DayOfWeek.Sunday, "01020016179", true),
+            (17, 2, 4, DayOfWeek.Saturday, "01020017180", true),
+        ] :
         [
             (1, 1, 4, DayOfWeek.Friday, "01020011223", true),
             (2, 2, 4, DayOfWeek.Friday, "01020022334", true),
@@ -126,7 +158,7 @@ public sealed partial class SampleGymApi
             (e.PayUpdatedBy, e.PayUpdatedAt) = (admin.FullName, At(m2.AddDays(2), 12, 0));
         }
 
-        Pay(10, 50m, null, 0, "بدل مدرب رئيسي");
+        Pay(10, 50m, null, 0, shop ? "بدل شيف عام" : "بدل مدرب رئيسي");
         Pay(11, 30m, null, 0, "بدل مواصلات");
         Pay(4, 0m, 1.25m, 0, "ساعات إضافية بمعامل 1.25");
         Pay(6, 0m, null, 3, "أيام إجازة إضافية لأقدميته");
@@ -222,7 +254,7 @@ public sealed partial class SampleGymApi
         {
             var row = new PunchRow
             {
-                Id = NextId(), StaffId = staffId, At = at, Method = MethodOf(staffId), Station = staffId % 2 == 0 ? "Reception 1" : "Admin desk", Voided = voided,
+                Id = NextId(), StaffId = staffId, At = at, Method = MethodOf(staffId), Station = staffId % 2 == 0 && !shop ? "Reception 1" : "Admin desk", Voided = voided,
             };
             punches.Add(row);
             return row;
@@ -316,10 +348,10 @@ public sealed partial class SampleGymApi
         void Approve(int staffId, DateOnly day, int minutes, string note) =>
             overtimeApprovals[(staffId, day)] = new OvertimeApproval(minutes, note, admin.FullName, At(day.AddDays(1), 11, 0));
 
-        Request(14, chefDay, new TimeOnly(15, 0), new TimeOnly(17, 0), "حفل خاص: تحضير الطعام");
-        Request(10, naderDay, new TimeOnly(7, 0), new TimeOnly(12, 0), "تغطية حصص سامر");
+        Request(14, chefDay, new TimeOnly(shop ? 17 : 15, 0), new TimeOnly(shop ? 19 : 17, 0), shop ? "طلبية كاتو كبيرة" : "حفل خاص: تحضير الطعام");
+        Request(10, naderDay, new TimeOnly(7, 0), new TimeOnly(12, 0), shop ? "تغطية عمل سامر" : "تغطية حصص سامر");
         Request(11, Today.AddDays(1), new TimeOnly(23, 0), new TimeOnly(23, 30), "جرد آخر الشهر");
-        Approve(13, samirDay, 45, "تنظيف بعد الحفل");
+        Approve(13, samirDay, 45, shop ? "تنظيف نهاية اليوم" : "تنظيف بعد الحفل");
         Approve(4, ahmadDay, 20, "استلام البضاعة باكراً");
 
         // Absences: one unjustified (reviewed), one justified, two not reviewed yet.
@@ -330,8 +362,8 @@ public sealed partial class SampleGymApi
         void Penalty(int staffId, PenaltyStep step, DateOnly date, string reason, decimal? amount = null) =>
             penalties.Add(NewPenalty(employees[staffId], new CreatePenaltyRequest(staffId, step, date, reason, amount), admin.FullName, At(date, 13, 0)));
 
-        Penalty(9, PenaltyStep.Warning, Today.AddDays(-200), "فرق في صندوق الاستقبال");
-        Penalty(9, PenaltyStep.SecondWarning, Today.AddDays(-160), "فرق في صندوق الاستقبال مرة ثانية");
+        Penalty(9, PenaltyStep.Warning, Today.AddDays(-200), shop ? "فرق في صندوق الصالة" : "فرق في صندوق الاستقبال");
+        Penalty(9, PenaltyStep.SecondWarning, Today.AddDays(-160), shop ? "فرق في صندوق الصالة مرة ثانية" : "فرق في صندوق الاستقبال مرة ثانية");
         Penalty(9, PenaltyStep.Deduction, Today.AddDays(-130), "فرق نقدي متكرر", 20m);
         Penalty(9, PenaltyStep.FinalWarning, Today.AddDays(-110), "إنذار نهائي");
         Penalty(9, PenaltyStep.Dismissal, Today.AddDays(-85), "تكرار الفروقات النقدية");
@@ -344,10 +376,10 @@ public sealed partial class SampleGymApi
             payAdjustments.Add(new PayAdjustmentDto(
                 NextId(), staffId, StaffName(staffId), month.Year, month.Month, kind, amount, Currency.Usd, reason, admin.FullName, At(month.AddDays(20), 12, 0)));
 
-        Adjust(10, m2, PayAdjustmentKind.Bonus, 30m, "إدارة تحدي الصيف");
-        Adjust(14, m1, PayAdjustmentKind.Bonus, 25m, "مكافأة تحضير الحفل");
-        Adjust(2, m1, PayAdjustmentKind.Bonus, 15m, "تقييم ممتاز من المشتركين");
-        Adjust(4, m1, PayAdjustmentKind.Deduction, 5m, "نقص في صندوق الكافتيريا");
+        Adjust(10, m2, PayAdjustmentKind.Bonus, 30m, shop ? "إدارة طلبات العيد" : "إدارة تحدي الصيف");
+        Adjust(14, m1, PayAdjustmentKind.Bonus, 25m, shop ? "مكافأة طلبية كبيرة" : "مكافأة تحضير الحفل");
+        Adjust(2, m1, PayAdjustmentKind.Bonus, 15m, shop ? "خدمة ممتازة للزبائن" : "تقييم ممتاز من المشتركين");
+        Adjust(4, m1, PayAdjustmentKind.Deduction, 5m, shop ? "نقص في صندوق الصالة" : "نقص في صندوق الكافتيريا");
 
         // Expense categories and three months of expenses.
         (string Code, string En, string Ar)[] categoryNames =
@@ -378,22 +410,22 @@ public sealed partial class SampleGymApi
 
         foreach (var month in new[] { m2, m1, m0 })
         {
-            Spend(ExpenseCategoryCodes.Rent, month, 600m, "إيجار الصالة");
-            Spend(ExpenseCategoryCodes.RawMaterials, month.AddDays(1), 55m, "بن 5 كغ");
+            Spend(ExpenseCategoryCodes.Rent, month, 600m, shop ? "إيجار المحل" : "إيجار الصالة");
+            Spend(ExpenseCategoryCodes.RawMaterials, month.AddDays(1), 55m, shop ? "طحين 100 كغ" : "بن 5 كغ");
             Spend(ExpenseCategoryCodes.ElectricityFuel, month.AddDays(2), 95m, "مازوت للمولدة 100 ليتر");
             Spend(ExpenseCategoryCodes.Other, month.AddDays(4), 20m, "اشتراك الإنترنت");
-            Spend(ExpenseCategoryCodes.RawMaterials, month.AddDays(8), 38m, "حليب وفواكه للمخفوقات");
+            Spend(ExpenseCategoryCodes.RawMaterials, month.AddDays(8), 38m, shop ? "بيض وحليب" : "حليب وفواكه للمخفوقات");
             Spend(ExpenseCategoryCodes.RawMaterials, month.AddDays(11), 25m, "مواد تنظيف");
-            Spend(ExpenseCategoryCodes.RawMaterials, month.AddDays(15), 42m, "حليب وفواكه للمخفوقات");
+            Spend(ExpenseCategoryCodes.RawMaterials, month.AddDays(15), 42m, shop ? "بيض وحليب" : "حليب وفواكه للمخفوقات");
             Spend(ExpenseCategoryCodes.ElectricityFuel, month.AddDays(16), 110m, "مازوت للمولدة 115 ليتر");
             Spend(ExpenseCategoryCodes.ElectricityFuel, month.AddDays(24), 45m, "فاتورة الكهرباء");
         }
 
-        Spend(ExpenseCategoryCodes.Maintenance, m2.AddDays(7), 85m, "تبديل سير جهاز المشي");
+        Spend(ExpenseCategoryCodes.Maintenance, m2.AddDays(7), 85m, shop ? "تبديل سير العجانة" : "تبديل سير جهاز المشي");
         Spend(ExpenseCategoryCodes.Wages, m2.AddDays(20), 25m, "سباك");
         Spend(ExpenseCategoryCodes.Maintenance, m1.AddDays(12), 60m, "صيانة المكيف");
         Spend(ExpenseCategoryCodes.Wages, m1.AddDays(14), 40m, "دهان (يومان)");
-        Spend(ExpenseCategoryCodes.Maintenance, m0.AddDays(1), 35m, "بكرة جهاز الكابل");
+        Spend(ExpenseCategoryCodes.Maintenance, m0.AddDays(1), 35m, shop ? "قطعة للفرن" : "بكرة جهاز الكابل");
 
         // The month before last is paid (its Salaries expense on the 1st of last month); last month waits for review.
         PayMonth(m2.Year, m2.Month, m1, null, admin.FullName, At(m1, 12, 0));

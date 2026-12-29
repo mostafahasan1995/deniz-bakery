@@ -10,9 +10,9 @@ public static class CafeteriaText
 {
     // App and sidebar
 
-    public static LocalText AppName { get; } = new("Cafeteria", "الكافتيريا");
+    public static LocalText AppName { get; } = new("Cashier", "الكاشير");
 
-    public static LocalText NavLabel { get; } = new("Cafeteria menu", "قائمة الكافتيريا");
+    public static LocalText NavLabel { get; } = new("Cashier menu", "قائمة الكاشير");
 
     public static LocalText Cashier { get; } = new("Sell", "البيع");
 
@@ -205,7 +205,7 @@ public static class CafeteriaText
 
     // Receipt and shift report (printed)
 
-    public static LocalText ReceiptTitle { get; } = new("Cafeteria receipt", "إيصال الكافتيريا");
+    public static LocalText ReceiptTitle { get; } = new("Sales receipt", "إيصال بيع");
 
     public static LocalText ReceiptNumber { get; } = new("Receipt no.", "رقم الإيصال");
 
@@ -285,7 +285,7 @@ public static class CafeteriaText
 
     public static LocalText TestPageTitle { get; } = new("Printer test", "اختبار الطابعة");
 
-    public static LocalText TestPageSample { get; } = new("Protein bar", "لوح بروتين");
+    public static LocalText TestPageSample { get; } = new("Baguette", "خبز باغيت");
 
     public static LocalText TestPageFooter { get; } = new("If both languages read well, the printer is ready.", "إذا ظهرت اللغتان بوضوح فالطابعة جاهزة.");
 

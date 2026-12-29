@@ -54,8 +54,8 @@ public static class TemplatesText
     public static LocalText LivePreview { get; } = new("Live preview", "معاينة مباشرة");
 
     public static LocalText PreviewHint { get; } = new(
-        "As printed: the gym's details from Document settings, example names in the other blanks.",
-        "كما ستُطبع: بيانات النادي من إعدادات الوثائق، وأسماء على سبيل المثال في باقي الفراغات.");
+        "As printed: the shop's details from Document settings, example names in the other blanks.",
+        "كما ستُطبع: بيانات المحل من إعدادات الوثائق، وأسماء على سبيل المثال في باقي الفراغات.");
 
     public static LocalText PreviewHintUnsaved { get; } = new(
         "Your changes, not saved yet. Example names fill the blanks.",
@@ -75,7 +75,7 @@ public static class TemplatesText
 
     public static LocalText ForStaff { get; } = new("for staff", "للموظفين");
 
-    public static LocalText ForEveryone { get; } = new("for members and staff", "للمشتركين والموظفين");
+    public static LocalText ForEveryone { get; } = new("for staff and customers", "للموظفين والزبائن");
 
     public static LocalText Bold { get; } = new("Bold", "عريض");
 
@@ -103,7 +103,7 @@ public static class TemplatesText
         "These value names are not known and print as written: {0}",
         "أسماء القيم هذه غير معروفة وستُطبع كما هي: {0}");
 
-    public static LocalText GroupGym { get; } = new("The gym", "النادي");
+    public static LocalText GroupGym { get; } = new("The shop", "المحل");
 
     public static LocalText GroupStaff { get; } = new("The employee", "الموظف");
 
@@ -200,14 +200,14 @@ public static class TemplatesText
     public static LocalText SettingsTitle { get; } = new("Document settings", "إعدادات الوثائق");
 
     public static LocalText SettingsMessage { get; } = new(
-        "These details fill the documents' header and values such as the gym's address. Empty ones print as a line to fill in.",
-        "تملأ هذه البيانات ترويسة الوثائق وقيمًا مثل عنوان النادي. الفارغ منها يُطبع سطرًا للتعبئة.");
+        "These details fill the documents' header and values such as the shop's address. Empty ones print as a line to fill in.",
+        "تملأ هذه البيانات ترويسة الوثائق وقيمًا مثل عنوان المحل. الفارغ منها يُطبع سطرًا للتعبئة.");
 
-    public static LocalText SettingGymName { get; } = new("Gym name", "اسم النادي");
+    public static LocalText SettingGymName { get; } = new("Shop name", "اسم المحل");
 
     public static LocalText SettingLegalName { get; } = new("Legal (company) name", "الاسم القانوني (اسم الشركة)");
 
-    public static LocalText SettingLegalNameHint { get; } = new("The name on contracts; empty = the gym name.", "الاسم في العقود؛ إن تُرك فارغًا يُستخدم اسم النادي.");
+    public static LocalText SettingLegalNameHint { get; } = new("The name on contracts; empty = the shop name.", "الاسم في العقود؛ إن تُرك فارغًا يُستخدم اسم المحل.");
 
     public static LocalText SettingAddress { get; } = new("Address", "العنوان");
 
@@ -215,7 +215,7 @@ public static class TemplatesText
 
     public static LocalText SettingManager { get; } = new("Manager's name", "اسم المدير");
 
-    public static LocalText SettingManagerHint { get; } = new("Signs the contracts for the gym.", "يوقّع العقود عن النادي.");
+    public static LocalText SettingManagerHint { get; } = new("Signs the contracts for the shop.", "يوقّع العقود عن المحل.");
 
     public static LocalText SettingRegistration { get; } = new("Commercial registration number", "رقم السجل التجاري");
 
@@ -413,7 +413,7 @@ public static class ContractsText
 
     public static LocalText EmployeeSignature { get; } = new("Employee", "الموظف");
 
-    public static LocalText ManagerSignature { get; } = new("For the gym", "عن النادي");
+    public static LocalText ManagerSignature { get; } = new("For the shop", "عن المحل");
 
     public static LocalText HisContracts { get; } = new("{0}: contracts", "عقود {0}");
 
@@ -604,8 +604,8 @@ public static class AcceptancesText
     public static LocalText OlderVersion { get; } = new("Older version", "إصدار سابق");
 
     public static LocalText OlderHint { get; } = new(
-        "The text changed since: Reception can ask again at the next renewal (never required).",
-        "تغيّر النص منذ ذلك الحين: يمكن للاستقبال الطلب مجددًا عند التجديد القادم (غير إلزامي).");
+        "The text changed since: you can record a new acknowledgement (never required).",
+        "تغيّر النص منذ ذلك الحين: يمكنك تسجيل إقرار جديد (غير إلزامي).");
 
     public static LocalText AtRegistration { get; } = new("At registration", "عند التسجيل");
 
@@ -622,8 +622,8 @@ public static class AcceptancesText
     public static LocalText EmptyTitle { get; } = new("No acceptances here", "لا توجد موافقات هنا");
 
     public static LocalText EmptyText { get; } = new(
-        "Reception records them at registration and renewal; staff acknowledgements are recorded here.",
-        "يسجّلها الاستقبال عند التسجيل والتجديد، وتُسجَّل إقرارات الموظفين من هنا.");
+        "Staff acknowledgements are recorded here.",
+        "تُسجَّل إقرارات الموظفين من هنا.");
 
     public static LocalText PickTitle { get; } = new("Pick an acceptance", "اختر موافقة");
 

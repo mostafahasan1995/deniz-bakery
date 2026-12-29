@@ -350,7 +350,7 @@ public sealed class FinanceLogicTests
         Assert.Equal("1200.00", document.Tables[0].Rows[^1][1].Raw);
         Assert.Equal("1400.00", document.Tables[1].Rows[^1][2].Raw);
         Assert.Equal("2026-11", document.Tables[2].Rows[0][0].Raw);
-        Assert.Equal("-630.00", document.Tables[2].Rows[0][6].Raw);
+        Assert.Equal("-630.00", document.Tables[2].Rows[0][4].Raw);
         Assert.Equal("Profit", ProfitTables.ProfitLabel(0m).En);
         Assert.Equal("الإيجار", "ال" + ProfitTables.Build(report, AppLanguage.Arabic).Tables[1].Rows[0][0].Display);
     }

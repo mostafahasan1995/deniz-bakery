@@ -100,5 +100,5 @@ public static class CafeteriaSelfTest
     }
 
     private static ReceiptLayout Sample(AppLanguage language) =>
-        ReceiptLayout.TestPage("Self-test", "Cafeteria", language, DateTime.UtcNow);
+        ReceiptLayout.TestPage("Self-test", "Cashier", language, DateTime.UtcNow);
 }

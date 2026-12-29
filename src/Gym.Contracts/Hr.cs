@@ -22,8 +22,16 @@ public static class PositionCodes
     public const string Barista = "barista";
     public const string Waiter = "waiter";
 
+    // The bakery's two assistant chefs (Chef is its head chef, Cashier its seller, Cleaning its worker).
+    public const string AssistantChef1 = "assistant_chef_1";
+    public const string AssistantChef2 = "assistant_chef_2";
+
+    /// <summary>The gym's built-in positions (the copied migrations add them).</summary>
     public static IReadOnlyList<string> All { get; } =
         [Administrator, Receptionist, Cashier, Trainer, HeadTrainer, Supervisor, Cleaning, Bar, Chef, Barista, Waiter];
+
+    /// <summary>The positions a new shop database starts with.</summary>
+    public static IReadOnlyList<string> Shop { get; } = [Administrator, Cashier, Cleaning, Chef, AssistantChef1, AssistantChef2];
 
     /// <summary>The position of an existing staff member by his old type (the migration).</summary>
     public static string ForStaffType(StaffType type) => type switch

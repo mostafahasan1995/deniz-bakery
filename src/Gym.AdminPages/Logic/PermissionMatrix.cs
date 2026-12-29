@@ -22,11 +22,12 @@ public sealed record PermissionGroup(string Key, LocalText Title, IReadOnlyList<
 /// </summary>
 public static class PermissionMatrix
 {
-    /// <summary>The catalog's groups in catalog order, each with its permissions in catalog order.</summary>
+    /// <summary>The catalog's groups in catalog order, each with its permissions in catalog order; without the hidden gym parts (<see cref="ShopParts"/>).</summary>
     public static IReadOnlyList<PermissionGroup> Groups(IReadOnlyList<PermissionInfo> catalog)
     {
         ArgumentNullException.ThrowIfNull(catalog);
         return catalog
+            .Where(p => ShopParts.ShowsPermission(p.Name))
             .GroupBy(p => p.Group, StringComparer.Ordinal)
             .Select(g => new PermissionGroup(g.Key, GroupTitle(g.Key), g.ToList()))
             .ToList();
@@ -116,9 +117,10 @@ public static class PermissionMatrix
         return PermissionCatalog.Names.Any(n => before[n] != (shown.TryGetValue(n, out var c) ? c : OverrideChoice.Inherit));
     }
 
-    /// <summary>"12 of 41 allowed".</summary>
-    public static string CountText(int allowed, AppLanguage language) =>
-        PermissionsText.AllowedCount.Format(language, NumberText.Format(allowed), NumberText.Format(PermissionCatalog.Names.Count));
+    /// <summary>"12 of 41 allowed", counting only the permissions the page lists.</summary>
+    public static string CountText(IEnumerable<string> allowed, AppLanguage language) =>
+        PermissionsText.AllowedCount.Format(
+            language, NumberText.Format(allowed.Count(ShopParts.ShowsPermission)), NumberText.Format(PermissionCatalog.Names.Count(ShopParts.ShowsPermission)));
 
     /// <summary>"Last change: Khaled, 5 Dec 2026 10:00." or "No change yet." for a position's set.</summary>
     public static string LastChange(string? by, DateTime? at, AppLanguage language) => at is { } changed

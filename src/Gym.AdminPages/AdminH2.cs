@@ -96,8 +96,8 @@ internal static class AdminH2
     }
 
     /// <summary>
-    /// Smoke screenshots: the sidebar as a Supervisor sees it (the sample's Supervisor position: dashboard, reports, weekly
-    /// report, schedule, attendance, leave), by giving this login that position's permissions; then the administrator's again.
+    /// Smoke screenshots: the sidebar as a login with only some pages sees it (dashboard, reports, weekly
+    /// report, schedule, attendance, leave), by giving this login those permissions; then the administrator's again.
     /// </summary>
     private static async Task SidebarForSmokeAsync(PageView view, bool supervisor)
     {
@@ -108,10 +108,12 @@ internal static class AdminH2
             return;
         }
 
-        var positions = await context.Api.GetPositionPermissionsAsync().ConfigureAwait(true);
-        if (positions.FirstOrDefault(p => p.Code == PositionCodes.Supervisor) is { } position)
-        {
-            context.Session.Access = new AccessDto(false, position.Permissions);
-        }
+        context.Session.Access = new AccessDto(
+            false,
+            [
+                PermissionNames.AppAdmin, PermissionNames.Dashboard, PermissionNames.Reports, PermissionNames.ReportsWeekly,
+                PermissionNames.Attendance, PermissionNames.Schedule, PermissionNames.Leave, PermissionNames.SystemUpdate,
+            ]);
+        await Task.CompletedTask.ConfigureAwait(true);
     }
 }

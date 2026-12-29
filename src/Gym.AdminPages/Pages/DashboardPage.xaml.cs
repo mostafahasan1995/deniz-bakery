@@ -15,57 +15,55 @@ namespace Gym.Admin.Pages;
 
 public static class DashboardText
 {
-    public static LocalText CheckInsToday { get; } = new("Check-ins today", "الدخول اليوم");
+    public static LocalText OrdersToday { get; } = new("Orders today", "طلبات اليوم");
 
     public static LocalText BusiestHour { get; } = new("Busiest hour {0}", "ساعة الذروة {0}");
 
-    public static LocalText NoCheckInsYet { get; } = new("No check-ins yet", "لا يوجد دخول بعد");
+    public static LocalText NoOrdersYet { get; } = new("No orders yet", "لا توجد طلبات بعد");
 
-    public static LocalText RepeatEntries { get; } = new("Repeat entries: {0}", "دخول متكرر: {0}");
+    public static LocalText BoxesTotal { get; } = new("In the cash boxes", "في الصناديق");
 
-    public static LocalText ActiveMembers { get; } = new("Active members", "المشتركون الفعّالون");
+    public static LocalText BoxesLine { get; } = new("{0} · {1} boxes", "{0} · عدد الصناديق {1}");
 
-    public static LocalText OfWithSubscription { get; } = new("of {0} with a subscription", "من أصل {0} لديهم اشتراك");
+    public static LocalText BelowMinimum { get; } = new("Below the minimum", "تحت الحد الأدنى");
 
-    public static LocalText ExpiringSoon { get; } = new("Expiring soon", "تنتهي قريبًا");
+    public static LocalText NotYetIn { get; } = new("Not signed in yet: {0}", "لم يسجّلوا بعد: {0}");
 
-    public static LocalText WithinDays { get; } = new("Within {0} · renew soon", "خلال {0} · بحاجة إلى تجديد");
+    public static LocalText AllIn { get; } = new("Everyone expected is in", "حضر كل المتوقعين");
 
-    public static LocalText Expired { get; } = new("Expired", "منتهية");
+    public static LocalText SalesToday { get; } = new("Sales today", "مبيعات اليوم");
 
-    public static LocalText NotRenewed { get; } = new("Not renewed", "لم تُجدَّد");
+    public static LocalText AverageOrder { get; } = new("Average order {0}", "متوسط الطلب {0}");
 
-    public static LocalText RevenueToday { get; } = new("Revenue today", "إيراد اليوم");
+    public static LocalText ChartTitle { get; } = new("Orders by hour · today", "الطلبات حسب الساعة · اليوم");
 
-    public static LocalText RevenueSplit { get; } = new("Subscriptions {0}\nCafeteria {1}", "الاشتراكات {0}\nالكافتيريا {1}");
+    public static LocalText Peak { get; } = new("Busiest {0} · {1} orders", "الذروة {0} · عدد الطلبات {1}");
 
-    public static LocalText ChartTitle { get; } = new("Check-ins by hour · today", "الدخول حسب الساعة · اليوم");
-
-    public static LocalText Peak { get; } = new("Busiest {0} · {1} check-ins", "الذروة {0} · عدد الدخول {1}");
-
-    public static LocalText MonthTitle { get; } = new("Revenue this month", "إيراد هذا الشهر");
+    public static LocalText MonthTitle { get; } = new("Sales this month", "مبيعات هذا الشهر");
 
     public static LocalText MonthRange { get; } = new("{0} to {1}", "من {0} إلى {1}");
 
-    public static LocalText Memberships { get; } = new("Memberships", "الاشتراكات");
+    public static LocalText Paid { get; } = new("Paid", "مدفوع");
 
-    public static LocalText PrivateTraining { get; } = new("Private training", "التدريب الخاص");
+    public static LocalText OnAccount { get; } = new("On account", "على الحساب");
 
-    public static LocalText Cafeteria { get; } = new("Cafeteria", "الكافتيريا");
+    public static LocalText Refunds { get; } = new("Refunds", "مرتجعات");
 
-    public static LocalText ExpiringTitle { get; } = new("Expiring in the next {0}", "تنتهي خلال {0}");
+    public static LocalText BoxesTitle { get; } = new("Cash boxes now", "الصناديق الآن");
 
-    public static LocalText Member { get; } = new("Member", "المشترك");
+    public static LocalText BoxCount { get; } = new("{0} boxes", "عدد الصناديق {0}");
 
-    public static LocalText Phone { get; } = new("Phone", "الهاتف");
+    public static LocalText Box { get; } = new("Box", "الصندوق");
 
-    public static LocalText Ends { get; } = new("Ends", "ينتهي في");
+    public static LocalText Holder { get; } = new("Held by", "بعهدة");
 
-    public static LocalText TimeLeft { get; } = new("Time left", "المتبقي");
+    public static LocalText Dollars { get; } = new("Dollars", "دولار");
 
-    public static LocalText NoneExpiring { get; } = new("Nobody expires soon", "لا أحد ينتهي اشتراكه قريبًا");
+    public static LocalText Pounds { get; } = new("Pounds", "ليرة");
 
-    public static LocalText NoneExpiringText { get; } = new("Members whose subscription ends soon show up here.", "يظهر هنا المشتركون الذين يقترب انتهاء اشتراكهم.");
+    public static LocalText NoBoxes { get; } = new("No cash boxes to show", "لا توجد صناديق للعرض");
+
+    public static LocalText NoBoxesText { get; } = new("The boxes and what they hold show up here.", "تظهر هنا الصناديق وما فيها.");
 
     public static LocalText LowStock { get; } = new("Low stock", "مخزون منخفض");
 
@@ -89,9 +87,7 @@ public static class DashboardText
 
     // Luxe dashboard (2026-12-05)
 
-    public static LocalText RevenueSplitLine { get; } = new("Subscriptions {0} · Cafeteria {1}", "الاشتراكات {0} · الكافتيريا {1}");
-
-    public static LocalText DailyTitle { get; } = new("Daily revenue · last 30 days", "الإيراد اليومي · آخر 30 يومًا");
+    public static LocalText DailyTitle { get; } = new("Daily sales · last 30 days", "المبيعات اليومية · آخر 30 يومًا");
 
     public static LocalText DailySubUsd { get; } = new("{0} to {1} · in dollars", "من {0} إلى {1} · بالدولار");
 
@@ -109,7 +105,7 @@ public static class DashboardText
 
     public static LocalText Live { get; } = new("Live", "مباشر");
 
-    public static LocalText StaffNowSub { get; } = new("From the attendance kiosk (fingerprint, card)", "حسب جهاز الدوام (البصمة والبطاقة)");
+    public static LocalText StaffNowSub { get; } = new("From the staff sign-in", "حسب تسجيل دوام الموظفين");
 
     public static LocalText InNow { get; } = new("In now", "موجود الآن");
 
@@ -136,15 +132,16 @@ public partial class DashboardPage : PageView
     private readonly DispatcherTimer everyMinute;
     private readonly ObservableCollection<StaffRow> staffRows = [];
     private DashboardDto? dashboard;
-    private SettingsDto? settings;
     private BackupStatusDto? backup;
     private IReadOnlyList<AlertDto> alerts = [];
-    private (decimal Memberships, decimal Private, decimal Cafeteria, DateOnly From, DateOnly To)? month;
+    private (decimal Paid, decimal OnAccount, decimal Refunds, decimal Total, DateOnly From, DateOnly To)? month;
     private IReadOnlyList<DayRevenue> daily = [];
+    private IReadOnlyList<SaleSummaryDto> orders = [];
+    private IReadOnlyList<CashBoxDto> boxes = [];
     private IReadOnlyList<AttendanceDayDto>? staffDays;
     private Dictionary<int, StaffDto> staff = [];
     private Dictionary<int, PositionDto> positions = [];
-    private (int CheckIns, int Active, int Expiring, int Expired, decimal Revenue)? shownKpis;
+    private (int Orders, decimal Boxes, int Low, int Present, decimal Sales)? shownKpis;
     private bool loading;
 
     public DashboardPage(PageContext context)
@@ -152,19 +149,20 @@ public partial class DashboardPage : PageView
     {
         InitializeComponent();
         StaffList.ItemsSource = staffRows;
-        foreach (var number in new[] { CheckInsValue, ActiveValue, ExpiringValue, ExpiredValue, HoursTotal, StaffCount })
+        foreach (var number in new[] { OrdersValue, LowValue, PresentValue, HoursTotal, StaffCount })
         {
             number.Format = value => NumberText.Format((long)Math.Round(value));
         }
 
         // The money counts after the tiles have risen; the month's parts one after another.
+        BoxesValue.CountDelay = 360;
         RevenueValue.CountDelay = 540;
         MonthTotal.CountDelay = 700;
         MonthTotal.CountDuration = 1100;
-        MonthMemberships.CountDelay = 900;
-        MonthPrivate.CountDelay = 990;
-        MonthCafeteria.CountDelay = 1080;
-        foreach (var part in new[] { MonthMemberships, MonthPrivate, MonthCafeteria })
+        MonthPaid.CountDelay = 900;
+        MonthOnAccount.CountDelay = 990;
+        MonthRefunds.CountDelay = 1080;
+        foreach (var part in new[] { MonthPaid, MonthOnAccount, MonthRefunds })
         {
             part.CountDuration = 700;
         }
@@ -225,23 +223,33 @@ public partial class DashboardPage : PageView
     private async Task LoadAsync(bool animate, CancellationToken ct)
     {
         dashboard = await Context.Api.GetDashboardAsync(ct).ConfigureAwait(true);
-        settings = await Context.Api.GetSettingsAsync(ct).ConfigureAwait(true);
         var today = dashboard.Date;
         var first = new DateOnly(today.Year, today.Month, 1);
-        var subscriptions = await Context.Api.GetSubscriptionReportAsync(first, today, ct).ConfigureAwait(true);
         var sales = await Context.Api.GetSalesReportAsync(first, today, ct).ConfigureAwait(true);
-        month = (
-            subscriptions.ByPlan.Where(r => r.Kind == SubscriptionKind.Membership).Sum(r => r.Total) - (subscriptions.Refunds - subscriptions.PrivateTrainingRefunds),
-            subscriptions.ByPlan.Where(r => r.Kind == SubscriptionKind.PrivateTraining).Sum(r => r.Total) - subscriptions.PrivateTrainingRefunds,
-            sales.NetTotal,
-            first,
-            today);
+        month = (sales.Total - sales.OnAccountTotal, sales.OnAccountTotal, sales.Refunds, sales.NetTotal, first, today);
 
-        // The last 30 days: the subscription and sales reports by day (memberships, private training and cafeteria).
+        // The last 30 days: the sales report by day, less the refunds.
         var from = today.AddDays(-(DashboardSeries.RevenueDays - 1));
-        var subscriptionDays = await Context.Api.GetSubscriptionReportAsync(from, today, ct).ConfigureAwait(true);
         var salesDays = await Context.Api.GetSalesReportAsync(from, today, ct).ConfigureAwait(true);
-        daily = DashboardSeries.DailyRevenue(today, DashboardSeries.RevenueDays, subscriptionDays.ByDay, salesDays.ByDay, [.. subscriptionDays.RefundsByDay ?? [], .. salesDays.RefundsByDay ?? []]);
+        daily = DashboardSeries.DailyRevenue(today, DashboardSeries.RevenueDays, [], salesDays.ByDay, salesDays.RefundsByDay ?? []);
+
+        try
+        {
+            orders = await Context.Api.GetSalesAsync(today, today, ct: ct).ConfigureAwait(true);
+        }
+        catch (GymApiException)
+        {
+            orders = []; // this account may not see the orders: the tile shows 0
+        }
+
+        try
+        {
+            boxes = (await Context.Api.GetCashBoxesAsync(ct: ct).ConfigureAwait(true)).Where(b => b.IsActive && !b.BalanceHidden).ToList();
+        }
+        catch (GymApiException)
+        {
+            boxes = []; // this account may not see the boxes
+        }
 
         try
         {
@@ -409,50 +417,55 @@ public partial class DashboardPage : PageView
         }
 
         var language = Context.Language;
-        var threshold = settings?.ExpiringSoonDays ?? 3;
 
-        // Tiles: people let in today (a member who came back counts once); the repeat entries on a second line.
-        CheckInsValue.Value = d.CheckInsToday;
-        var peak = d.CheckInsByHour.Where(h => h.Count > 0).OrderByDescending(h => h.Count).ThenBy(h => h.Hour).FirstOrDefault();
-        CheckInsSub.Text = peak is null ? DashboardText.NoCheckInsYet.For(language) : DashboardText.BusiestHour.Format(language, HourText(peak.Hour));
-        if (d.RepeatEntriesToday > 0)
+        // Tiles: today's orders, the money in the boxes, the items to buy or bake, who is in, and today's sales.
+        OrdersValue.Value = orders.Count;
+        var byHour = orders.GroupBy(o => o.At.ToLocalTime().Hour).Select(g => new HourCount(g.Key, g.Count())).ToList();
+        var peak = byHour.OrderByDescending(h => h.Count).ThenBy(h => h.Hour).FirstOrDefault();
+        OrdersSub.Text = peak is null ? DashboardText.NoOrdersYet.For(language) : DashboardText.BusiestHour.Format(language, HourText(peak.Hour));
+
+        // The boxes hold two currencies: the shop's own large, the other below it.
+        var inBoxes = boxes.Aggregate(CurrencyAmounts.Zero, (sum, box) => sum.Plus(box.Balance));
+        var second = d.Currency == Currency.Syp ? Currency.Usd : Currency.Syp;
+        BoxesValue.Currency = d.Currency;
+        BoxesValue.Amount = inBoxes.In(d.Currency);
+        BoxesSub.Text = BidiText.FixNumbers(
+            DashboardText.BoxesLine.Format(language, Money.Format(second, inBoxes.In(second), language), NumberText.Format(boxes.Count)), language);
+        LowValue.Value = d.LowStock.Count;
+        LowSub.Text = (d.LowStock.Count == 0 ? DashboardText.StockOk : DashboardText.BelowMinimum).For(language);
+        var board = AttendanceLogic.Today(staffDays ?? [], [], d.Date);
+        PresentValue.Value = board.InNow.Count;
+        PresentSub.Text = board.NotArrived.Count == 0
+            ? DashboardText.AllIn.For(language)
+            : DashboardText.NotYetIn.Format(language, NumberText.Format(board.NotArrived.Count));
+        if (ShopParts.ShowsGym)
         {
-            CheckInsSub.Text += " · " + DashboardText.RepeatEntries.Format(language, NumberText.Format(d.RepeatEntriesToday));
+            UnpaidVisits.Show(Context, d.AttendingUnpaid);
         }
 
-        ActiveValue.Value = d.ActiveMembers;
-        ActiveSub.Text = DashboardText.OfWithSubscription.Format(language, NumberText.Format(d.ActiveMembers + d.ExpiringSoonMembers + d.ExpiredMembers));
-        ExpiringValue.Value = d.ExpiringSoonMembers;
-        ExpiringSub.Text = DashboardText.WithinDays.Format(language, AdminText.Days(threshold, language));
-        ExpiredValue.Value = d.ExpiredMembers;
-        UnpaidVisits.Show(Context, d.AttendingUnpaid);
-
-        // Money in the gym's input currency (the server converts payments recorded before a currency change).
+        // Money in the shop's input currency (the server converts sales recorded before a currency change).
         RevenueValue.Currency = d.Currency;
-        RevenueValue.Amount = d.RevenueTotal;
-        RevenueSyp.Amount = d.RevenueTotal;
-        RevenueSub.Text = DashboardText.RevenueSplitLine.Format(
-            language, Money.Format(d.Currency, d.RevenueSubscriptions + d.RevenuePrivateTraining, language), Money.Format(d.Currency, d.RevenueCafeteria, language));
-        GlowChangedTiles(d, animate);
+        RevenueValue.Amount = d.RevenueCafeteria;
+        RevenueSyp.Amount = d.RevenueCafeteria;
+        RevenueSub.Text = orders.Count == 0
+            ? DashboardText.NoOrdersYet.For(language)
+            : DashboardText.AverageOrder.Format(language, Money.Format(d.Currency, CurrencyRules.Round(d.RevenueCafeteria / orders.Count, d.Currency), language));
+        GlowChangedTiles((orders.Count, inBoxes.In(d.Currency), d.LowStock.Count, board.InNow.Count, d.RevenueCafeteria), animate);
 
         ShowDaily(d.Currency, language, animate);
-        ShowHours(d, peak, language, animate);
+        ShowHours(byHour, peak, language, animate);
         ShowMonth(d.Currency, language, animate);
         ShowStaff(d.Date, language, animate);
 
-        // Expiring soon
-        ExpiringTitle.Text = DashboardText.ExpiringTitle.Format(language, AdminText.Days(threshold, language));
-        ExpiringCount.Text = AdminText.MemberCount(d.ExpiringSoonMembers, language);
-        var expiring = d.ExpiringSoon.Select(s => new ExpiringRow(
-            s.FullName,
-            BidiText.HasRtl(s.FullName) ? FlowDirection.RightToLeft : FlowDirection.LeftToRight,
-            s.MemberNoText,
-            PhoneText.Format(s.Phone),
-            s.Membership is { } ms ? DateText.ShortDate(ms.EndDate, language) : "",
-            s.Membership is { } left ? AdminText.Days(left.DaysLeft, language) : "")).ToList();
-        ExpiringGrid.ItemsSource = expiring;
-        ExpiringGrid.Visibility = expiring.Count == 0 ? Visibility.Collapsed : Visibility.Visible;
-        ExpiringEmpty.Visibility = expiring.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
+        // The cash boxes and what each one holds
+        BoxesCount.Text = boxes.Count == 0 ? "" : DashboardText.BoxCount.Format(language, NumberText.Format(boxes.Count));
+        BoxesGrid.ItemsSource = boxes.Select(b => new BoxRow(
+            HrFormat.Name(b.NameEn, b.NameAr, language),
+            b.OpenShiftStaff ?? b.HolderName ?? AdminText.Dash.For(language),
+            Money.Format(Currency.Usd, b.Balance.Usd, language),
+            Money.Format(Currency.Syp, b.Balance.Syp, language))).ToList();
+        BoxesGrid.Visibility = boxes.Count == 0 ? Visibility.Collapsed : Visibility.Visible;
+        BoxesEmpty.Visibility = boxes.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
 
         // Low stock
         var low = d.LowStock.OrderBy(l => l.MinStock == 0 ? 1 : (double)(l.Stock / l.MinStock)).ThenBy(l => l.NameEn, StringComparer.OrdinalIgnoreCase)
@@ -473,27 +486,28 @@ public partial class DashboardPage : PageView
     }
 
     /// <summary>On show the numbers count up from 0; on a live refresh a tile whose number changed glows for a moment.</summary>
-    private void GlowChangedTiles(DashboardDto d, bool animate)
+    private void GlowChangedTiles((int Orders, decimal Boxes, int Low, int Present, decimal Sales) now, bool animate)
     {
         if (animate)
         {
-            foreach (var number in new[] { CheckInsValue, ActiveValue, ExpiringValue, ExpiredValue })
+            foreach (var number in new[] { OrdersValue, LowValue, PresentValue })
             {
                 number.Replay();
             }
 
+            BoxesValue.Replay();
             RevenueValue.Replay();
         }
         else if (shownKpis is { } before)
         {
-            Glow(CheckInsGlow, before.CheckIns != d.CheckInsToday);
-            Glow(ActiveGlow, before.Active != d.ActiveMembers);
-            Glow(ExpiringGlow, before.Expiring != d.ExpiringSoonMembers);
-            Glow(ExpiredGlow, before.Expired != d.ExpiredMembers);
-            Glow(RevenueGlow, before.Revenue != d.RevenueTotal);
+            Glow(OrdersGlow, before.Orders != now.Orders);
+            Glow(BoxesGlow, before.Boxes != now.Boxes);
+            Glow(LowGlow, before.Low != now.Low);
+            Glow(PresentGlow, before.Present != now.Present);
+            Glow(RevenueGlow, before.Sales != now.Sales);
         }
 
-        shownKpis = (d.CheckInsToday, d.ActiveMembers, d.ExpiringSoonMembers, d.ExpiredMembers, d.RevenueTotal);
+        shownKpis = now;
 
         static void Glow(UIElement glow, bool changed)
         {
@@ -524,14 +538,14 @@ public partial class DashboardPage : PageView
         }
     }
 
-    /// <summary>Check-ins by hour: the bars, the busiest hour and the day's total.</summary>
-    private void ShowHours(DashboardDto d, HourCount? peak, AppLanguage language, bool animate)
+    /// <summary>Orders by hour: the bars, the busiest hour and the day's total.</summary>
+    private void ShowHours(IReadOnlyList<HourCount> byHour, HourCount? peak, AppLanguage language, bool animate)
     {
-        HourBars.SetData(DashboardSeries.Hours(d.CheckInsByHour));
+        HourBars.SetData(DashboardSeries.Hours(byHour));
         PeakText.Text = peak is null
-            ? DashboardText.NoCheckInsYet.For(language)
+            ? DashboardText.NoOrdersYet.For(language)
             : DashboardText.Peak.Format(language, HourText(peak.Hour), NumberText.Format(peak.Count));
-        HoursTotal.Value = d.CheckInsToday;
+        HoursTotal.Value = orders.Count;
         if (animate)
         {
             HourBars.Animate(600);
@@ -548,16 +562,16 @@ public partial class DashboardPage : PageView
         }
 
         MonthRange.Text = DashboardText.MonthRange.Format(language, DateText.ShortDate(m.From, language), DateText.ShortDate(m.To, language));
-        var total = m.Memberships + m.Private + m.Cafeteria;
-        var largest = Math.Max(m.Memberships, Math.Max(m.Private, m.Cafeteria));
+        var total = m.Total;
+        var largest = Math.Max(m.Paid, Math.Max(m.OnAccount, m.Refunds));
         MonthTotal.Currency = currency;
         MonthTotal.Amount = total;
         MonthSyp.Amount = total;
         var parts = new (Gym.UI.Controls.MoneyText Amount, decimal Value, System.Windows.Controls.ColumnDefinition Share, System.Windows.Controls.ColumnDefinition Remainder, UIElement Bar)[]
         {
-            (MonthMemberships, m.Memberships, MembershipsShare, MembershipsRest, MembershipsBar),
-            (MonthPrivate, m.Private, PrivateShare, PrivateRest, PrivateBar),
-            (MonthCafeteria, m.Cafeteria, CafeteriaShare, CafeteriaRest, CafeteriaBar),
+            (MonthPaid, m.Paid, PaidShare, PaidRest, PaidBar),
+            (MonthOnAccount, m.OnAccount, OnAccountShare, OnAccountRest, OnAccountBar),
+            (MonthRefunds, m.Refunds, RefundsShare, RefundsRest, RefundsBar),
         };
         for (var i = 0; i < parts.Length; i++)
         {
@@ -741,8 +755,6 @@ public partial class DashboardPage : PageView
         var live = Context.Live;
         if (on)
         {
-            live.CheckInRecorded += OnCheckIn;
-            live.MemberChanged += OnMemberChanged;
             live.SaleCompleted += OnSale;
             live.StockChanged += OnStock;
             live.ProductChanged += OnProduct;
@@ -752,8 +764,6 @@ public partial class DashboardPage : PageView
         }
         else
         {
-            live.CheckInRecorded -= OnCheckIn;
-            live.MemberChanged -= OnMemberChanged;
             live.SaleCompleted -= OnSale;
             live.StockChanged -= OnStock;
             live.ProductChanged -= OnProduct;
@@ -762,10 +772,6 @@ public partial class DashboardPage : PageView
             live.StaffPunched -= OnStaffPunched;
         }
     }
-
-    private void OnCheckIn(CheckInResultDto e) => RefreshSoon();
-
-    private void OnMemberChanged(MemberChangedEvent e) => RefreshSoon();
 
     private void OnSale(SaleCompletedEvent e) => RefreshSoon();
 
@@ -847,7 +853,7 @@ public partial class DashboardPage : PageView
         }
     }
 
-    public sealed record ExpiringRow(string Name, FlowDirection NameDirection, string Number, string Phone, string Ends, string Left);
+    public sealed record BoxRow(string Name, string Holder, string Usd, string Syp);
 
     public sealed record LowRow(string Name, string Detail, GridLength Share, GridLength Rest, Brush Brush, Brush SoftBrush);
 }

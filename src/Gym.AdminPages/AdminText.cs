@@ -19,7 +19,7 @@ public static class AdminText
 
     public static LocalText Plans { get; } = new("Plans & prices", "الخطط والأسعار");
 
-    public static LocalText CafeteriaItems { get; } = new("Cafeteria items", "أصناف الكافتيريا");
+    public static LocalText CafeteriaItems { get; } = new("Shop items", "أصناف المحل");
 
     public static LocalText Staff { get; } = new("Staff & ratings", "الموظفون والتقييمات");
 

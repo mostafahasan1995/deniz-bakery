@@ -1,8 +1,8 @@
 <!--
     The admin dashboard (luxe design, owner-approved 2026-12-05, still 04): the station alerts and backup warnings when
     needed, five glass tiles of today's numbers that count up (the money tile in gold), the daily revenue of the last 30
-    days drawn in as a gold line, this month's revenue with its three parts, the staff in now (live), check-ins by hour
-    as bars that grow, members expiring soon and low stock. It refreshes on the live events (check-ins, members, sales,
+    days drawn in as a gold line, this month's sales with their three parts, the staff in now (live), the orders by hour
+    as bars that grow, the cash boxes and low stock. It refreshes on the live events (sales,
     stock, settings, staff punches) and once a minute: numbers count from the old value to the new one and a tile that
     changed glows for a moment.
 -->
@@ -122,7 +122,7 @@
         </Grid.RowDefinitions>
 
         <StackPanel Grid.Row="0">
-            <!-- Alerts from the stations (local-first sync: two renewals, edits on two PCs, stock below zero, refused changes) -->
+            <!-- Alerts from the stations (local-first sync: stock below zero, refused changes) -->
             <Border x:Name="AlertsBanner" Visibility="Collapsed" CornerRadius="18" BorderThickness="1" Padding="16,10" Margin="0,0,0,14"
                     Background="{DynamicResource Brush.BadSoft}" BorderBrush="{DynamicResource Brush.BadLine}">
                 <DockPanel>
@@ -152,7 +152,7 @@
                 </DockPanel>
             </Border>
 
-            <!-- Members who come after their membership ended and did not renew ("Show the list") -->
+            <!-- Hidden gym part (ShopParts): members who come after their membership ended -->
             <pages:UnpaidVisitsCard x:Name="UnpaidVisits" />
 
             <!-- H3: staff contracts expiring or expired without a renewal (a notice; "Open contracts") -->
@@ -163,61 +163,64 @@
         <controls:ResponsiveColumns Grid.Row="1" Columns="5" MinColumnWidth="140" Gap="14" RowGap="14">
             <Border Style="{StaticResource KpiTile}" ui:Motion.Rise="True" ui:Motion.Delay="120">
                 <Grid>
-                    <Border x:Name="CheckInsGlow" Style="{StaticResource KpiGlow}" />
+                    <Border x:Name="OrdersGlow" Style="{StaticResource KpiGlow}" />
                     <StackPanel>
                         <DockPanel>
                             <Border Style="{StaticResource KpiIcon}" Background="{DynamicResource Brush.AccentSoft}" BorderBrush="{DynamicResource Brush.AccentLine}">
-                                <controls:Icon Data="{x:Static ui:UiIcons.Scan}" Size="17" Foreground="{DynamicResource Brush.Accent}" HorizontalAlignment="Center" VerticalAlignment="Center" />
+                                <controls:Icon Data="{x:Static ui:UiIcons.Receipt}" Size="17" Foreground="{DynamicResource Brush.Accent}" HorizontalAlignment="Center" VerticalAlignment="Center" />
                             </Border>
-                            <TextBlock Style="{StaticResource KpiLabel}" Text="{ui:Loc {x:Static pages:DashboardText.CheckInsToday}}" />
+                            <TextBlock Style="{StaticResource KpiLabel}" Text="{ui:Loc {x:Static pages:DashboardText.OrdersToday}}" />
                         </DockPanel>
-                        <controls:CountUpText x:Name="CheckInsValue" Style="{StaticResource KpiValue}" />
-                        <TextBlock x:Name="CheckInsSub" Style="{StaticResource KpiSub}" />
+                        <controls:CountUpText x:Name="OrdersValue" Style="{StaticResource KpiValue}" />
+                        <TextBlock x:Name="OrdersSub" Style="{StaticResource KpiSub}" />
                     </StackPanel>
                 </Grid>
             </Border>
             <Border Style="{StaticResource KpiTile}" ui:Motion.Rise="True" ui:Motion.Delay="180">
                 <Grid>
-                    <Border x:Name="ActiveGlow" Style="{StaticResource KpiGlow}" />
+                    <Border x:Name="BoxesGlow" Style="{StaticResource KpiGlow}" />
                     <StackPanel>
                         <DockPanel>
                             <Border Style="{StaticResource KpiIcon}" Background="{DynamicResource Brush.AccentSoft}" BorderBrush="{DynamicResource Brush.AccentLine}">
-                                <controls:Icon Data="{x:Static ui:UiIcons.Users}" Size="17" Foreground="{DynamicResource Brush.Accent}" HorizontalAlignment="Center" VerticalAlignment="Center" />
+                                <controls:Icon Data="{x:Static pages:AccountingIcons.Safe}" Size="17" Foreground="{DynamicResource Brush.Accent}" HorizontalAlignment="Center" VerticalAlignment="Center" />
                             </Border>
-                            <TextBlock Style="{StaticResource KpiLabel}" Text="{ui:Loc {x:Static pages:DashboardText.ActiveMembers}}" />
+                            <TextBlock Style="{StaticResource KpiLabel}" Text="{ui:Loc {x:Static pages:DashboardText.BoxesTotal}}" />
                         </DockPanel>
-                        <controls:CountUpText x:Name="ActiveValue" Style="{StaticResource KpiValue}" />
-                        <TextBlock x:Name="ActiveSub" Style="{StaticResource KpiSub}" />
+                        <!-- Shrinks to fit a narrow tile instead of being cut. -->
+                        <Viewbox Stretch="Uniform" StretchDirection="DownOnly" HorizontalAlignment="Left" Margin="0,4,0,0">
+                            <controls:MoneyText x:Name="BoxesValue" FontSize="40" FontWeight="Medium" CountsUp="True" Foreground="{DynamicResource Brush.Text}" />
+                        </Viewbox>
+                        <TextBlock x:Name="BoxesSub" Style="{StaticResource KpiSub}" />
                     </StackPanel>
                 </Grid>
             </Border>
             <Border Style="{StaticResource KpiTile}" ui:Motion.Rise="True" ui:Motion.Delay="240">
                 <Grid>
-                    <Border x:Name="ExpiringGlow" Style="{StaticResource KpiGlow}" Background="{DynamicResource Brush.WarningGlow}" />
+                    <Border x:Name="LowGlow" Style="{StaticResource KpiGlow}" Background="{DynamicResource Brush.WarningGlow}" />
                     <StackPanel>
                         <DockPanel>
                             <Border Style="{StaticResource KpiIcon}" Background="{DynamicResource Brush.WarningSoft}" BorderBrush="{DynamicResource Brush.WarningLine}">
-                                <controls:Icon Data="{x:Static ui:UiIcons.Clock}" Size="17" Foreground="{DynamicResource Brush.Warning}" HorizontalAlignment="Center" VerticalAlignment="Center" />
+                                <controls:Icon Data="{x:Static ui:UiIcons.Box}" Size="17" Foreground="{DynamicResource Brush.Warning}" HorizontalAlignment="Center" VerticalAlignment="Center" />
                             </Border>
-                            <TextBlock Style="{StaticResource KpiLabel}" Text="{ui:Loc {x:Static pages:DashboardText.ExpiringSoon}}" />
+                            <TextBlock Style="{StaticResource KpiLabel}" Text="{ui:Loc {x:Static pages:DashboardText.LowStock}}" />
                         </DockPanel>
-                        <controls:CountUpText x:Name="ExpiringValue" Style="{StaticResource KpiValue}" />
-                        <TextBlock x:Name="ExpiringSub" Style="{StaticResource KpiSub}" Foreground="{DynamicResource Brush.Warning}" />
+                        <controls:CountUpText x:Name="LowValue" Style="{StaticResource KpiValue}" />
+                        <TextBlock x:Name="LowSub" Style="{StaticResource KpiSub}" Foreground="{DynamicResource Brush.Warning}" />
                     </StackPanel>
                 </Grid>
             </Border>
             <Border Style="{StaticResource KpiTile}" ui:Motion.Rise="True" ui:Motion.Delay="300">
                 <Grid>
-                    <Border x:Name="ExpiredGlow" Style="{StaticResource KpiGlow}" Background="{DynamicResource Brush.BadGlow}" />
+                    <Border x:Name="PresentGlow" Style="{StaticResource KpiGlow}" />
                     <StackPanel>
                         <DockPanel>
-                            <Border Style="{StaticResource KpiIcon}" Background="{DynamicResource Brush.BadSoft}" BorderBrush="{DynamicResource Brush.BadLine}">
-                                <controls:Icon Data="{x:Static ui:UiIcons.Close}" Size="17" Foreground="{DynamicResource Brush.Bad}" HorizontalAlignment="Center" VerticalAlignment="Center" />
+                            <Border Style="{StaticResource KpiIcon}" Background="{DynamicResource Brush.GoodSoft}" BorderBrush="{DynamicResource Brush.GoodLine}">
+                                <controls:Icon Data="{x:Static ui:UiIcons.Staff}" Size="17" Foreground="{DynamicResource Brush.Good}" HorizontalAlignment="Center" VerticalAlignment="Center" />
                             </Border>
-                            <TextBlock Style="{StaticResource KpiLabel}" Text="{ui:Loc {x:Static pages:DashboardText.Expired}}" />
+                            <TextBlock Style="{StaticResource KpiLabel}" Text="{ui:Loc {x:Static pages:DashboardText.StaffNowTitle}}" />
                         </DockPanel>
-                        <controls:CountUpText x:Name="ExpiredValue" Style="{StaticResource KpiValue}" />
-                        <TextBlock Style="{StaticResource KpiSub}" Foreground="{DynamicResource Brush.Bad}" Text="{ui:Loc {x:Static pages:DashboardText.NotRenewed}}" />
+                        <controls:CountUpText x:Name="PresentValue" Style="{StaticResource KpiValue}" />
+                        <TextBlock x:Name="PresentSub" Style="{StaticResource KpiSub}" />
                     </StackPanel>
                 </Grid>
             </Border>
@@ -230,7 +233,7 @@
                             <Border Style="{StaticResource KpiIcon}" Background="{DynamicResource Brush.GoldSoft}" BorderBrush="{DynamicResource Brush.GoldLine}">
                                 <controls:Icon Data="{x:Static ui:UiIcons.Cash}" Size="17" Foreground="{DynamicResource Brush.Gold}" HorizontalAlignment="Center" VerticalAlignment="Center" />
                             </Border>
-                            <TextBlock Style="{StaticResource KpiLabel}" Text="{ui:Loc {x:Static pages:DashboardText.RevenueToday}}" />
+                            <TextBlock Style="{StaticResource KpiLabel}" Text="{ui:Loc {x:Static pages:DashboardText.SalesToday}}" />
                         </DockPanel>
                         <!-- Shrinks to fit a narrow tile instead of being cut. -->
                         <Viewbox Stretch="Uniform" StretchDirection="DownOnly" HorizontalAlignment="Left" Margin="0,4,0,0">
@@ -243,7 +246,7 @@
             </Border>
         </controls:ResponsiveColumns>
 
-        <!-- The charts and this month: the daily revenue and the check-ins by hour at the start, this month and the staff at the end. -->
+        <!-- The charts and this month: the daily sales and the orders by hour at the start, this month and the staff at the end. -->
         <Grid Grid.Row="3">
             <Grid.ColumnDefinitions>
                 <ColumnDefinition Width="*" />
@@ -283,7 +286,7 @@
                     </DockPanel>
                 </Border>
 
-                <!-- Check-ins by hour, today: the bars grow one after another, the busiest hour is lit. -->
+                <!-- Orders by hour, today: the bars grow one after another, the busiest hour is lit. -->
                 <Border Grid.Row="2" Style="{StaticResource Panel}" ui:Motion.Rise="True" ui:Motion.Delay="520">
                     <DockPanel>
                         <controls:SplitRow DockPanel.Dock="Top" Gap="10" RowGap="8">
@@ -329,45 +332,45 @@
                                 <ColumnDefinition Width="*" />
                             </Grid.ColumnDefinitions>
                             <StackPanel Grid.Column="0">
-                                <TextBlock Style="{DynamicResource Text.Caption}" Text="{ui:Loc {x:Static pages:DashboardText.Memberships}}" />
+                                <TextBlock Style="{DynamicResource Text.Caption}" Text="{ui:Loc {x:Static pages:DashboardText.Paid}}" />
                                 <Viewbox Stretch="Uniform" StretchDirection="DownOnly" HorizontalAlignment="Left">
-                                    <controls:MoneyText x:Name="MonthMemberships" FontSize="16" CountsUp="True" Foreground="{DynamicResource Brush.Text}" />
+                                    <controls:MoneyText x:Name="MonthPaid" FontSize="16" CountsUp="True" Foreground="{DynamicResource Brush.Text}" />
                                 </Viewbox>
                                 <Grid Margin="0,6,0,0">
                                     <Grid.ColumnDefinitions>
-                                        <ColumnDefinition x:Name="MembershipsShare" Width="0*" />
-                                        <ColumnDefinition x:Name="MembershipsRest" Width="1*" />
+                                        <ColumnDefinition x:Name="PaidShare" Width="0*" />
+                                        <ColumnDefinition x:Name="PaidRest" Width="1*" />
                                     </Grid.ColumnDefinitions>
                                     <Border Grid.ColumnSpan="2" Style="{StaticResource ShareTrack}" />
-                                    <Border x:Name="MembershipsBar" Height="6" CornerRadius="3" RenderTransformOrigin="0,0.5" Background="{DynamicResource Brush.AccentGradient}" />
+                                    <Border x:Name="PaidBar" Height="6" CornerRadius="3" RenderTransformOrigin="0,0.5" Background="{DynamicResource Brush.GoldGradient}" />
                                 </Grid>
                             </StackPanel>
                             <StackPanel Grid.Column="2">
-                                <TextBlock Style="{DynamicResource Text.Caption}" Text="{ui:Loc {x:Static pages:DashboardText.PrivateTraining}}" />
+                                <TextBlock Style="{DynamicResource Text.Caption}" Text="{ui:Loc {x:Static pages:DashboardText.OnAccount}}" />
                                 <Viewbox Stretch="Uniform" StretchDirection="DownOnly" HorizontalAlignment="Left">
-                                    <controls:MoneyText x:Name="MonthPrivate" FontSize="16" CountsUp="True" Foreground="{DynamicResource Brush.Text}" />
+                                    <controls:MoneyText x:Name="MonthOnAccount" FontSize="16" CountsUp="True" Foreground="{DynamicResource Brush.Text}" />
                                 </Viewbox>
                                 <Grid Margin="0,6,0,0">
                                     <Grid.ColumnDefinitions>
-                                        <ColumnDefinition x:Name="PrivateShare" Width="0*" />
-                                        <ColumnDefinition x:Name="PrivateRest" Width="1*" />
+                                        <ColumnDefinition x:Name="OnAccountShare" Width="0*" />
+                                        <ColumnDefinition x:Name="OnAccountRest" Width="1*" />
                                     </Grid.ColumnDefinitions>
                                     <Border Grid.ColumnSpan="2" Style="{StaticResource ShareTrack}" />
-                                    <Border x:Name="PrivateBar" Height="6" CornerRadius="3" RenderTransformOrigin="0,0.5" Background="{DynamicResource Brush.TurquoiseFill}" />
+                                    <Border x:Name="OnAccountBar" Height="6" CornerRadius="3" RenderTransformOrigin="0,0.5" Background="{DynamicResource Brush.TurquoiseFill}" />
                                 </Grid>
                             </StackPanel>
                             <StackPanel Grid.Column="4">
-                                <TextBlock Style="{DynamicResource Text.Caption}" Text="{ui:Loc {x:Static pages:DashboardText.Cafeteria}}" />
+                                <TextBlock Style="{DynamicResource Text.Caption}" Text="{ui:Loc {x:Static pages:DashboardText.Refunds}}" />
                                 <Viewbox Stretch="Uniform" StretchDirection="DownOnly" HorizontalAlignment="Left">
-                                    <controls:MoneyText x:Name="MonthCafeteria" FontSize="16" CountsUp="True" Foreground="{DynamicResource Brush.Text}" />
+                                    <controls:MoneyText x:Name="MonthRefunds" FontSize="16" CountsUp="True" Foreground="{DynamicResource Brush.Text}" />
                                 </Viewbox>
                                 <Grid Margin="0,6,0,0">
                                     <Grid.ColumnDefinitions>
-                                        <ColumnDefinition x:Name="CafeteriaShare" Width="0*" />
-                                        <ColumnDefinition x:Name="CafeteriaRest" Width="1*" />
+                                        <ColumnDefinition x:Name="RefundsShare" Width="0*" />
+                                        <ColumnDefinition x:Name="RefundsRest" Width="1*" />
                                     </Grid.ColumnDefinitions>
                                     <Border Grid.ColumnSpan="2" Style="{StaticResource ShareTrack}" />
-                                    <Border x:Name="CafeteriaBar" Height="6" CornerRadius="3" RenderTransformOrigin="0,0.5" Background="{DynamicResource Brush.GoldGradient}" />
+                                    <Border x:Name="RefundsBar" Height="6" CornerRadius="3" RenderTransformOrigin="0,0.5" Background="{DynamicResource Brush.Warning}" />
                                 </Grid>
                             </StackPanel>
                         </Grid>
@@ -472,7 +475,7 @@
             </Grid>
         </Grid>
 
-        <!-- Expiring soon, and low stock -->
+        <!-- The cash boxes, and low stock -->
         <Grid Grid.Row="5">
             <Grid.ColumnDefinitions>
                 <ColumnDefinition Width="*" />
@@ -482,49 +485,45 @@
             <Border Style="{StaticResource Panel}" Padding="12,16,12,4">
                 <DockPanel>
                     <StackPanel DockPanel.Dock="Top" Orientation="Horizontal" Margin="10,0,8,6">
-                        <TextBlock x:Name="ExpiringTitle" Style="{StaticResource PanelTitle}" VerticalAlignment="Center" />
-                        <TextBlock x:Name="ExpiringCount" Style="{DynamicResource Text.Caption}" Margin="12,0,0,0" VerticalAlignment="Center" />
+                        <TextBlock Style="{StaticResource PanelTitle}" VerticalAlignment="Center" Text="{ui:Loc {x:Static pages:DashboardText.BoxesTitle}}" />
+                        <TextBlock x:Name="BoxesCount" Style="{DynamicResource Text.Caption}" Margin="12,0,0,0" VerticalAlignment="Center" />
                     </StackPanel>
                     <Grid>
-                        <DataGrid x:Name="ExpiringGrid" RowHeight="46">
+                        <DataGrid x:Name="BoxesGrid" RowHeight="46">
                             <DataGrid.Columns>
-                                <DataGridTemplateColumn Header="{ui:Loc {x:Static pages:DashboardText.Member}}" Width="2.2*" MinWidth="120">
+                                <DataGridTemplateColumn Header="{ui:Loc {x:Static pages:DashboardText.Box}}" Width="2*" MinWidth="120">
                                     <DataGridTemplateColumn.CellTemplate>
                                         <DataTemplate>
-                                            <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
-                                                <TextBlock Text="{Binding Name}" Style="{DynamicResource Text.Strong}" FontSize="14" FlowDirection="{Binding NameDirection}" />
-                                                <TextBlock Text="{Binding Number}" Style="{DynamicResource Text.Caption}" Margin="10,0,0,0" FlowDirection="LeftToRight" VerticalAlignment="Center" />
-                                            </StackPanel>
+                                            <TextBlock Text="{Binding Name}" Style="{DynamicResource Text.Strong}" FontSize="14" />
                                         </DataTemplate>
                                     </DataGridTemplateColumn.CellTemplate>
                                 </DataGridTemplateColumn>
-                                <DataGridTemplateColumn Header="{ui:Loc {x:Static pages:DashboardText.Phone}}" Width="1.5*" MinWidth="105">
+                                <DataGridTemplateColumn Header="{ui:Loc {x:Static pages:DashboardText.Holder}}" Width="1.6*" MinWidth="100">
                                     <DataGridTemplateColumn.CellTemplate>
                                         <DataTemplate>
-                                            <TextBlock Text="{Binding Phone}" Style="{DynamicResource Text.Body}" FontSize="14" Foreground="{DynamicResource Brush.TextTertiary}"
-                                                       FlowDirection="LeftToRight" HorizontalAlignment="Left" />
+                                            <TextBlock Text="{Binding Holder}" Style="{DynamicResource Text.Body}" FontSize="14" Foreground="{DynamicResource Brush.TextTertiary}" />
                                         </DataTemplate>
                                     </DataGridTemplateColumn.CellTemplate>
                                 </DataGridTemplateColumn>
-                                <DataGridTemplateColumn Header="{ui:Loc {x:Static pages:DashboardText.Ends}}" Width="1.7*" MinWidth="119">
+                                <DataGridTemplateColumn Header="{ui:Loc {x:Static pages:DashboardText.Dollars}}" Width="1.3*" MinWidth="92">
                                     <DataGridTemplateColumn.CellTemplate>
                                         <DataTemplate>
-                                            <TextBlock Text="{Binding Ends}" Style="{DynamicResource Text.Body}" FontSize="14" Foreground="{DynamicResource Brush.TextTertiary}" />
+                                            <TextBlock Text="{Binding Usd}" Style="{DynamicResource Text.Strong}" FontSize="14" />
                                         </DataTemplate>
                                     </DataGridTemplateColumn.CellTemplate>
                                 </DataGridTemplateColumn>
-                                <DataGridTemplateColumn Header="{ui:Loc {x:Static pages:DashboardText.TimeLeft}}" Width="1.3*" MinWidth="91">
+                                <DataGridTemplateColumn Header="{ui:Loc {x:Static pages:DashboardText.Pounds}}" Width="1.6*" MinWidth="124">
                                     <DataGridTemplateColumn.CellTemplate>
                                         <DataTemplate>
-                                            <controls:StatusPill Tone="Warning" Text="{Binding Left}" HorizontalAlignment="Left" />
+                                            <TextBlock Text="{Binding Syp}" Style="{DynamicResource Text.Strong}" FontSize="14" />
                                         </DataTemplate>
                                     </DataGridTemplateColumn.CellTemplate>
                                 </DataGridTemplateColumn>
                             </DataGrid.Columns>
                         </DataGrid>
-                        <controls:EmptyState x:Name="ExpiringEmpty" Visibility="Collapsed" Icon="{x:Static ui:UiIcons.Check}"
-                                             Title="{ui:Loc {x:Static pages:DashboardText.NoneExpiring}}"
-                                             Text="{ui:Loc {x:Static pages:DashboardText.NoneExpiringText}}" />
+                        <controls:EmptyState x:Name="BoxesEmpty" Visibility="Collapsed" Icon="{x:Static pages:AccountingIcons.Safe}"
+                                             Title="{ui:Loc {x:Static pages:DashboardText.NoBoxes}}"
+                                             Text="{ui:Loc {x:Static pages:DashboardText.NoBoxesText}}" />
                     </Grid>
                 </DockPanel>
             </Border>

@@ -20,6 +20,8 @@ public static class StaffText
 {
     public static LocalText ListTitle { get; } = new("Staff", "الموظفون");
 
+    public static LocalText CountStaff { get; } = new("Staff: {0}", "الموظفون: {0}");
+
     public static LocalText CountText { get; } = new("Staff: {0} · Club trainers: {1}", "الموظفون: {0} · مدربو النادي: {1}");
 
     public static LocalText AddStaff { get; } = new("Add staff", "إضافة موظف");
@@ -95,8 +97,8 @@ public static class StaffText
     public static LocalText RoleLabel { get; } = new("Role", "الصلاحية");
 
     public static LocalText RoleHint { get; } = new(
-        "Admin: everything. Reception: members and check-in. Cashier: cafeteria.",
-        "المسؤول: كل شيء. الاستقبال: المشتركون والدخول. الكاشير: الكافتيريا.");
+        "Admin: everything. Cashier: the Cashier app.",
+        "المسؤول: كل شيء. الكاشير: تطبيق الكاشير.");
 
     public static LocalText SignOutNote { get; } = new(
         "Changing the login, role, password or active state signs this person out on every PC.",
@@ -260,7 +262,7 @@ public partial class StaffPage : PageView
         }
 
         var showInactive = InactiveBox.IsChecked == true;
-        CountText.Text = StaffText.CountText.Format(
+        CountText.Text = (ShopParts.ShowsGym ? StaffText.CountText : StaffText.CountStaff).Format(
             language,
             employees.Count(e => e.Staff.IsActive),
             employees.Count(e => e.Staff.IsActive && e.Staff.Type == StaffType.ClubTrainer));
@@ -422,9 +424,9 @@ public partial class StaffPage : PageView
         FingerPill.Tone = employee.FingerprintCount > 0 ? PillTone.Info : PillTone.Neutral;
         FingerPill.Text = StaffHrText.FingerprintsCount.Format(language, NumberText.Format(employee.FingerprintCount));
 
-        var trainer = person.Type == StaffType.ClubTrainer;
+        var trainer = ShopParts.ShowsGym && person.Type == StaffType.ClubTrainer;
         RatingsSection.Visibility = trainer ? Visibility.Visible : Visibility.Collapsed;
-        NotTrainerText.Visibility = trainer ? Visibility.Collapsed : Visibility.Visible;
+        NotTrainerText.Visibility = trainer || !ShopParts.ShowsGym ? Visibility.Collapsed : Visibility.Visible;
         if (!trainer)
         {
             RatingsList.ItemsSource = null;

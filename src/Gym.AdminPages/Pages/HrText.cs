@@ -49,13 +49,13 @@ public static class HrText
 
     // Shifts and the schedule
 
-    public static LocalText GroupTrainers { get; } = new("Trainers (3 shifts)", "المدربون (3 ورديات)");
+    public static LocalText GroupTrainers { get; } = new("Workshop", "المعمل");
 
-    public static LocalText GroupStaff { get; } = new("Other staff (2 shifts)", "باقي الموظفين (ورديتان)");
+    public static LocalText GroupStaff { get; } = new("Hall", "الصالة");
 
-    public static LocalText GroupTrainersShort { get; } = new("Trainers", "المدربون");
+    public static LocalText GroupTrainersShort { get; } = new("Workshop", "المعمل");
 
-    public static LocalText GroupStaffShort { get; } = new("Other staff", "باقي الموظفين");
+    public static LocalText GroupStaffShort { get; } = new("Hall", "الصالة");
 
     public static LocalText DayOff { get; } = new("Day off", "عطلة");
 
@@ -243,7 +243,7 @@ public static class HrText
 
     public static LocalText GroupName(ShiftGroup group) => group == ShiftGroup.Trainers ? GroupTrainers : GroupStaff;
 
-    /// <summary>"Trainers" / "Other staff" (captions in tables).</summary>
+    /// <summary>"Workshop" / "Hall" (captions in tables).</summary>
     public static LocalText GroupShort(ShiftGroup group) => group == ShiftGroup.Trainers ? GroupTrainersShort : GroupStaffShort;
 
     public static LocalText LeaveName(LeaveType type) => type switch
@@ -294,7 +294,7 @@ public static class HrErrors
         "Check the salary, the monthly hours, the overtime multiplier and the leave days.",
         "تحقّق من الراتب وساعات الشهر ومعامل الإضافي وأيام الإجازة.");
 
-    public static LocalText InvalidGymHours { get; } = new("The gym must open before it closes.", "يجب أن يفتح النادي قبل أن يغلق.");
+    public static LocalText InvalidGymHours { get; } = new("The shop must open before it closes.", "يجب أن يفتح المحل قبل أن يغلق.");
 
     public static LocalText InvalidTime { get; } = new("The end must be after the start.", "يجب أن تكون النهاية بعد البداية.");
 

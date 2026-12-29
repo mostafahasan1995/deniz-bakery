@@ -125,13 +125,12 @@ public sealed class UnpaidVisitsScreenTests
     }
 
     [Fact]
-    public void Admin_and_Reception_open_the_list_from_their_notice()
+    public void Reception_opens_the_list_from_its_notice_and_the_shops_Admin_does_not_show_it()
     {
-        foreach (var app in new[] { AdminApp.Definition, ReceptionApp.Definition })
-        {
-            Assert.Equal(UnpaidVisitsPage.Id, app.DailyNotice?.PageId);
-            Assert.Contains(app.Pages, p => p.Id == UnpaidVisitsPage.Id);
-        }
+        Assert.Equal(UnpaidVisitsPage.Id, ReceptionApp.Definition.DailyNotice?.PageId);
+        Assert.Contains(ReceptionApp.Definition.Pages, p => p.Id == UnpaidVisitsPage.Id);
+        Assert.Null(AdminApp.Definition.DailyNotice);
+        Assert.DoesNotContain(AdminApp.Definition.Pages, p => p.Id == UnpaidVisitsPage.Id);
 
         var allowed = new AccessDto(false, [PermissionNames.MembersView]);
         Assert.True(AdminAccess.CanOpen(UnpaidVisitsPage.Id, allowed));

@@ -350,6 +350,11 @@ public sealed partial class SampleGymApi
             new(NextId(), CustomFieldEntity.Staff, "Bank account", "رقم الحساب المصرفي", CustomFieldKind.Text, [], 1, true),
             new(NextId(), CustomFieldEntity.Staff, "Contract ends", "نهاية العقد", CustomFieldKind.Date, [], 2, true),
         ]);
+        if (shop)
+        {
+            customFields.Add(new(NextId(), CustomFieldEntity.Staff, "Blood type", "زمرة الدم", CustomFieldKind.Choice,
+                [.. new[] { "A+", "A-", "B+", "B-", "O+", "O-", "AB+", "AB-" }.Select(b => new CustomFieldOptionDto(b, b, b))], 3, true));
+        }
     }
 
     /// <summary>The sample's data on the lists (after the members, payments, sales and HR sample).</summary>
@@ -376,7 +381,7 @@ public sealed partial class SampleGymApi
         // Recurring pay rules: social insurance for everyone, the trainers' transport, one staff member's health insurance.
         var admin = staff[0];
         var m0 = FirstOfMonth(Today);
-        var trainer = positions.FirstOrDefault(p => p.Code == PositionCodes.Trainer);
+        var trainer = positions.FirstOrDefault(p => p.Code == (shop ? PositionCodes.AssistantChef1 : PositionCodes.Trainer));
         var insured = employees.Values.Where(e => Staff(e.StaffId).IsActive).OrderBy(e => e.StaffId).Skip(1).FirstOrDefault()?.StaffId ?? admin.Id;
         payRules.Add(NewPayRule(NextId(), new SavePayRuleRequest(
             payItemTypes.Single(t => t.Code == PayItemTypeCodes.SocialInsurance).Id, PayRuleScope.All, m0.AddMonths(-1), Percent: 7m,
@@ -385,7 +390,7 @@ public sealed partial class SampleGymApi
         {
             payRules.Add(NewPayRule(NextId(), new SavePayRuleRequest(
                 payItemTypes.Single(t => t.NameEn == "Transport allowance").Id, PayRuleScope.Position, m0.AddMonths(-1), Amount: 20m, PositionId: trainer.Id,
-                Note: "بدل مواصلات المدربين"), admin.FullName, At(m0.AddMonths(-1), 9, 0), null));
+                Note: shop ? "بدل مواصلات الشيف المساعد" : "بدل مواصلات المدربين"), admin.FullName, At(m0.AddMonths(-1), 9, 0), null));
         }
 
         payRules.Add(NewPayRule(NextId(), new SavePayRuleRequest(

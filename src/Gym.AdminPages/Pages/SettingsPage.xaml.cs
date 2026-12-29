@@ -17,7 +17,7 @@ namespace Gym.Admin.Pages;
 /// <summary>The H2 settings: the gym name and the week's first day (the weekly report).</summary>
 public static class SettingsH2Text
 {
-    public static LocalText GymName { get; } = new("Gym name", "اسم النادي");
+    public static LocalText GymName { get; } = new("Shop name", "اسم المحل");
 
     public static LocalText GymNameHint { get; } = new(
         "Shown to the station PCs when they look for the server, and in the documents.",
@@ -33,15 +33,15 @@ public static class SettingsText
 {
     public static LocalText TabCurrency { get; } = new("Currency & rate", "العملة وسعر الصرف");
 
-    public static LocalText TabRules { get; } = new("Gym rules", "قواعد النادي");
+    public static LocalText TabRules { get; } = new("Shop rules", "قواعد المحل");
 
     public static LocalText TabSystem { get; } = new("Server & backup", "الخادم والنسخ الاحتياطي");
 
-    public static LocalText RulesTitle { get; } = new("Gym rules", "قواعد النادي");
+    public static LocalText RulesTitle { get; } = new("Shop rules", "قواعد المحل");
 
     public static LocalText RulesText { get; } = new(
-        "Used by every PC: reception, the cafeteria and this app. Changes apply at once.",
-        "تُستخدم في كل الأجهزة: الاستقبال والكافتيريا وهذا البرنامج. تُطبَّق التغييرات فورًا.");
+        "Used by every PC: the Cashier and this app. Changes apply at once.",
+        "تُستخدم في كل الأجهزة: الكاشير وهذا البرنامج. تُطبَّق التغييرات فورًا.");
 
     public static LocalText ExpiringDays { get; } = new("Expiring-soon warning (days)", "التنبيه بقرب الانتهاء (بالأيام)");
 
@@ -104,6 +104,9 @@ public static class SettingsText
     public static LocalText PlanRow { get; } = new("Plan · {0}", "خطة · {0}");
 
     public static LocalText FeeRow { get; } = new("Private training, monthly fee", "رسم التدريب الخاص الشهري");
+
+    /// <summary>{0} = the number of items.</summary>
+    public static LocalText SwitchItems { get; } = new("Converted: the prices of {0} items.", "ستُحوَّل أسعار {0} صنفًا.");
 
     /// <summary>{0} = the number of plans, {1} = the number of cafeteria items.</summary>
     public static LocalText SwitchCounts { get; } = new(
@@ -177,8 +180,8 @@ public static class CurrencyText
 
     /// <summary>{0} = a dollar amount, {1} = the pounds, {2} = the rounding step in pounds.</summary>
     public static LocalText Example { get; } = new(
-        "Example: {0} = {1}. Amounts in pounds are rounded to the nearest {2} (Gym rules).",
-        "مثال: {0} = {1}. تُقرَّب المبالغ بالليرة إلى أقرب {2} (قواعد النادي).");
+        "Example: {0} = {1}. Amounts in pounds are rounded to the nearest {2} (Shop rules).",
+        "مثال: {0} = {1}. تُقرَّب المبالغ بالليرة إلى أقرب {2} (قواعد المحل).");
 
     public static LocalText ExampleNone { get; } = new(
         "Type a rate to see what a $20.00 payment is in Syrian pounds.",
@@ -291,6 +294,8 @@ public partial class SettingsPage : PageView
         : base(context)
     {
         InitializeComponent();
+        // The gym's rules keep their saved values; only their fields are hidden.
+        DaysField.Visibility = FeeField.Visibility = RulesExample.Visibility = ShopParts.ShowsGym ? Visibility.Visible : Visibility.Collapsed;
         DaysBox.TextChanged += (_, _) => ShowRulesExample();
         FeeBox.TextChanged += (_, _) => ShowRulesExample();
         StepBox.TextChanged += (_, _) => ShowRulesExample();

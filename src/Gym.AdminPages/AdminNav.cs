@@ -19,7 +19,7 @@ public static class NavText
 
     public static LocalText Accounting { get; } = new("Accounting", "المحاسبة");
 
-    public static LocalText Cafeteria { get; } = new("Cafeteria & stock", "الكافتيريا والمخزون");
+    public static LocalText Cafeteria { get; } = new("Items & stock", "الأصناف والمخزون");
 
     public static LocalText Reports { get; } = new("Reports", "التقارير");
 
@@ -27,15 +27,15 @@ public static class NavText
 
     // Clearer page names in the sidebar.
 
-    /// <summary>The Settings page (currency and exchange rate, gym rules, server): its sidebar name.</summary>
+    /// <summary>The Settings page (currency and exchange rate, shop rules, server): its sidebar name.</summary>
     public static LocalText CurrencyRate { get; } = new("Currency & exchange rate", "العملة وسعر الصرف");
 
-    /// <summary>The Settings page's title in the header (it also has the gym rules and the server part).</summary>
-    public static LocalText CurrencyRateTitle { get; } = new("Currency, rate and gym rules", "العملة وسعر الصرف وقواعد النادي");
+    /// <summary>The Settings page's title in the header (it also has the shop rules and the server part).</summary>
+    public static LocalText CurrencyRateTitle { get; } = new("Currency, rate and shop rules", "العملة وسعر الصرف وقواعد المحل");
 
     public static LocalText BonusesDeductions { get; } = new("Bonuses & deductions", "المكافآت والخصومات");
 
-    public static LocalText ItemsStock { get; } = new("Items & stock", "الأصناف والمخزون");
+    public static LocalText ItemsStock { get; } = new("Items", "الأصناف");
 
     public static LocalText DocumentTemplates { get; } = new("Document templates", "نماذج الوثائق");
 

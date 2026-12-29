@@ -6,50 +6,50 @@ public static partial class DocumentDefaults
     private static IReadOnlyList<DocumentSection> PrivacyEn =>
     [
         S("Introduction", """
-            {{gym.legal_name}} ("the gym") protects the privacy of its members and staff. This policy explains what data we keep, why we keep it, who sees it and how we protect it.
-            The gym's system runs on the gym's own computers and local network only; the data is not sent to any internet service.
+            {{gym.legal_name}} ("the shop") protects the privacy of its staff and customers. This policy explains what data we keep, why we keep it, who sees it and how we protect it.
+            The shop's system runs on the shop's own computers and local network only; the data is not sent to any internet service.
             """),
         S("The data we keep", """
-            - Full name, father's and mother's names, date and place of birth and national number, as on the ID card.
+            - For staff: full name and national number, as on the ID card.
             - Phone number.
-            - A photo taken at reception to recognise the member.
+            - A photo of the employee, shown on his card and when he signs in.
             - **A fingerprint template, not a picture of the finger:** a code made by the fingerprint reader from which the finger cannot be drawn again, stored encrypted.
-            - The entries to the gym: the date and time of each entry and the computer that recorded it.
-            - Memberships, payments, the payment method and receipts.
+            - Attendance: the date and time of each arrival and departure and the computer that recorded it.
+            - Sales, payments, the payment method and receipts, and the name and phone of a customer who buys on account.
             - For staff also: position, shift, attendance, leave, salaries, bonuses, deductions, penalties and signed contracts.
             """),
         S("Why we keep it", """
-            - To manage memberships and renewals and check a membership at the door.
-            - To recognise a person at the door by QR code, fingerprint or member number.
-            - To issue receipts and keep the gym's financial records.
+            - To run the sales and the accounts of customers who buy on account.
+            - To recognise an employee who signs in by QR card, fingerprint or national number.
+            - To issue receipts and keep the shop's financial records.
             - For staff: to plan working hours, pay salaries and apply the company policy.
-            - To contact you about your membership or your work.
+            - To contact you about your work or your account.
             **We do not use the data for advertising, and we never sell it or give it to any business.**
             """),
         S("Who sees the data", """
-            - Gym staff only, each according to the permissions the management gives his position.
+            - Shop staff only, each according to the permissions the management gives his position.
             - Staff salaries and financial matters only by those the management allows.
-            - We give data to nobody outside the gym unless a competent official authority asks for it by law.
+            - We give data to nobody outside the shop unless a competent official authority asks for it by law.
             """),
         S("How long we keep it", """
-            - A member's data is kept while he is a member, and afterwards as far as the financial records and the entry log need it.
+            - An employee's data is kept while he works here, and afterwards as far as the financial records and the attendance log need it.
             - When deletion is asked for, the record is hidden from lists and searches; what the financial records need stays.
             - Backups are kept for a limited number of days and then deleted automatically.
             """),
         S("How we protect it", """
-            - The system works on the gym's local network only.
-            - The databases on the reception and cafeteria computers are encrypted, and fingerprint templates are encrypted on the server.
+            - The system works on the shop's local network only.
+            - The databases on the cashier computers are encrypted, and fingerprint templates are encrypted on the server.
             - Each employee has his own login and set permissions; deletions, restores and permission changes are logged.
             - A backup is made every day and kept in a safe place.
             """),
         S("Your rights", """
             - To see the data we keep about you.
             - To have wrong data corrected.
-            - To have your photo or fingerprint template deleted and use another way in (QR code or member number).
-            - To have your data deleted when you leave the gym, except what the financial records need.
+            - To have your photo or fingerprint template deleted and sign in another way (QR card or national number).
+            - To have your data deleted when you leave the shop, except what the financial records need.
             """),
         S("Changes to this policy", """
-            The gym may change this policy when needed; the new version is announced at reception. The version you accepted is kept with the date you accepted it.
+            The shop may change this policy when needed; the new version is announced in the shop. The version you accepted is kept with the date you accepted it.
             """),
         S("Contact", """
             For any question or request about your data: {{gym.legal_name}}, address: {{gym.address}}, phone: {{gym.phone}}.
@@ -63,7 +63,7 @@ public static partial class DocumentDefaults
             These rules apply to everyone working at {{gym.legal_name}} and are part of the employment contract. The management tells the staff about any change.
             """),
         S("Working hours and shifts", """
-            - The gym is open every day during the hours the management sets.
+            - The shop is open every day during the hours the management sets.
             - Each employee has a fixed shift and a weekly day off in the work schedule; the management may change a single day and tells the employee beforehand.
             - The monthly working hours are set by the position.
             """),
@@ -89,26 +89,26 @@ public static partial class DocumentDefaults
             - **Dismissal.**
             The management decides the right step for each case.
             """),
-        S("Dealing with members", """
-            - Treat members with respect and courtesy; answer their questions or pass them to the right person.
-            - Let nobody in without a valid membership or the management's permission.
-            - Keep the gym clean and the members safe; report any injury or broken equipment at once.
+        S("Customers and hygiene", """
+            - Treat customers with respect and courtesy; answer their questions or pass them to the right person.
+            - Let nobody into the workshop without the management's permission.
+            - Keep the workshop and the hall clean and the food safe; report any injury, broken equipment or spoiled goods at once.
             """),
-        S("Cash and cafeteria", """
+        S("Cash and sales", """
             - Every sale or payment is entered in the system and the customer gets a receipt.
             - The cashier opens and closes his shift in the system and hands over the cash matching the shift report.
             - Any difference in the cash box or the stock is reported at once.
             """),
         S("Confidentiality", """
-            Members' and staff data and the gym's financial matters are confidential: they may not be copied, photographed, shared or used outside work. This duty continues after the employment ends.
+            Customers' and staff data, the recipes and the shop's financial matters are confidential: they may not be copied, photographed, shared or used outside work. This duty continues after the employment ends.
             """),
         S("Equipment and computers", """
-            - The gym's computers and equipment are used for work only and in the right way.
+            - The shop's computers and equipment are used for work only and in the right way.
             - Each employee has his own login and gives it to nobody.
             - Any fault or damage is reported as soon as it happens.
             """),
         S("Appearance and conduct", """
-            Keep a proper appearance and the work uniform if there is one, do not smoke inside the gym, and cooperate with colleagues and the management.
+            Keep a proper appearance and the work uniform if there is one, do not smoke in the workshop or the hall, and cooperate with colleagues and the management.
             """),
         S("Acknowledgement", """
             I, {{staff.name}}, have read and understood these rules and I will follow them.
@@ -211,7 +211,7 @@ public static partial class DocumentDefaults
             The employee follows the first party's company policy and staff rules; for a violation the penalties in them apply: warning, second warning, deduction, final warning, dismissal.
             """),
         S("Confidentiality", """
-            The employee keeps members' and staff data and the gym's financial information confidential, during the employment and after it.
+            The employee keeps customers' and staff data, the recipes and the shop's financial information confidential, during the employment and after it.
             """),
         S("Ending the contract", """
             - The contract ends at the end of its duration unless renewed.

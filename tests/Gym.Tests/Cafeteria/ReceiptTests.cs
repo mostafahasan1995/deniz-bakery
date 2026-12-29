@@ -128,7 +128,7 @@ public sealed class ReceiptTests
         var text = layout.ToPlainText();
 
         Assert.Equal(AppLanguage.Arabic, layout.Language);
-        Assert.Contains("إيصال الكافتيريا", text, StringComparison.Ordinal);
+        Assert.Contains("إيصال بيع", text, StringComparison.Ordinal);
         Assert.Contains("رقم الإيصال: 1042", text, StringComparison.Ordinal);
         Assert.Contains("مياه 500 مل", text, StringComparison.Ordinal);
         Assert.Contains("شيك بروتين بالشوكولا", text, StringComparison.Ordinal);
@@ -267,8 +267,8 @@ public sealed class ReceiptTests
 
             Assert.Equal(FlowDirection.LeftToRight, view.FlowDirection);
             Assert.Contains("EPSON TM-T20III", texts);
-            Assert.Contains("لوح بروتين", texts);
-            Assert.Contains("Protein bar", texts);
+            Assert.Contains("خبز باغيت", texts);
+            Assert.Contains("Baguette", texts);
         });
     }
 

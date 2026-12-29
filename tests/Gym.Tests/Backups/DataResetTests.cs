@@ -88,7 +88,7 @@ public sealed class DataResetTests
     [Fact]
     public void The_page_lists_what_goes_and_what_stays_and_the_button_needs_a_password()
     {
-        Assert.Equal(8, ResetDataView.Deleted.Count);
+        Assert.Equal(5, ResetDataView.Deleted.Count); // the shop: without members, payments and check-ins
         Assert.Equal(7, ResetDataView.Kept.Count);
         Assert.Empty(LocalTextAudit.FindProblems(typeof(ResetDataText).Assembly).Where(p => p.StartsWith("ResetDataText.", StringComparison.Ordinal)));
         Assert.Contains(ResetDataView.Deleted, t => t.En.Contains("stock becomes 0", StringComparison.Ordinal));
@@ -105,10 +105,10 @@ public sealed class DataResetTests
         var result = new ResetDataResultDto(new DateTime(2026, 12, 9, 8, 30, 0, DateTimeKind.Utc), "deniz-20261209-1030.dump", 24, 31, 1200, 45, 3512);
 
         var en = ResetDataView.Summary(result, AppLanguage.English);
-        Assert.Contains("24 members, 31 payments, 1,200 check-ins and 45 sales deleted (3,512 records in all)", en, StringComparison.Ordinal);
+        Assert.Contains(": 45 sales deleted (3,512 records in all)", en, StringComparison.Ordinal);
         var ar = ResetDataView.Summary(result, AppLanguage.Arabic).Replace("\u200E", "", StringComparison.Ordinal).Replace("\u200F", "", StringComparison.Ordinal);
-        Assert.Contains("مشتركًا", ar, StringComparison.Ordinal);
-        Assert.Contains("1,200", ar, StringComparison.Ordinal);
+        Assert.DoesNotContain("مشترك", ar, StringComparison.Ordinal);
+        Assert.Contains("3,512", ar, StringComparison.Ordinal);
     }
 
     [Theory]

@@ -53,27 +53,28 @@ public sealed class AdminH2LogicTests
         Assert.Equal(AdminNav.Reports, pages.Single(p => p.Id == "weekly-report").Group);
         Assert.All(new[] { "permissions", "lists", "custom-fields" }, id => Assert.Equal(AdminNav.Settings, pages.Single(p => p.Id == id).Group));
         Assert.Equal(pages.Count, pages.Select(p => p.Id).Distinct().Count());
-        Assert.All(AdminH2.SmokeStates.Concat(AdminH2.SypStates), s => Assert.Contains(pages, p => p.Id == s.PageId));
+        Assert.All(AdminH2.SmokeStates.Concat(AdminH2.SypStates), s => Assert.Contains(AdminPages.All, p => p.Id == s.PageId));
         Assert.NotNull(AdminApp.Definition.CanOpenPage);
     }
 
     [Fact]
     public void The_permissions_page_lists_the_catalog_in_groups_each_with_an_explanation()
     {
-        var groups = PermissionMatrix.Groups(PermissionCatalog.All);
+        var groups = PermissionMatrix.Groups(PermissionCatalog.All); // without the hidden gym parts
 
         Assert.Equal(
             new[] { PermissionCatalog.GroupApps, PermissionCatalog.GroupReception, PermissionCatalog.GroupCafeteria, PermissionCatalog.GroupAdmin,
                 PermissionCatalog.GroupHr, PermissionCatalog.GroupFinance, PermissionCatalog.GroupAccounting, PermissionCatalog.GroupDocuments },
             groups.Select(g => g.Key));
-        Assert.Equal(PermissionCatalog.Names, groups.SelectMany(g => g.Items).Select(i => i.Name));
+        Assert.Equal(PermissionCatalog.Names.Except(ShopParts.GymPermissions), groups.SelectMany(g => g.Items).Select(i => i.Name));
+        Assert.All(ShopParts.GymPermissions, name => Assert.Contains(name, PermissionCatalog.Names)); // hidden, not deleted
         Assert.All(PermissionCatalog.Names, name =>
         {
             Assert.True(PermissionHelp.ByName.ContainsKey(name), name);
             Assert.NotEqual(PermissionsText.NoExplanation, PermissionMatrix.Explanation(name));
         });
         Assert.All(groups, g => Assert.False(string.IsNullOrWhiteSpace(g.Title.Ar)));
-        Assert.Equal("Reception", PermissionMatrix.GroupTitle(PermissionCatalog.GroupReception).En);
+        Assert.Equal("Attendance", PermissionMatrix.GroupTitle(PermissionCatalog.GroupReception).En);
         Assert.Equal("فتح تطبيق الإدارة", PermissionMatrix.Title(PermissionCatalog.ByName[PermissionNames.AppAdmin], AppLanguage.Arabic));
     }
 
@@ -93,7 +94,9 @@ public sealed class AdminH2LogicTests
 
         var administrator = position with { Code = PositionCodes.Administrator, IsAdministrator = true, Permissions = [] };
         Assert.Equal(PermissionCatalog.Names.Count, PermissionMatrix.SetOf(administrator).Count);
-        Assert.Equal($"12 of {PermissionCatalog.Names.Count} allowed", PermissionMatrix.CountText(12, AppLanguage.English));
+        Assert.Equal(
+            $"1 of {PermissionCatalog.Names.Count - ShopParts.GymPermissions.Count} allowed",
+            PermissionMatrix.CountText([PermissionNames.Dashboard, PermissionNames.CheckIn], AppLanguage.English)); // the hidden one is not counted
         Assert.Equal("No change yet.", PermissionMatrix.LastChange(null, null, AppLanguage.English));
         Assert.StartsWith("Last change: Khaled, ", PermissionMatrix.LastChange("Khaled", new DateTime(2026, 12, 5, 9, 0, 0, DateTimeKind.Utc), AppLanguage.English),
             StringComparison.Ordinal);
@@ -365,7 +368,7 @@ public sealed class AdminH2LogicTests
 
         Assert.Equal(DayOfWeek.Saturday, report.WeekStartsOn);
         Assert.Equal(WeeklyTables.WeekOf(Today, DayOfWeek.Saturday).From, report.Week.From);
-        Assert.Equal(3, WeeklyTables.RevenueLines(report, AppLanguage.Arabic).Count);
+        Assert.Single(WeeklyTables.RevenueLines(report, AppLanguage.Arabic)); // the sales; no subscriptions, no private training
         Assert.Equal(report.CountDifferences.Count, document.Tables[3].Rows.Count);
         Assert.Equal("ربح الأسبوع", document.Tables[0].Title);
     }

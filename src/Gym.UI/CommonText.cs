@@ -173,8 +173,8 @@ public static class CommonText
     public static LocalText StationName { get; } = new("Station name", "اسم المحطة");
 
     public static LocalText StationNameHint { get; } = new(
-        "Shown in the check-in log and on receipts, e.g. Reception 1.",
-        "يظهر في سجل الحضور وعلى الإيصالات، مثل الاستقبال 1.");
+        "Shown in the logs and on receipts, e.g. Cashier 1.",
+        "يظهر في السجلات وعلى الإيصالات، مثل الكاشير 1.");
 
     public static LocalText TestConnection { get; } = new("Test connection", "اختبار الاتصال");
 

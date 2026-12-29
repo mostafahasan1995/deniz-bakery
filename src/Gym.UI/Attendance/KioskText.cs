@@ -118,11 +118,11 @@ public static class KioskText
         "Scan again, or use your staff QR card.",
         "امسح مرة أخرى، أو استخدم بطاقة الموظف.");
 
-    public static LocalText MemberCard { get; } = new("Member card", "بطاقة عضو");
+    public static LocalText MemberCard { get; } = new("Not a staff card", "ليست بطاقة موظف");
 
     public static LocalText MemberCardNote { get; } = new(
-        "This is a member's QR code, not a staff card. Nothing was recorded.",
-        "هذا رمز QR لعضو وليس بطاقة موظف. لم يُسجَّل شيء.");
+        "This QR code is not a staff card. Nothing was recorded.",
+        "رمز QR هذا ليس بطاقة موظف. لم يُسجَّل شيء.");
 
     public static LocalText FingerNotRecognised { get; } = new("Fingerprint not recognised", "البصمة غير معروفة");
 
@@ -144,8 +144,8 @@ public static class KioskText
     public static LocalText NotServerPc { get; } = new("Works on the server PC only", "يعمل على جهاز الخادم فقط");
 
     public static LocalText NotServerPcNote { get; } = new(
-        "This attendance screen works without a login only on the server PC. On a reception PC, use the Staff attendance page of the Reception app.",
-        "شاشة الدوام هذه تعمل دون تسجيل دخول على جهاز الخادم فقط. على جهاز الاستقبال استخدم صفحة دوام الموظفين في تطبيق الاستقبال.");
+        "This attendance screen works without a login only on the server PC. On another PC, use the Sign in staff page of the Admin app.",
+        "شاشة الدوام هذه تعمل دون تسجيل دخول على جهاز الخادم فقط. على جهاز آخر استخدم صفحة تسجيل الدوام في تطبيق الإدارة.");
 
     public static LocalText ServerDown { get; } = new("The server is not answering", "الخادم لا يستجيب");
 

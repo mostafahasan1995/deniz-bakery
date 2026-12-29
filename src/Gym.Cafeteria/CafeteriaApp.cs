@@ -25,7 +25,7 @@ internal static class CafeteriaApp
         App = GymApp.Cafeteria,
         AppName = CafeteriaText.AppName,
         NavLabel = CafeteriaText.NavLabel,
-        DefaultStationName = "Cafeteria 1",
+        DefaultStationName = "Cashier 1",
 
         // Luxe design: the sale / error sounds and the Sound / Muted button in the header.
         HasSounds = true,

@@ -36,13 +36,19 @@ public sealed partial class SampleGymApi : IGymApi
     private SettingsDto settings = new(
         SubscriptionRules.DefaultExpiringSoonDays, GymSettings.DefaultPrivateTrainingMonthlyFee, CurrencyRules.DefaultSypRoundingStep, Currency.Usd,
         GymSettings.DefaultWeekStartsOn, GymSettings.DefaultGymName);
+    private readonly bool shop;
     private StaffDto? current;
     private int nextId = 10_000;
 
     /// <param name="today">The local day the sample data is built around (default: today).</param>
     /// <param name="live">Receives the live events of the changes made through this API.</param>
-    public SampleGymApi(DateOnly? today = null, SampleLiveConnection? live = null)
+    /// <param name="shop">
+    /// True: the shop's staff, shifts, sections and boxes, and no members (<see cref="ShopParts"/>), for the Admin app and the
+    /// Cashier. The default keeps the gym's sample, which the tests of the hidden parts use.
+    /// </param>
+    public SampleGymApi(DateOnly? today = null, SampleLiveConnection? live = null, bool shop = false)
     {
+        this.shop = shop;
         Today = today ?? DateOnly.FromDateTime(DateTime.Now);
         Live = live ?? new SampleLiveConnection();
         Seed();

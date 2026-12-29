@@ -152,8 +152,12 @@ public partial class ProfitPage : PageView
         ProfitCard.SetResourceReference(Border.BorderBrushProperty, good ? "Brush.GoodLine" : "Brush.BadLine");
 
         BreakdownPanel.Children.Clear();
-        Line(ProfitText.Subscriptions.For(language), Money.Format(r.Currency, r.Subscriptions, language), LineKind.Item);
-        Line(ProfitText.PrivateTraining.For(language), Money.Format(r.Currency, r.PrivateTraining, language), LineKind.Item);
+        if (ShopParts.ShowsGym)
+        {
+            Line(ProfitText.Subscriptions.For(language), Money.Format(r.Currency, r.Subscriptions, language), LineKind.Item);
+            Line(ProfitText.PrivateTraining.For(language), Money.Format(r.Currency, r.PrivateTraining, language), LineKind.Item);
+        }
+
         Line(ProfitText.Cafeteria.For(language), Money.Format(r.Currency, r.Cafeteria, language), LineKind.Item);
         Line(ProfitText.TotalRevenue.For(language), Money.Format(r.Currency, r.Revenue, language), LineKind.Total);
         Divider();

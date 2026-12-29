@@ -63,7 +63,7 @@ public partial class TemplatesPage : PageView, IUnfinishedWork
 
     public override async Task OnShownAsync(CancellationToken cancellationToken)
     {
-        templates = await Context.Api.GetDocumentTemplatesAsync(cancellationToken).ConfigureAwait(true);
+        templates = Shown(await Context.Api.GetDocumentTemplatesAsync(cancellationToken).ConfigureAwait(true));
         placeholders = await Context.Api.GetDocumentPlaceholdersAsync(cancellationToken).ConfigureAwait(true);
         settings = await Context.Api.GetDocumentSettingsAsync(cancellationToken).ConfigureAwait(true);
         if (selectedId is null || templates.All(t => t.Id != selectedId))
@@ -105,20 +105,20 @@ public partial class TemplatesPage : PageView, IUnfinishedWork
     }
 
     /// <summary>
-    /// Smoke screenshots: the membership terms being edited, not saved yet: a new bold line, a bullet and an unknown
+    /// Smoke screenshots: the company policy being edited, not saved yet: a new bold line, a bullet and an unknown
     /// value (the amber note), the preview with the change.
     /// </summary>
     internal async Task EditForSmokeAsync()
     {
-        await ShowForSmokeAsync(DocumentCodes.MemberTerms, DocumentPreview.LanguageOf(Context.Language)).ConfigureAwait(true);
+        await ShowForSmokeAsync(DocumentCodes.CompanyPolicy, DocumentPreview.LanguageOf(Context.Language)).ConfigureAwait(true);
         var ar = language == DocumentLanguage.Ar;
         var sections = Editor.Sections(language);
         var index = Math.Min(1, sections.Count - 1);
         var body = sections[index].Body + "\n" + (ar
-            ? "يجب إحضار منشفة شخصية إلى الصالة.\n- تُقفل الخزائن عند الساعة 11 ليلًا.\nعيد ميلاد المشترك: {{member.birthday}}"
-            : "Bring your own towel to the gym floor.\n- Lockers are emptied at 11 pm.\nMember's birthday: {{member.birthday}}");
+            ? "يجب تغطية الرأس داخل المعمل.\n- تُقفل البرادات عند الساعة 11 ليلًا.\nعيد ميلاد الموظف: {{staff.birthday}}"
+            : "Cover your hair inside the workshop.\n- The fridges are locked at 11 pm.\nEmployee's birthday: {{staff.birthday}}");
         Editor.SetBodyForSmoke(index, body);
-        Editor.SelectInBody(index, ar ? "يجب إحضار منشفة شخصية" : "Bring your own towel");
+        Editor.SelectInBody(index, ar ? "يجب تغطية الرأس" : "Cover your hair");
         Editor.BoldForSmoke();
         OnEdited(soon: false);
     }
@@ -130,11 +130,11 @@ public partial class TemplatesPage : PageView, IUnfinishedWork
         _ = SaveAsync();
     }
 
-    /// <summary>Smoke screenshots: an older version (the membership terms' version 2) on paper, with "Restore this version".</summary>
+    /// <summary>Smoke screenshots: an older version (the company policy's version 1) on paper, with "Restore this version".</summary>
     internal async Task VersionForSmokeAsync()
     {
-        await ShowForSmokeAsync(DocumentCodes.MemberTerms, DocumentPreview.LanguageOf(Context.Language), history: true).ConfigureAwait(true);
-        if (versions.FirstOrDefault(v => v.Number == 2) is { } older)
+        await ShowForSmokeAsync(DocumentCodes.CompanyPolicy, DocumentPreview.LanguageOf(Context.Language), history: true).ConfigureAwait(true);
+        if (versions.FirstOrDefault(v => v.Number == 1) is { } older)
         {
             _ = ViewVersionAsync(older);
         }
@@ -181,6 +181,9 @@ public partial class TemplatesPage : PageView, IUnfinishedWork
 
     // Loading and drawing
 
+    /// <summary>Without the templates written for gym members (<see cref="ShopParts"/>).</summary>
+    private static List<DocumentTemplateDto> Shown(IReadOnlyList<DocumentTemplateDto> all) => all.Where(t => ShopParts.ShowsDocument(t.Code)).ToList();
+
     private async Task LoadTemplateAsync(CancellationToken cancellationToken)
     {
         if (selectedId is not { } id)
@@ -204,7 +207,7 @@ public partial class TemplatesPage : PageView, IUnfinishedWork
     {
         try
         {
-            templates = await Context.Api.GetDocumentTemplatesAsync().ConfigureAwait(true);
+            templates = Shown(await Context.Api.GetDocumentTemplatesAsync().ConfigureAwait(true));
             RenderStrip();
             await LoadTemplateAsync(CancellationToken.None).ConfigureAwait(true);
         }
@@ -519,7 +522,7 @@ public partial class TemplatesPage : PageView, IUnfinishedWork
         extra.Children.Add(subject.Field);
         (FormField Field, TextBox Box)? member = null;
         TextBlock? found = null;
-        if (template.Audience is DocumentAudience.Members or DocumentAudience.Everyone)
+        if (ShopParts.ShowsGym && template.Audience is (DocumentAudience.Members or DocumentAudience.Everyone))
         {
             var search = Forms.Text(PrintText.MemberSearch, leftToRight: false, hint: PrintText.MemberSearchHint, maxLength: 64);
             search.Box.MinWidth = 200;

@@ -90,7 +90,11 @@ public static class DocumentPreview
             [DocumentPlaceholders.GroupStaff, DocumentPlaceholders.GroupContract, DocumentPlaceholders.GroupGym, DocumentPlaceholders.GroupGeneral],
         DocumentCodes.MemberTerms => [DocumentPlaceholders.GroupMember, DocumentPlaceholders.GroupGym, DocumentPlaceholders.GroupGeneral],
         DocumentCodes.CompanyPolicy => [DocumentPlaceholders.GroupStaff, DocumentPlaceholders.GroupGym, DocumentPlaceholders.GroupGeneral],
-        _ => [DocumentPlaceholders.GroupGym, DocumentPlaceholders.GroupMember, DocumentPlaceholders.GroupStaff, DocumentPlaceholders.GroupGeneral],
+        _ =>
+        [
+            DocumentPlaceholders.GroupGym, .. ShopParts.ShowsGym ? new[] { DocumentPlaceholders.GroupMember } : [],
+            DocumentPlaceholders.GroupStaff, DocumentPlaceholders.GroupGeneral,
+        ],
     };
 
     /// <summary>The placeholders of <paramref name="groups"/>, grouped in that order (the chips of the picker).</summary>

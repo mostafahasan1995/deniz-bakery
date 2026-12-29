@@ -122,8 +122,8 @@ public static class AccountingUiText
 
     /// <summary>0 = the name, 1 = the credit.</summary>
     public static LocalText WarnCarriedDebtSettled { get; } = new(
-        "Cancelled. A later payroll already took what was carried over for {0}: the gym now owes {1} to this person. Add it as a bonus or cancel that payroll too.",
-        "تم الإلغاء. راتب لاحق خصم المبلغ المُرحَّل على {0}: أصبح لهذا الشخص رصيد {1} على النادي. أضفه كمكافأة أو ألغِ دفع ذلك الراتب أيضًا.");
+        "Cancelled. A later payroll already took what was carried over for {0}: the shop now owes {1} to this person. Add it as a bonus or cancel that payroll too.",
+        "تم الإلغاء. راتب لاحق خصم المبلغ المُرحَّل على {0}: أصبح لهذا الشخص رصيد {1} على المحل. أضفه كمكافأة أو ألغِ دفع ذلك الراتب أيضًا.");
 }
 
 /// <summary>Cash boxes: balances, statement, transfer, opening balance, counts and handovers.</summary>
@@ -371,8 +371,8 @@ public static class SectionProfitText
     public static LocalText GoodsMoved { get; } = new("Goods moved", "بضاعة منقولة");
 
     public static LocalText GoodsMovedHint { get; } = new(
-        "Goods moved: the cost of what the section got from other sections (+) or gave them (−). Over the whole gym it is 0.",
-        "بضاعة منقولة: كلفة ما استلمه القسم من أقسام أخرى (+) أو أعطاها (−). مجموعها في النادي كله صفر.");
+        "Goods moved: the cost of what the section got from other sections (+) or gave them (−). Over the whole shop it is 0.",
+        "بضاعة منقولة: كلفة ما استلمه القسم من أقسام أخرى (+) أو أعطاها (−). مجموعها في المحل كله صفر.");
 
     /// <summary>The last column: what is left of the section's income after its costs.</summary>
     public static LocalText Net { get; } = new("Net", "الصافي");
@@ -380,6 +380,8 @@ public static class SectionProfitText
     public static LocalText Revenue { get; } = new("Revenue", "الإيرادات");
 
     /// <summary>0 = subscriptions, 1 = private training, 2 = sales.</summary>
+    public static LocalText SalesPart { get; } = new("Sales {0}", "مبيعات {0}");
+
     public static LocalText RevenueParts { get; } = new("Subscriptions {0} · Private training {1} · Sales {2}", "اشتراكات {0} · تدريب خاص {1} · مبيعات {2}");
 
     public static LocalText Refunds { get; } = new("Refunds, already taken off the revenue", "المبالغ المستردة (محسومة من الإيرادات)");

@@ -57,7 +57,7 @@ public sealed class CafeNetFlowTests(ApiFactory fx) : IClassFixture<ApiFactory>
 
         // The week starts on another day when the manager says so (the gym name too); a request without them keeps them.
         var settings = await admin.GetSettingsAsync();
-        Assert.Equal((DayOfWeek.Saturday, GymSettings.DefaultGymName), (settings.WeekStartsOn, settings.GymName));
+        Assert.Equal((DayOfWeek.Saturday, GymSettings.ModelGymName), (settings.WeekStartsOn, settings.GymName));
         settings = await admin.UpdateSettingsAsync(settings with { WeekStartsOn = DayOfWeek.Monday, GymName = "  Deniz " });
         Assert.Equal((DayOfWeek.Monday, "Deniz"), (settings.WeekStartsOn, settings.GymName));
         settings = await admin.UpdateSettingsAsync(new SettingsDto(settings.ExpiringSoonDays, settings.PrivateTrainingMonthlyFee, settings.SypRoundingStep));

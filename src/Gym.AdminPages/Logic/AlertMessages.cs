@@ -22,8 +22,8 @@ public static class AlertMessages
     public static LocalText AlertsTitle { get; } = new("Alerts from the stations", "تنبيهات من المحطات");
 
     public static LocalText AlertsText { get; } = new(
-        "Things the server decided while syncing the Reception and Cafeteria PCs. Check each one, then mark it as seen.",
-        "أمور قرّرها الخادم أثناء مزامنة أجهزة الاستقبال والكافتيريا. راجع كل واحد منها ثم علّمه كمقروء.");
+        "Things the server decided while syncing the Cashier PCs. Check each one, then mark it as seen.",
+        "أمور قرّرها الخادم أثناء مزامنة أجهزة الكاشير. راجع كل واحد منها ثم علّمه كمقروء.");
 
     public static LocalText NoAlerts { get; } = new("No alerts.", "لا توجد تنبيهات.");
 

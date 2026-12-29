@@ -16,7 +16,7 @@ public static class PositionsText
 {
     public static LocalText TabPositions { get; } = new("Positions", "الوظائف");
 
-    public static LocalText TabShifts { get; } = new("Shifts & gym hours", "الورديات وساعات النادي");
+    public static LocalText TabShifts { get; } = new("Shifts & shop hours", "الورديات وساعات المحل");
 
     public static LocalText ListTitle { get; } = new("Positions", "الوظائف");
 
@@ -83,8 +83,8 @@ public static class PositionsText
     public static LocalText TypeLabel { get; } = new("Staff type", "نوع الموظف");
 
     public static LocalText TypeHint { get; } = new(
-        "Sets the login role suggested for its staff; club trainers get the monthly ratings.",
-        "يحدد الصلاحية المقترحة لحساب الدخول؛ مدربو النادي يحصلون على التقييم الشهري.");
+        "Sets the login role suggested for its staff.",
+        "يحدد الصلاحية المقترحة لحساب الدخول.");
 
     public static LocalText ShiftGroupLabel { get; } = new("Works the shifts of", "يعمل في ورديات");
 
@@ -106,7 +106,7 @@ public static class PositionsText
 
     public static LocalText MonthlyHours { get; } = new("Monthly hours", "ساعات العمل الشهرية");
 
-    public static LocalText MonthlyHoursHint { get; } = new("208 for 8-hour shifts, 143 for trainers (26 days).", "208 لورديات 8 ساعات، 143 للمدربين (26 يومًا).");
+    public static LocalText MonthlyHoursHint { get; } = new("208 for 8-hour shifts, 260 for 10-hour shifts (26 days).", "208 لورديات 8 ساعات، 260 لورديات 10 ساعات (26 يومًا).");
 
     public static LocalText Multiplier { get; } = new("Overtime multiplier", "معامل العمل الإضافي");
 
@@ -129,8 +129,8 @@ public static class PositionsText
     public static LocalText ShiftsTitle { get; } = new("Work shifts", "ورديات العمل");
 
     public static LocalText ShiftsHint { get; } = new(
-        "Trainers work 3 shifts, the other staff 2. A shift ends the same day.",
-        "يعمل المدربون في 3 ورديات وباقي الموظفين في ورديتين. تنتهي الوردية في اليوم نفسه.");
+        "The workshop works one shift, the hall two. A shift ends the same day.",
+        "يعمل المعمل في وردية واحدة والصالة في ورديتين. تنتهي الوردية في اليوم نفسه.");
 
     public static LocalText ColumnShift { get; } = new("Shift", "الوردية");
 
@@ -153,18 +153,18 @@ public static class PositionsText
         "تُحتسب الأوقات الجديدة من الآن: التأخر والخروج المبكر والإضافي حسب وردية كل يوم.");
 
     public static LocalText OutsideGymHours { get; } = new(
-        "Note: outside the gym hours ({0}).",
-        "تنبيه: خارج ساعات النادي ({0}).");
+        "Note: outside the shop hours ({0}).",
+        "تنبيه: خارج ساعات المحل ({0}).");
 
-    public static LocalText GymHours { get; } = new("Gym hours", "ساعات النادي");
+    public static LocalText GymHours { get; } = new("Shop hours", "ساعات المحل");
 
     public static LocalText Opens { get; } = new("Opens", "يفتح");
 
     public static LocalText Closes { get; } = new("Closes", "يغلق");
 
-    public static LocalText SaveGymHours { get; } = new("Save gym hours", "حفظ ساعات النادي");
+    public static LocalText SaveGymHours { get; } = new("Save shop hours", "حفظ ساعات المحل");
 
-    public static LocalText GymHoursSaved { get; } = new("Gym hours saved.", "تم حفظ ساعات النادي.");
+    public static LocalText GymHoursSaved { get; } = new("Shop hours saved.", "تم حفظ ساعات المحل.");
 }
 
 /// <summary>Positions and shifts (H1): positions with their pay terms and history, work shifts, gym hours.</summary>
@@ -402,6 +402,7 @@ public partial class PositionsPage : PageView
 
     private static List<Choice> TypeChoices(AppLanguage language) =>
         [.. new[] { StaffType.Other, StaffType.ClubTrainer, StaffType.Reception, StaffType.Cashier, StaffType.Admin }
+            .Where(t => ShopParts.ShowsGym || t is not (StaffType.ClubTrainer or StaffType.Reception))
             .Select(t => new Choice(t, StaffPage.JobName(t).For(language)))];
 
     private static List<Choice> GroupChoices(AppLanguage language) =>
@@ -487,7 +488,7 @@ public partial class PositionsPage : PageView
             maxLength: 15);
         var hours = Forms.Text(
             PositionsText.MonthlyHours,
-            (basis?.MonthlyHours ?? (position.ShiftGroup == ShiftGroup.Trainers ? HrDefaults.MonthlyHoursTrainers : HrDefaults.MonthlyHoursStaff))
+            (basis?.MonthlyHours ?? (position.ShiftGroup == ShiftGroup.Trainers ? HrDefaults.MonthlyHoursWorkshop : HrDefaults.MonthlyHoursStaff))
                 .ToString(CultureInfo.InvariantCulture),
             leftToRight: true,
             hint: PositionsText.MonthlyHoursHint,

@@ -3,6 +3,7 @@ using Gym.Admin.Kiosk;
 using Gym.Admin.Pages;
 using Gym.Admin.Reminder;
 using Gym.Client.Sample;
+using Gym.Contracts;
 using Gym.Domain;
 using Gym.UI;
 using Gym.UI.Shell;
@@ -29,24 +30,23 @@ internal static class AdminApp
         FingerprintReader = Gym.UI.Hardware.FingerprintReaderUse.OnDemand,
         // v0.8 (owner, 2026-12-09): the sidebar in collapsible groups, in the owner's order (AdminNav). v0.8 part 4: the pages
         // live in Gym.AdminPages, shared with the Reception app's Management group.
-        Pages = AdminPages.All,
+        // Deniz: without the gym pages (ShopParts), in the sidebar and for any login.
+        Pages = AdminPages.All.Where(p => ShopParts.ShowsPage(p.Id)).ToList(),
         TextAssemblies = [typeof(AdminPages).Assembly],
 
         // H2: the sidebar shows only the pages the login may open (docs/PLAN.md "Dynamic staff, lists and network (H2)").
-        CanOpenPage = AdminAccess.CanOpen,
+        CanOpenPage = (pageId, access) => ShopParts.ShowsPage(pageId) && AdminAccess.CanOpen(pageId, access),
 
-        // The day's first opening: who attends without renewing.
-        DailyNotice = UnpaidVisitsNotice.Source,
+        // The day's first opening: who attends without renewing (a gym part).
+        DailyNotice = ShopParts.ShowsGym ? UnpaidVisitsNotice.Source : null,
 
         // Smoke screenshots only: the dialogs and the warning states, so CI shows them too.
-        SmokeStates =
+        SmokeStates = Shown(
         [
             new("members-edit", "members", view => Open(() => ((MembersPage)view).EditForSmoke())),
             new("cafeteria-items-stock", "cafeteria-items", view => Open(() => ((CafeteriaItemsPage)view).StockForSmoke())),
             new("cafeteria-items-edit", "cafeteria-items", view => Open(() => ((CafeteriaItemsPage)view).EditForSmoke())),
             new("staff-edit", "staff", view => Open(() => ((StaffPage)view).EditSelectedForSmoke())),
-            new("staff-rating", "staff", view => Open(() => ((StaffPage)view).RateSelectedForSmoke())),
-            new("reports-attendance", "reports", view => ((ReportsPage)view).ShowForSmokeAsync(sales: false)),
             new("reports-sales", "reports", view => ((ReportsPage)view).ShowForSmokeAsync(sales: true)),
             new("dashboard-backup-warning", "dashboard", view => ((DashboardPage)view).ShowBackupFailureForSmokeAsync()),
 
@@ -110,7 +110,7 @@ internal static class AdminApp
             new("settings-switch-usd", "settings", view => ((SettingsPage)view).OpenSwitchForSmokeAsync(Currency.Usd, "11600")),
             new("settings-usd-again", "settings", view => ((SettingsPage)view).SwitchForSmokeAsync(Currency.Usd)),
             .. AdminFinance.LastStates,
-        ],
+        ]),
 
         // The daily 11:00 exchange rate reminder (Gym.Admin.exe --rate-reminder), at the bottom right of the screen.
         SmokeWindows =
@@ -124,6 +124,9 @@ internal static class AdminApp
         SelfTestChecks = AdminSelfTest.Checks,
     };
 
+    /// <summary>Without the states of the hidden gym pages (<see cref="ShopParts"/>).</summary>
+    private static List<SmokeState> Shown(IReadOnlyList<SmokeState> states) => states.Where(s => ShopParts.ShowsPage(s.PageId)).ToList();
+
     private static Task Open(Action open)
     {
         open();
@@ -133,7 +136,7 @@ internal static class AdminApp
     /// <summary>The reminder on its own sample (prices in dollars, yesterday's rate), as the admin PC shows it after 11:00.</summary>
     private static async Task<FrameworkElement> ReminderForSmokeAsync(SampleGymApi sample, bool update)
     {
-        var own = new SampleGymApi(sample.Today);
+        var own = new SampleGymApi(sample.Today, shop: true);
         own.SimulateExchangeRate(ExchangeRateState.Stale);
         var view = new RateReminderView(own, await own.GetRateReminderStatusAsync().ConfigureAwait(true), UiLanguage.Current);
         if (update)

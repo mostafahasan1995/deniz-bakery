@@ -12,12 +12,12 @@ public static class NetworkText
     public static LocalText PickerTitle { get; } = new("Choose the server", "اختيار الخادم");
 
     public static LocalText PickerText { get; } = new(
-        "The servers that answered on this network. Choose the gym's server: this PC remembers it and finds it again by itself after a router or PC restart.",
-        "الخوادم التي أجابت على هذه الشبكة. اختر خادم النادي: يتذكره هذا الجهاز ويجده مجددًا تلقائيًا بعد إعادة تشغيل الراوتر أو الجهاز.");
+        "The servers that answered on this network. Choose the shop's server: this PC remembers it and finds it again by itself after a router or PC restart.",
+        "الخوادم التي أجابت على هذه الشبكة. اختر خادم المحل: يتذكره هذا الجهاز ويجده مجددًا تلقائيًا بعد إعادة تشغيل الراوتر أو الجهاز.");
 
     public static LocalText PickerFirstRunText { get; } = new(
-        "Welcome. Choose the gym's server to connect this PC. It is the PC where the Deniz server was installed.",
-        "أهلًا بك. اختر خادم النادي لربط هذا الجهاز به، وهو الجهاز الذي ثُبّت عليه خادم النظام.");
+        "Welcome. Choose the shop's server to connect this PC. It is the PC where the Deniz server was installed.",
+        "أهلًا بك. اختر خادم المحل لربط هذا الجهاز به، وهو الجهاز الذي ثُبّت عليه خادم النظام.");
 
     public static LocalText Searching { get; } = new("Searching the network…", "جارٍ البحث في الشبكة…");
 
@@ -54,8 +54,8 @@ public static class NetworkText
     public static LocalText FindServer { get; } = new("Find the server", "البحث عن الخادم");
 
     public static LocalText FindServerHint { get; } = new(
-        "Searches this network for the gym's server and lists what answers.",
-        "يبحث في هذه الشبكة عن خادم النادي ويعرض الخوادم التي تجيب.");
+        "Searches this network for the shop's server and lists what answers.",
+        "يبحث في هذه الشبكة عن خادم المحل ويعرض الخوادم التي تجيب.");
 
     // The login screen
 

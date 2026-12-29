@@ -15,9 +15,7 @@ public static class ResetDataView
     /// <summary>What the reset deletes, in the order the page lists it.</summary>
     public static IReadOnlyList<LocalText> Deleted { get; } =
     [
-        ResetDataText.DeletedMembers,
-        ResetDataText.DeletedPayments,
-        ResetDataText.DeletedCheckIns,
+        .. ShopParts.ShowsGym ? new[] { ResetDataText.DeletedMembers, ResetDataText.DeletedPayments, ResetDataText.DeletedCheckIns } : [],
         ResetDataText.DeletedCafeteria,
         ResetDataText.DeletedAttendance,
         ResetDataText.DeletedMoney,

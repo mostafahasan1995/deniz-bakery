@@ -29,6 +29,7 @@ public partial class AcceptancesPage : PageView
         : base(context)
     {
         InitializeComponent();
+        MembersTab.Visibility = ShopParts.ShowsGym ? Visibility.Visible : Visibility.Collapsed;
         ready = true;
     }
 
@@ -38,7 +39,7 @@ public partial class AcceptancesPage : PageView
 
     public override async Task OnShownAsync(CancellationToken cancellationToken)
     {
-        templates = await Context.Api.GetDocumentTemplatesAsync(cancellationToken).ConfigureAwait(true);
+        templates = (await Context.Api.GetDocumentTemplatesAsync(cancellationToken).ConfigureAwait(true)).Where(t => ShopParts.ShowsDocument(t.Code)).ToList();
         acceptances = await Context.Api.GetAcceptancesAsync(ct: cancellationToken).ConfigureAwait(true);
         Render();
         await ShowSignatureAsync().ConfigureAwait(true);
@@ -69,11 +70,11 @@ public partial class AcceptancesPage : PageView
         _ = AcceptanceDialogs.RecordStaffAsync(this, Context, null, drawForSmoke: true);
     }
 
-    /// <summary>Smoke screenshots: the A4 preview of a member's acceptance with his signature.</summary>
+    /// <summary>Smoke screenshots: the A4 preview of a staff member's acknowledgement with his signature.</summary>
     internal async Task PrintForSmokeAsync()
     {
-        await ShowForSmokeAsync(AcceptanceAudience.Members, olderOnly: false).ConfigureAwait(true);
-        if (acceptances.FirstOrDefault(a => a.HasSignature && a.MemberId is not null) is { } signed)
+        await ShowForSmokeAsync(AcceptanceAudience.Staff, olderOnly: false).ConfigureAwait(true);
+        if (acceptances.FirstOrDefault(a => a.HasSignature && a.StaffId is not null) is { } signed)
         {
             selectedId = signed.Id;
             Render();

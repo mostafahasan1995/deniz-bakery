@@ -25,7 +25,7 @@
             <Setter.Value>
                 <ControlTemplate TargetType="controls:StatusPill">
                     <Border Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}"
-                            BorderThickness="{TemplateBinding BorderThickness}" CornerRadius="999" Padding="{TemplateBinding Padding}">
+                            BorderThickness="{TemplateBinding BorderThickness}" CornerRadius="13" Padding="{TemplateBinding Padding}">
                         <StackPanel Orientation="Horizontal">
                             <controls:Icon Data="{TemplateBinding IconData}" Size="14" StrokeThickness="2.6" VerticalAlignment="Center" />
                             <TextBlock Text="{TemplateBinding DisplayText}" Margin="6,0,0,0" VerticalAlignment="Center" />

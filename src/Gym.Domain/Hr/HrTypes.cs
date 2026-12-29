@@ -196,7 +196,7 @@ public enum FingerPosition
 /// <summary>The owner's HR defaults (H1). The manager edits the values per position, shift and employee.</summary>
 public static class HrDefaults
 {
-    /// <summary>Gym hours (a setting): opens 07:00, closes 23:00.</summary>
+    /// <summary>Shop hours (a setting): opens 07:00, closes 23:00.</summary>
     public static readonly TimeOnly GymOpensAt = new(7, 0);
 
     public static readonly TimeOnly GymClosesAt = new(23, 0);
@@ -212,6 +212,9 @@ public static class HrDefaults
 
     /// <summary>Monthly hours seeded for the trainers' 5.5-hour shifts (26 working days).</summary>
     public const int MonthlyHoursTrainers = 143;
+
+    /// <summary>Monthly hours seeded for the workshop's 10-hour shift (26 working days).</summary>
+    public const int MonthlyHoursWorkshop = 260;
 
     /// <summary>A second scan of the same staff member within this time of a punch is that punch (like check-in).</summary>
     public static readonly TimeSpan SamePunchWindow = TimeSpan.FromMinutes(2);

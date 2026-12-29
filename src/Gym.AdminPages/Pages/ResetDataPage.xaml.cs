@@ -15,9 +15,9 @@ public static class ResetDataText
 
     public static LocalText WarningText { get; } = new(
         "Use it to start clean after testing. A backup is taken first; if it fails, nothing is deleted. The setup stays. "
-        + "The Reception and Cafeteria PCs clear their copy by themselves at their next sync.",
+        + "The Cashier PCs clear their copy by themselves at their next sync.",
         "استخدمه لبدء العمل من جديد بعد فترة التجربة. تُؤخذ نسخة احتياطية أولًا، وإذا فشلت لا يُحذف شيء. تبقى الإعدادات والتهيئة. "
-        + "أجهزة الاستقبال والكافتيريا تمسح نسختها المحلية تلقائيًا عند المزامنة التالية.");
+        + "أجهزة الكاشير تمسح نسختها المحلية تلقائيًا عند المزامنة التالية.");
 
     public static LocalText DeletedTitle { get; } = new("Deleted", "ما يُحذف");
 
@@ -34,30 +34,30 @@ public static class ResetDataText
     public static LocalText DeletedCheckIns { get; } = new("Check-ins", "سجلات الدخول");
 
     public static LocalText DeletedCafeteria { get; } = new(
-        "Cafeteria sales and receipts, stock movements (the stock becomes 0), stock counts and shifts",
-        "مبيعات الكافتيريا وإيصالاتها، حركات المخزون (يصبح المخزون صفرًا)، الجرد والورديات");
+        "Sales and receipts, stock movements (the stock becomes 0), stock counts and shifts",
+        "المبيعات وإيصالاتها، حركات المخزون (يصبح المخزون صفرًا)، الجرد والورديات");
 
     public static LocalText DeletedAttendance { get; } = new(
         "Staff attendance punches and corrections, schedule day changes, leave, overtime and absence reviews",
         "بصمات دوام الموظفين وتصحيحاتها، تعديلات أيام الجدول، الإجازات، العمل الإضافي ومراجعات الغياب");
 
     public static LocalText DeletedMoney { get; } = new(
-        "Payrolls and payslips, bonuses and deductions, penalties, expenses and trainer ratings",
-        "كشوف الرواتب وقسائمها، المكافآت والخصومات، العقوبات، المصاريف وتقييمات المدربين");
+        "Payrolls and payslips, bonuses and deductions, penalties and expenses",
+        "كشوف الرواتب وقسائمها، المكافآت والخصومات، العقوبات والمصاريف");
 
     public static LocalText DeletedStations { get; } = new(
         "The alerts from the stations and the changes they sent",
         "تنبيهات المحطات والتغييرات التي أرسلتها");
 
     public static LocalText DeletedNumbers { get; } = new(
-        "Member numbers and receipt numbers start again from 1",
-        "أرقام المشتركين وأرقام الإيصالات تبدأ من 1 من جديد");
+        "Receipt numbers start again from 1",
+        "أرقام الإيصالات تبدأ من 1 من جديد");
 
     public static LocalText KeptStaff { get; } = new("Staff, their logins and positions, and the permissions", "الموظفون وحساباتهم ووظائفهم، والصلاحيات");
 
-    public static LocalText KeptShifts { get; } = new("Work shifts and the gym hours", "الورديات وساعات عمل النادي");
+    public static LocalText KeptShifts { get; } = new("Work shifts and the shop hours", "الورديات وساعات عمل المحل");
 
-    public static LocalText KeptPlans { get; } = new("Plans and prices, cafeteria items and categories", "الخطط والأسعار، أصناف الكافتيريا وفئاتها");
+    public static LocalText KeptPlans { get; } = new("Items, prices and categories", "الأصناف والأسعار والفئات");
 
     public static LocalText KeptSettings { get; } = new("Settings, exchange rates and their history", "الإعدادات، أسعار الصرف وسجلها");
 
@@ -78,9 +78,9 @@ public static class ResetDataText
     public static LocalText ConfirmTitle { get; } = new("Reset all the activity data?", "تصفير كل بيانات النشاط؟");
 
     public static LocalText ConfirmText { get; } = new(
-        "Members, payments, check-ins, sales, stock, attendance, leave, payroll and expenses will be deleted for good. "
+        "Sales, stock, attendance, leave, payroll and expenses will be deleted for good. "
         + "A backup is taken first: only restoring it brings them back.",
-        "سيُحذف المشتركون والدفعات وسجلات الدخول والمبيعات والمخزون والدوام والإجازات والرواتب والمصاريف نهائيًا. "
+        "ستُحذف المبيعات والمخزون والدوام والإجازات والرواتب والمصاريف نهائيًا. "
         + "تُؤخذ نسخة احتياطية أولًا، ولا يمكن استرجاعها إلا باستعادة هذه النسخة.");
 
     public static LocalText Working { get; } = new("Taking a backup, then deleting the data…", "جارٍ أخذ نسخة احتياطية ثم حذف البيانات…");
@@ -88,8 +88,8 @@ public static class ResetDataText
     public static LocalText DoneTitle { get; } = new("The data was reset", "تم تصفير البيانات");
 
     public static LocalText DoneSummary { get; } = new(
-        "{0}: {1} members, {2} payments, {3} check-ins and {4} sales deleted ({5} records in all).",
-        "{0}: حُذف {1} مشتركًا و{2} دفعة و{3} سجل دخول و{4} عملية بيع ({5} سجلًا بالمجموع).");
+        "{0}: {4} sales deleted ({5} records in all).",
+        "{0}: حُذفت {4} عملية بيع ({5} سجلًا بالمجموع).");
 
     public static LocalText BackupLabel { get; } = new("Backup taken just before:", "النسخة الاحتياطية المأخوذة قبل التصفير:");
 

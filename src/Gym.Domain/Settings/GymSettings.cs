@@ -125,7 +125,7 @@ public class GymSettings
             var name = gymName.Trim();
             if (name.Length is 0 or > GymNameMaxLength)
             {
-                throw new DomainException("invalid_setting", $"The gym name must be 1 to {GymNameMaxLength} characters.");
+                throw new DomainException("invalid_setting", $"The shop name must be 1 to {GymNameMaxLength} characters.");
             }
 
             GymName = name;
@@ -149,7 +149,7 @@ public class GymSettings
     {
         if (opensAt >= closesAt)
         {
-            throw new DomainException("invalid_gym_hours", "The gym must open before it closes.");
+            throw new DomainException("invalid_gym_hours", "The shop must open before it closes.");
         }
 
         GymOpensAt = opensAt;

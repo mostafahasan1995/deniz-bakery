@@ -56,14 +56,19 @@ public static class WeeklyTables
     public static PillTone ChangeTone(decimal delta, bool higherIsBetter) =>
         delta == 0m ? PillTone.Neutral : (delta > 0m) == higherIsBetter ? PillTone.Good : PillTone.Bad;
 
-    /// <summary>Subscriptions, private training, cafeteria (this week and the week before).</summary>
+    /// <summary>The sales (and the hidden gym lines) (this week and the week before).</summary>
     public static IReadOnlyList<WeekLine> RevenueLines(WeeklyReportDto report, AppLanguage language)
     {
         ArgumentNullException.ThrowIfNull(report);
         return
         [
-            new(ProfitText.Subscriptions.For(language), report.Week.Subscriptions, report.PreviousWeek.Subscriptions),
-            new(ProfitText.PrivateTraining.For(language), report.Week.PrivateTraining, report.PreviousWeek.PrivateTraining),
+            .. ShopParts.ShowsGym
+                ? new WeekLine[]
+                {
+                    new(ProfitText.Subscriptions.For(language), report.Week.Subscriptions, report.PreviousWeek.Subscriptions),
+                    new(ProfitText.PrivateTraining.For(language), report.Week.PrivateTraining, report.PreviousWeek.PrivateTraining),
+                }
+                : [],
             new(ProfitText.Cafeteria.For(language), report.Week.Cafeteria, report.PreviousWeek.Cafeteria),
         ];
     }

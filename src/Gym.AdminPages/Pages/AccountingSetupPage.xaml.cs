@@ -93,10 +93,10 @@ public partial class AccountingSetupPage : PageView
 
         RowsGrid.ItemsSource = tab switch
         {
-            SetupTab.Boxes => boxes.OrderBy(b => b.Kind).ThenBy(b => b.Id).Select(b => Row(b, b.NameEn, b.NameAr, BoxDetail(b, language), b.IsActive)).ToList(),
-            SetupTab.Sections => sections.OrderBy(s => s.SortOrder).ThenBy(s => s.Id)
+            SetupTab.Boxes => boxes.Where(b => ShopParts.ShowsCashBox(b.Id, b.IsActive)).OrderBy(b => b.Kind).ThenBy(b => b.Id).Select(b => Row(b, b.NameEn, b.NameAr, BoxDetail(b, language), b.IsActive)).ToList(),
+            SetupTab.Sections => sections.Where(s => ShopParts.ShowsSection(s.Id, s.IsActive)).OrderBy(s => s.SortOrder).ThenBy(s => s.Id)
                 .Select(s => Row(s, s.NameEn, s.NameAr, AccountingSetupText.WarehouseOf.Format(language, WarehouseName(s.WarehouseId, language)), s.IsActive)).ToList(),
-            SetupTab.Warehouses => warehouses.OrderBy(w => w.SortOrder).ThenBy(w => w.Id)
+            SetupTab.Warehouses => warehouses.Where(w => ShopParts.ShowsWarehouse(w.Id, w.IsActive)).OrderBy(w => w.SortOrder).ThenBy(w => w.Id)
                 .Select(w => Row(w, w.NameEn, w.NameAr, SectionsOf(w, language), w.IsActive, w.IsMain)).ToList(),
             _ => methods.OrderBy(m => m.SortOrder).ThenBy(m => m.Id)
                 .Select(m => Row(m, m.NameEn, m.NameAr, AccountingSetupText.BoxOf.Format(language, BoxOf(m, language)), m.IsActive, editable: !m.IsCash)).ToList(),
@@ -124,7 +124,7 @@ public partial class AccountingSetupPage : PageView
 
     private string SectionsOf(WarehouseDto warehouse, AppLanguage language)
     {
-        var names = sections.Where(s => s.WarehouseId == warehouse.Id).Select(s => HrFormat.Name(s.NameEn, s.NameAr, language)).ToList();
+        var names = sections.Where(s => s.WarehouseId == warehouse.Id && ShopParts.ShowsSection(s.Id, s.IsActive)).Select(s => HrFormat.Name(s.NameEn, s.NameAr, language)).ToList();
         return names.Count == 0 ? AdminText.Dash.For(language) : AccountingSetupText.SectionOf.Format(language, string.Join(" · ", names));
     }
 

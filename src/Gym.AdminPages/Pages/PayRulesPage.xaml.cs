@@ -358,11 +358,11 @@ public partial class PayRulesPage : PageView
             percentMode.IsChecked = true;
             value.Box.Text = "2.5";
             scopes[1].IsChecked = true;
-            var head = positions.FirstOrDefault(p => p.Code == PositionCodes.HeadTrainer) ?? positions.FirstOrDefault(p => p.IsActive);
+            var head = positions.FirstOrDefault(p => p.Code == PositionCodes.Chef) ?? positions.FirstOrDefault(p => p.IsActive);
             position.Box.SelectedItem = (position.Box.ItemsSource as IEnumerable<Choice>)?.FirstOrDefault(c => Equals(c.Value, head?.Id)) ?? position.Box.SelectedItem;
             from.Box.SelectedItem = (from.Box.ItemsSource as IEnumerable<Choice>)?.FirstOrDefault(c => Equals(c.Value, ListRules.MonthOf(today).AddMonths(1)))
                 ?? from.Box.SelectedItem;
-            note.Box.Text = language == AppLanguage.Arabic ? "تأمين صحي للمدربين الرئيسيين" : "Health insurance for head trainers";
+            note.Box.Text = language == AppLanguage.Arabic ? "تأمين صحي للشيف العام" : "Health insurance for the head chef";
         }
 
         ShowMode();

@@ -21,7 +21,7 @@ public static class WeeklyText
 
     public static LocalText ThisWeek { get; } = new("This week", "هذا الأسبوع");
 
-    public static LocalText WeekStarts { get; } = new("Weeks start on {0} (Settings > Gym rules).", "يبدأ الأسبوع يوم {0} (الإعدادات > قواعد النادي).");
+    public static LocalText WeekStarts { get; } = new("Weeks start on {0} (Settings > Shop rules).", "يبدأ الأسبوع يوم {0} (الإعدادات > قواعد المحل).");
 
     public static LocalText VsBefore { get; } = new("Week before: {0}", "الأسبوع السابق: {0}");
 

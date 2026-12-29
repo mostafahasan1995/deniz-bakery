@@ -43,10 +43,10 @@ internal static class AdminDocuments
         // Templates: the editor in both languages, the value chips, an edit not saved yet, saving, the history, an older
         // version, "Restore default", the settings and the A4 print preview.
         new("documents-contract", TemplatesId, view => ((TemplatesPage)view).ShowForSmokeAsync(DocumentCodes.EmploymentContract, DocumentLanguage.Ar, chips: true)),
-        new("documents-english", TemplatesId, view => ((TemplatesPage)view).ShowForSmokeAsync(DocumentCodes.MemberTerms, DocumentLanguage.En)),
+        new("documents-english", TemplatesId, view => ((TemplatesPage)view).ShowForSmokeAsync(DocumentCodes.CompanyPolicy, DocumentLanguage.En)),
         new("documents-edited", TemplatesId, view => ((TemplatesPage)view).EditForSmokeAsync()),
         new("documents-save", TemplatesId, view => ((TemplatesPage)view).SaveForSmokeAsync()),
-        new("documents-history", TemplatesId, view => ((TemplatesPage)view).ShowForSmokeAsync(DocumentCodes.MemberTerms, DocumentLanguage.Ar, history: true)),
+        new("documents-history", TemplatesId, view => ((TemplatesPage)view).ShowForSmokeAsync(DocumentCodes.CompanyPolicy, DocumentLanguage.Ar, history: true)),
         new("documents-version", TemplatesId, view => ((TemplatesPage)view).VersionForSmokeAsync()),
         new("documents-restore-default", TemplatesId, view => ((TemplatesPage)view).RestoreDefaultForSmokeAsync()),
         new("documents-settings", TemplatesId, view => ((TemplatesPage)view).SettingsForSmokeAsync()),

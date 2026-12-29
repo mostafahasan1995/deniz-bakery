@@ -29,8 +29,8 @@ public static class CameraText
     public static LocalText ScanHintNoCamera { get; } = new("No camera", "لا توجد كاميرا");
 
     public static LocalText ScanHintNoCameraText { get; } = new(
-        "Type the member number below, or use the barcode scanner.",
-        "اكتب رقم المشترك في الأسفل، أو استخدم قارئ الباركود.");
+        "Type the number below, or use the barcode scanner.",
+        "اكتب الرقم في الأسفل، أو استخدم قارئ الباركود.");
 
     public static LocalText PhotoHint { get; } = new("Fit the face inside the oval", "اجعل الوجه داخل الإطار");
 

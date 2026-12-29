@@ -24,7 +24,7 @@ public static class ReportsText
 
     public static LocalText AttendanceTitle { get; } = new("Attendance report", "تقرير الحضور");
 
-    public static LocalText SalesTitle { get; } = new("Cafeteria sales report", "تقرير مبيعات الكافتيريا");
+    public static LocalText SalesTitle { get; } = new("Sales report", "تقرير المبيعات");
 
     public static LocalText Today { get; } = new("Today", "اليوم");
 
@@ -151,7 +151,7 @@ public static class ReportsText
 /// <summary>Reports: subscriptions, attendance and sales for a period, with CSV export and print.</summary>
 public partial class ReportsPage : PageView
 {
-    private ReportKind kind = ReportKind.Subscriptions;
+    private ReportKind kind = ShopParts.ShowsGym ? ReportKind.Subscriptions : ReportKind.Sales;
     private ReportPreset preset = ReportPreset.ThisMonth;
     private bool updating;
     private int version;
@@ -163,7 +163,8 @@ public partial class ReportsPage : PageView
     {
         InitializeComponent();
         updating = true;
-        SubscriptionsButton.IsChecked = true;
+        (ShopParts.ShowsGym ? SubscriptionsButton : SalesButton).IsChecked = true;
+        KindButtons.Visibility = ShopParts.ShowsGym ? Visibility.Visible : Visibility.Collapsed; // only the sales report is left
         MonthButton.IsChecked = true;
         updating = false;
     }

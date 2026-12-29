@@ -20,8 +20,8 @@ public static class H2Errors
         "تحقّق من القاعدة: مبلغ أكبر من 0 أو نسبة حتى 100، ولمن هي، والأشهر.");
 
     public static LocalText InvalidCustomField { get; } = new(
-        "Check the field: both labels, and at least one choice for a choice field. Members and staff fields cannot be swapped.",
-        "تحقّق من الحقل: الاسمان، وخيار واحد على الأقل لحقل الاختيار. لا يمكن تحويل حقل المشتركين إلى حقل موظفين.");
+        "Check the field: both labels, and at least one choice for a choice field.",
+        "تحقّق من الحقل: الاسمان، وخيار واحد على الأقل لحقل الاختيار.");
 
     public static LocalText InvalidFieldValue { get; } = new(
         "A field value does not fit its kind (a number, a date or one of its choices).", "قيمة أحد الحقول لا تناسب نوعه (رقم أو تاريخ أو أحد خياراته).");

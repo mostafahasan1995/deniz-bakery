@@ -80,7 +80,7 @@ public sealed class AccountingTablesTests
             new(null, "General", "عام", 900m, 100m, 0, 50m, 300m, 80m, GoodsMoved: -40m),
         ], 75m, RawMaterialsExpenses: 30m);
         var document = AccountingTables.SectionProfit(report, AppLanguage.English);
-        Assert.Equal(new[] { "140.00", "610.00", "750.00" }, document.Tables[0].Rows.Select(r => r[9].Raw));
+        Assert.Equal(new[] { "140.00", "610.00", "750.00" }, document.Tables[0].Rows.Select(r => r[7].Raw));
         Assert.Equal("50.00", document.Totals.Single(t => t.Label == AccountingText.UnassignedPurchases.En).Raw);
         Assert.Equal("30.00", document.Totals.Single(t => t.Label == AccountingText.RawMaterialsNote.En).Raw);
     }
@@ -96,9 +96,9 @@ public sealed class AccountingTablesTests
         ], 0m, Withdrawals: 60m);
         var document = AccountingTables.SectionProfit(report, AppLanguage.English);
 
-        Assert.Equal("Cash differences", document.Tables[0].Columns[8].Header);
-        Assert.Equal(["-7.00", "2.00", "-5.00"], document.Tables[0].Rows.Select(r => r[8].Raw));
-        Assert.Equal(["173.00", "572.00", "745.00"], document.Tables[0].Rows.Select(r => r[9].Raw));
+        Assert.Equal("Cash differences", document.Tables[0].Columns[6].Header);
+        Assert.Equal(["-7.00", "2.00", "-5.00"], document.Tables[0].Rows.Select(r => r[6].Raw));
+        Assert.Equal(["173.00", "572.00", "745.00"], document.Tables[0].Rows.Select(r => r[7].Raw));
         Assert.Equal("-5.00", document.Totals.Single(t => t.Label == ProfitText.CashDifferences.En).Raw);
         Assert.Equal("60.00", document.Totals.Single(t => t.Label == AccountingText.WithdrawalsNote.En).Raw);
 
@@ -122,8 +122,8 @@ public sealed class AccountingTablesTests
         Assert.Equal("-7.00", document.Totals.Single(t => t.Label == "Cash differences").Raw);
         Assert.Equal("60.00", document.Totals.Single(t => t.Label == ProfitText.Withdrawals.En).Raw);
         var months = document.Tables[2];
-        Assert.Equal(["Purchases", "Expenses", "Cash differences", "Profit"], months.Columns.Skip(5).Select(c => c.Header));
-        Assert.Equal(["250.00", "100.00", "-7.00", "643.00"], months.Rows[0].Skip(5).Select(c => c.Raw));
+        Assert.Equal(["Purchases", "Expenses", "Cash differences", "Profit"], months.Columns.Skip(3).Select(c => c.Header));
+        Assert.Equal(["250.00", "100.00", "-7.00", "643.00"], months.Rows[0].Skip(3).Select(c => c.Raw));
         Assert.Contains(ProfitTables.Notes(report, AppLanguage.English), n => n == "Management's own withdrawals: $60.00 (not part of the profit).");
         Assert.Equal("− $7.00", ProfitTables.Signed(-7m, Currency.Usd, AppLanguage.English));
         Assert.Equal("+ $7.00", ProfitTables.Signed(7m, Currency.Usd, AppLanguage.English));
@@ -136,7 +136,7 @@ public sealed class AccountingTablesTests
         var report = new ProfitReportDto(From, To, Currency.Usd, 900m, 0m, 100m, [], [new(2026, 12, 900m, 0m, 100m, 0m, 250m)], 250m);
         var document = ProfitTables.Build(report, AppLanguage.English);
         Assert.Equal("250.00", document.Totals[^1].Raw);
-        Assert.Equal(("Purchases", "750.00"), (document.Tables[2].Columns[5].Header, document.Tables[2].Rows[0][7].Raw));
+        Assert.Equal(("Purchases", "750.00"), (document.Tables[2].Columns[3].Header, document.Tables[2].Rows[0][5].Raw));
         Assert.Equal(document.Tables[2].Columns.Count, document.Tables[2].Rows[0].Count);
     }
 

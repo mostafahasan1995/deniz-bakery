@@ -146,7 +146,7 @@ public sealed class StaffKioskTests
 
     [Theory]
     [InlineData(KioskProblem.Unreadable, KioskTone.Warning, KioskSound.Warning, "Card not read")]
-    [InlineData(KioskProblem.MemberCard, KioskTone.Warning, KioskSound.Warning, "Member card")]
+    [InlineData(KioskProblem.MemberCard, KioskTone.Warning, KioskSound.Warning, "Not a staff card")]
     [InlineData(KioskProblem.FingerNotRecognised, KioskTone.Bad, KioskSound.Denied, "Fingerprint not recognised")]
     [InlineData(KioskProblem.NotAllowed, KioskTone.Bad, KioskSound.Denied, "Not allowed")]
     [InlineData(KioskProblem.NotServerPc, KioskTone.Bad, KioskSound.Denied, "Works on the server PC only")]

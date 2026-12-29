@@ -621,7 +621,7 @@ public static class ProfitText
 
     public static LocalText PrivateTraining { get; } = new("Private training", "التدريب الخاص");
 
-    public static LocalText Cafeteria { get; } = new("Cafeteria", "الكافتيريا");
+    public static LocalText Cafeteria { get; } = new("Sales", "المبيعات");
 
     public static LocalText ByMonth { get; } = new("By month", "حسب الشهر");
 

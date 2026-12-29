@@ -94,7 +94,7 @@ public static class AccountingText
 
     public static LocalText Salaries { get; } = new("Salaries", "الرواتب");
 
-    public static LocalText WholeGym { get; } = new("Whole gym", "النادي كاملًا");
+    public static LocalText WholeGym { get; } = new("Whole shop", "المحل كاملًا");
 
     /// <summary>0 = the movement's kind: the row that cancels another one.</summary>
     public static LocalText Cancelled { get; } = new("Cancelled: {0}", "إلغاء: {0}");

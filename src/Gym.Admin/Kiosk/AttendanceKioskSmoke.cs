@@ -35,7 +35,7 @@ internal static class AttendanceKioskSmoke
 
     private static async Task<FrameworkElement> CreateAsync(SampleGymApi sample, KioskSampleState state)
     {
-        var own = new SampleGymApi(sample.Today);
+        var own = new SampleGymApi(sample.Today, shop: true);
         var view = AttendanceKioskHost.CreateView(new ServerPcKioskBackend(own), AttendanceKioskHost.DefaultStation, isSample: true, store: null);
         var frame = WindowFrame(view);
         await KioskSmoke.ShowAsync(own, view, state, AttendanceKioskHost.DefaultStation).ConfigureAwait(true);

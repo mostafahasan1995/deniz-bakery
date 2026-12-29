@@ -63,7 +63,7 @@ public static class ItemsText
 
     public static LocalText BarcodeHint { get; } = new("Scan it or type it. Leave empty if none.", "امسحه أو اكتبه. اتركه فارغًا إن لم يوجد.");
 
-    public static LocalText ActiveLabel { get; } = new("Active (for sale in the cafeteria)", "فعّال (معروض للبيع في الكافتيريا)");
+    public static LocalText ActiveLabel { get; } = new("Active (for sale in the shop)", "فعّال (معروض للبيع في المحل)");
 
     public static LocalText StockTitle { get; } = new("Stock · {0}", "المخزون · {0}");
 

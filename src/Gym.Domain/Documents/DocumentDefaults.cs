@@ -1,23 +1,23 @@
 namespace Gym.Domain;
 
 /// <summary>
-/// The ready text of the four templates (H3), in Arabic and English: general and sensible for a gym in Syria, with
+/// The ready text of the four templates (H3), in Arabic and English: general and sensible for a shop in Syria, with
 /// placeholders, no legal citations. Seeded as version 1 of each template and used again by "Restore default". The
 /// owner edits them in Admin > Documents &amp; contracts (each save is a new version).
 /// </summary>
 public static partial class DocumentDefaults
 {
     /// <summary>The informational note the screens show with the templates (never a block).</summary>
-    public const string LegalNoteEn = "These templates are general examples for a gym. Have a lawyer review them before you rely on them.";
+    public const string LegalNoteEn = "These templates are general examples for a shop. Have a lawyer review them before you rely on them.";
 
-    public const string LegalNoteAr = "هذه النماذج أمثلة عامة لنادٍ رياضي، ويُنصح بمراجعتها مع محامٍ قبل اعتمادها.";
+    public const string LegalNoteAr = "هذه النماذج أمثلة عامة لمحل، ويُنصح بمراجعتها مع محامٍ قبل اعتمادها.";
 
     /// <summary>The four templates in their order: code, audience, names, a one-line description.</summary>
     public static IReadOnlyList<DocumentDefault> All { get; } =
     [
         new(DocumentCodes.PrivacyPolicy, DocumentAudience.Everyone, "Privacy policy", "سياسة الخصوصية", 1,
-            "What data the gym keeps about members and staff, why, who sees it and how it is protected.",
-            "البيانات التي يحفظها النادي عن المشتركين والموظفين، ولماذا، ومن يطّلع عليها، وكيف تُحمى.",
+            "What data the shop keeps about staff and customers, why, who sees it and how it is protected.",
+            "البيانات التي يحفظها المحل عن الموظفين والزبائن، ولماذا، ومن يطّلع عليها، وكيف تُحمى.",
             PrivacyAr, PrivacyEn),
         new(DocumentCodes.CompanyPolicy, DocumentAudience.Staff, "Company policy and staff rules", "سياسة الشركة ونظام العمل", 2,
             "Working hours, attendance, leave, overtime, the penalties ladder, conduct, cash and confidentiality.",

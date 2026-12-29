@@ -85,7 +85,7 @@ public static class CustomFieldsText
 /// <summary>Admin > Custom fields (H2): the definitions of the members' and the staff's extra fields; add, edit, switch off / on.</summary>
 public partial class CustomFieldsPage : PageView
 {
-    private CustomFieldEntity entity = CustomFieldEntity.Member;
+    private CustomFieldEntity entity = ShopParts.ShowsGym ? CustomFieldEntity.Member : CustomFieldEntity.Staff;
     private IReadOnlyList<CustomFieldDto> fields = [];
     private bool updating;
 
@@ -93,6 +93,11 @@ public partial class CustomFieldsPage : PageView
         : base(context)
     {
         InitializeComponent();
+        MembersTab.Visibility = ShopParts.ShowsGym ? Visibility.Visible : Visibility.Collapsed;
+        if (!ShopParts.ShowsGym)
+        {
+            SetEntity(CustomFieldEntity.Staff);
+        }
     }
 
     private IReadOnlyList<CustomFieldDto> Shown => fields.Where(f => f.Entity == entity).OrderBy(f => f.SortOrder).ThenBy(f => f.Id).ToList();
@@ -108,10 +113,10 @@ public partial class CustomFieldsPage : PageView
     /// <summary>Smoke screenshots: the staff fields.</summary>
     internal void ShowStaffForSmoke() => SetEntity(CustomFieldEntity.Staff);
 
-    /// <summary>Smoke screenshots: the edit form of the members' choice field (the blood type).</summary>
+    /// <summary>Smoke screenshots: the edit form of the staff's choice field (the blood type).</summary>
     internal void EditChoiceForSmoke()
     {
-        SetEntity(CustomFieldEntity.Member);
+        SetEntity(CustomFieldEntity.Staff);
         if (Shown.FirstOrDefault(f => f.Kind == CustomFieldKind.Choice) is { } field)
         {
             _ = EditAsync(field);

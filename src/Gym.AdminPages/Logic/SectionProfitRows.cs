@@ -18,7 +18,9 @@ public static class SectionProfitRows
         SectionProfitRow Row(string name, SectionProfitDto s) => new(
             name,
             Amount(s.Revenue),
-            SectionProfitText.RevenueParts.Format(language, Amount(s.Subscriptions), Amount(s.PrivateTraining), Amount(s.Sales)),
+            ShopParts.ShowsGym
+                ? SectionProfitText.RevenueParts.Format(language, Amount(s.Subscriptions), Amount(s.PrivateTraining), Amount(s.Sales))
+                : SectionProfitText.SalesPart.Format(language, Amount(s.Sales)),
             Amount(s.Purchases),
             Amount(s.GoodsMoved),
             Amount(s.Salaries),
@@ -30,7 +32,7 @@ public static class SectionProfitRows
         var all = report.Sections;
         var gym = new SectionProfitDto(
             null, "", "", all.Sum(s => s.Subscriptions), all.Sum(s => s.PrivateTraining), all.Sum(s => s.Sales), report.Purchases, report.Salaries, report.Expenses, all.Sum(s => s.Refunds), all.Sum(s => s.GoodsMoved), report.CashDifferences);
-        return [.. all.Select(s => Row(HrFormat.Name(s.NameEn, s.NameAr, language), s)), Row(AccountingText.WholeGym.For(language), gym)];
+        return [.. all.Where(ShopParts.ShowsProfitOf).Select(s => Row(HrFormat.Name(s.NameEn, s.NameAr, language), s)), Row(AccountingText.WholeGym.For(language), gym)];
     }
 
     /// <summary>What stands next to the profit, not inside it.</summary>

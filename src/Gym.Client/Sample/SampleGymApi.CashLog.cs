@@ -296,6 +296,7 @@ public sealed partial class SampleGymApi
         var reception = CurrencyAmounts.Sum(cash.Where(m => m.CashBoxId == 2 && m.At <= at).Select(m => (m.Currency, m.Amount)));
         Collect(
             new CreateCashCollectionRequest(
+                shop ? [new(3), new(4, Taken: CurrencyAmounts.Zero)] :
                 [
                     new(2, reception.Minus(new CurrencyAmounts(1m))),
                     new(3),

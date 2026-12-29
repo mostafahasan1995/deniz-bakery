@@ -230,10 +230,27 @@ public sealed partial class SampleGymApi
 
         var admin = staff[0];
         staffOverrides[5] = [new(PermissionNames.CafeteriaStockCount, true, admin.FullName, At(Today.AddDays(-7), 10, 0))];
+        if (!shop)
+        {
+            SeedGymAccess(admin);
+        }
+
+        var staffDeletedAt = At(Today.AddDays(-20), 12, 0);
+        staff.Add(new StaffDto(
+            18, "حسان مراد", "0944000018", StaffType.Other, false, null, null, false, At(Today.AddDays(-25), 9, 0), null, null,
+            new DeletedInfoDto(staffDeletedAt, admin.Id, admin.FullName, "أضيف بالخطأ")));
+        audit.Add(new AuditEntryDto(NextId(), staffDeletedAt, admin.Id, admin.FullName, "staff.delete", "staff", "18", null, "أضيف بالخطأ", null));
+
+        audit.Add(new AuditEntryDto(
+            NextId(), At(Today.AddDays(-7), 10, 0), admin.Id, admin.FullName, "permissions.staff", "staff", "5", null, null, "+" + PermissionNames.CafeteriaStockCount));
+    }
+
+    /// <summary>A receptionist who may delete members, and a deleted member.</summary>
+    private void SeedGymAccess(StaffDto admin)
+    {
         staffOverrides[3] = [new(PermissionNames.MembersDelete, true, admin.FullName, At(Today.AddDays(-7), 10, 5))];
 
-        // A member deleted last week (a duplicate registration; hidden from the searches, shown by the Deleted filter), and a
-        // staff member added by mistake and deleted (not in the HR lists).
+        // A member deleted last week (a duplicate registration; hidden from the searches, shown by the Deleted filter).
         var deletedAt = At(Today.AddDays(-6), 18, 20);
         var duplicate = new MemberRow
         {
@@ -250,15 +267,6 @@ public sealed partial class SampleGymApi
         };
         members.Add(duplicate);
         audit.Add(new AuditEntryDto(NextId(), deletedAt, staff[1].Id, staff[1].FullName, "member.delete", "member", duplicate.Id.ToString(), "Reception 1", "سجل مكرر", null));
-
-        var staffDeletedAt = At(Today.AddDays(-20), 12, 0);
-        staff.Add(new StaffDto(
-            18, "حسان مراد", "0944000018", StaffType.Other, false, null, null, false, At(Today.AddDays(-25), 9, 0), null, null,
-            new DeletedInfoDto(staffDeletedAt, admin.Id, admin.FullName, "أضيف بالخطأ")));
-        audit.Add(new AuditEntryDto(NextId(), staffDeletedAt, admin.Id, admin.FullName, "staff.delete", "staff", "18", null, "أضيف بالخطأ", null));
-
-        audit.Add(new AuditEntryDto(
-            NextId(), At(Today.AddDays(-7), 10, 0), admin.Id, admin.FullName, "permissions.staff", "staff", "5", null, null, "+" + PermissionNames.CafeteriaStockCount));
     }
 
     private PositionPermissionsDto PositionPermissions(PositionRow position)
