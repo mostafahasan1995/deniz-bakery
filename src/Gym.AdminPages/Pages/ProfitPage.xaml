@@ -70,7 +70,7 @@
             </StackPanel>
         </Border>
 
-        <!-- Revenue − purchases − expenses = profit -->
+        <!-- Revenue − purchases − expenses ± cash differences = profit -->
         <UniformGrid DockPanel.Dock="Top" Rows="1" Margin="-6,0,-6,16">
             <Border Style="{DynamicResource Card}" Padding="18,12" Margin="6,0" CornerRadius="16">
                 <StackPanel>
@@ -96,6 +96,16 @@
                     <Viewbox StretchDirection="DownOnly" HorizontalAlignment="Left" Margin="0,6,0,0">
                         <TextBlock x:Name="ExpensesValue" Style="{DynamicResource Text.Number}" FontSize="24" TextTrimming="None"
                                    Foreground="{DynamicResource Brush.Bad}" />
+                    </Viewbox>
+                </StackPanel>
+            </Border>
+            <!-- Only in a period with a difference: then the cards still add up to the profit. -->
+            <Border x:Name="DifferencesCard" Style="{DynamicResource Card}" Padding="18,12" Margin="6,0" CornerRadius="16">
+                <StackPanel>
+                    <TextBlock Style="{DynamicResource Text.Caption}" Text="{ui:Loc {x:Static pages:ProfitText.CashDifferences}}" />
+                    <Viewbox StretchDirection="DownOnly" HorizontalAlignment="Left" Margin="0,6,0,0">
+                        <TextBlock x:Name="DifferencesValue" Style="{DynamicResource Text.Number}" FontSize="24" TextTrimming="None"
+                                   Foreground="{DynamicResource Brush.TextSecondary}" />
                     </Viewbox>
                 </StackPanel>
             </Border>
@@ -149,7 +159,7 @@
                 </DockPanel>
             </Border>
 
-            <!-- Revenue − purchases − expenses by category = profit -->
+            <!-- Revenue − purchases − expenses by category ± cash differences = profit -->
             <Border Grid.Column="2" Style="{DynamicResource Card}" Padding="20,14">
                 <DockPanel>
                     <TextBlock DockPanel.Dock="Top" Style="{DynamicResource Text.H2}" FontSize="17" Margin="0,0,0,10"

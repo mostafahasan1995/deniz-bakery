@@ -157,8 +157,7 @@ internal static class FinanceOutput
         flow.Blocks.Add(slip.Deductions.Count == 0
             ? new Paragraph(new Run(PayslipText.NoDeductions.For(language))) { Foreground = Brushes.DimGray }
             : Rows(slip.Deductions.Append(slip.TotalDeductions)));
-        IReadOnlyList<PayslipRow> closing = slip is { DebtTaken: { } debt, ToPay: { } toPay } ? [slip.Net, debt, toPay] : [slip.Net];
-        var net = Rows(closing);
+        var net = Rows(slip.Closing);
         net.Background = new SolidColorBrush(Color.FromRgb(0xEE, 0xF2, 0xF3));
         net.Margin = new Thickness(0, 10, 0, 0);
         flow.Blocks.Add(net);
@@ -298,11 +297,9 @@ internal static class FinanceOutput
             Row(row);
         }
 
-        Row(slip.Net);
-        if (slip is { DebtTaken: { } debt, ToPay: { } toPay })
+        foreach (var row in slip.Closing)
         {
-            Row(debt); // A1: what is taken for a debt, then what is paid out
-            Row(toPay);
+            Row(row);
         }
 
         if (slip.NetSyp is { } pounds)

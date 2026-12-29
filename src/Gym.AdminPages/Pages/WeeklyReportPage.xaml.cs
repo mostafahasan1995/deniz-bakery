@@ -167,6 +167,11 @@ public partial class WeeklyReportPage : PageView
             AddTable(ProfitText.Purchases, [], ProfitText.Purchases, r.Week.Purchases, r.PreviousWeek.Purchases, false, currency, language);
         }
 
+        if (WeeklyTables.HasCashDifferences(r))
+        {
+            AddTable(ProfitText.CashDifferences, [], ProfitText.CashDifferences, r.Week.CashDifferences, r.PreviousWeek.CashDifferences, true, currency, language);
+        }
+
         CountPanel.Children.Clear();
         foreach (var difference in r.CountDifferences.OrderBy(d => d.AppliedAt).ThenBy(d => d.ProductId))
         {

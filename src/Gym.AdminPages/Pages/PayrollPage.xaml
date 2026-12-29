@@ -2,7 +2,7 @@
     Payroll (H1, Admin only): the months (draft or paid, net total), a month's sheet per staff member (base salary
     prorated, allowance, approved overtime, bonuses, deductions incl. penalties, unjustified absence and unpaid leave,
     net) with the notices to check (each opens the HR page that fixes it), the payslip (view, print on A5 or A4 in English
-    or Arabic), Export CSV, and "Mark as paid" (confirmed; recorded as one Salaries expense; a paid month is read-only).
+    or Arabic), Export CSV, and "Mark as paid" (confirmed; recorded as one Salaries expense; a paid month is read-only until its payment is cancelled).
 -->
 <shell:PageView x:Class="Gym.Admin.Pages.PayrollPage" MinHeight="600"
                 xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
@@ -71,6 +71,8 @@
                                 Content="{ui:Loc {x:Static pages:PayrollText.Payslip}}" Click="OnPayslipClick" />
                         <Button x:Name="ExportButton" Style="{DynamicResource Button.Secondary}" Margin="0,0,10,0" ui:ThemeAssist.Icon="{x:Static ui:UiIcons.Reports}"
                                 Content="{ui:Loc {x:Static pages:ReportsText.ExportCsv}}" Click="OnExportClick" />
+                        <Button x:Name="CancelButton" Style="{DynamicResource Button.Secondary}" ui:ThemeAssist.Icon="{x:Static ui:UiIcons.Close}"
+                                Content="{ui:Loc {x:Static pages:PayrollText.CancelPayment}}" Click="OnCancelClick" />
                         <Button x:Name="PayButton" Style="{DynamicResource Button.Gold}" ui:ThemeAssist.Icon="{x:Static ui:UiIcons.Check}"
                                 Content="{ui:Loc {x:Static pages:PayrollText.MarkPaid}}" Click="OnPayClick" />
                     </WrapPanel>
@@ -93,10 +95,14 @@
                             <TextBlock Style="{StaticResource TotalLabel}" Text="{ui:Loc {x:Static pages:PayrollText.TotalNet}}" />
                             <TextBlock x:Name="NetTotal" Style="{StaticResource TotalValue}" Foreground="{DynamicResource Brush.Gold}" />
                         </StackPanel>
-                        <!-- A1: only in a month that takes something for debts: net − debts = what is paid out. -->
+                        <!-- A1: only in a month that takes something for debts or carries something over: net − debts + carried over = what is paid out. -->
                         <StackPanel x:Name="DebtsPanel" Margin="0,0,24,0">
                             <TextBlock Style="{StaticResource TotalLabel}" Text="{ui:Loc {x:Static pages:PayrollText.TotalDebts}}" />
                             <TextBlock x:Name="DebtsTotal" Style="{StaticResource TotalValue}" Foreground="{DynamicResource Brush.Bad}" />
+                        </StackPanel>
+                        <StackPanel x:Name="CarriedPanel" Margin="0,0,24,0">
+                            <TextBlock Style="{StaticResource TotalLabel}" Text="{ui:Loc {x:Static pages:PayrollText.CarriedOver}}" />
+                            <TextBlock x:Name="CarriedTotal" Style="{StaticResource TotalValue}" />
                         </StackPanel>
                         <StackPanel x:Name="ToPayPanel" Margin="0,0,24,0">
                             <TextBlock Style="{StaticResource TotalLabel}" Text="{ui:Loc {x:Static pages:PayrollText.TotalToPay}}" />
@@ -106,6 +112,12 @@
                     <TextBlock x:Name="SheetHint" Style="{DynamicResource Text.Caption}" VerticalAlignment="Center" TextWrapping="Wrap" TextTrimming="None"
                                MaxWidth="420" />
                 </controls:SplitRow>
+
+                <!-- The payments of this month that were cancelled, newest first. -->
+                <ScrollViewer x:Name="CancelledList" MaxHeight="84" Margin="0,8,0,0" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled"
+                              Focusable="False">
+                    <StackPanel x:Name="CancelledPanel" />
+                </ScrollViewer>
             </StackPanel>
         </Border>
 

@@ -85,6 +85,8 @@ public static class AccountingText
 
     public static LocalText StockValueNote { get; } = new("Goods in stock now (not in the net)", "البضاعة في المخزون الآن (خارج الصافي)");
 
+    public static LocalText WithdrawalsNote { get; } = new("Management's own withdrawals (not in the net)", "سحوبات خاصة للإدارة (خارج الصافي)");
+
     public static LocalText UnassignedPurchases { get; } = new("Of which bought for no section", "منها مشتريات بلا قسم");
 
     public static LocalText RawMaterialsNote { get; } = new(
@@ -133,6 +135,9 @@ public static class AccountingText
 
     public static LocalText EntryAdvance { get; } = new("Advance", "سلفة");
 
+    /// <summary>More was deducted than the salary: owed, and taken by the next payroll.</summary>
+    public static LocalText EntryPayrollCarried { get; } = new("Carried over from the salary", "مُرحَّل من الراتب");
+
     public static LocalText EntryPayroll { get; } = new("Deducted from the salary", "خصم من الراتب");
 
     public static LocalText UnitPiece { get; } = new("Piece", "قطعة");
@@ -171,6 +176,7 @@ public static class AccountingText
         AccountEntryKind.Refund => MovementRefund,
         AccountEntryKind.SaleOnAccount => EntrySale,
         AccountEntryKind.Advance => EntryAdvance,
+        AccountEntryKind.PayrollCarriedOver => EntryPayrollCarried,
         _ => EntryPayroll,
     };
 

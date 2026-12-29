@@ -15,7 +15,7 @@ using SkiaSharp;
 
 namespace Gym.Admin.Pages;
 
-/// <summary>Finance > Profit (H1): revenue − expenses = profit for a period, by month (chart) and by category; CSV and Print.</summary>
+/// <summary>Finance > Profit (H1): revenue − purchases − expenses ± cash differences = profit for a period, by month (chart) and by category; CSV and Print.</summary>
 public partial class ProfitPage : PageView
 {
     private readonly CartesianChart chart;
@@ -141,6 +141,8 @@ public partial class ProfitPage : PageView
         RevenueText.Text = Money.Format(r.Currency, r.Revenue, language);
         PurchasesValue.Text = Money.Format(r.Currency, r.Purchases, language);
         ExpensesValue.Text = Money.Format(r.Currency, r.Expenses, language);
+        DifferencesValue.Text = ProfitTables.Signed(r.CashDifferences, r.Currency, language);
+        DifferencesCard.Visibility = r.CashDifferences != 0m ? Visibility.Visible : Visibility.Collapsed;
         ProfitValue.Text = Money.Format(r.Currency, r.Profit, language);
         ProfitLabel.Text = ProfitTables.ProfitLabel(r.Profit).For(language);
         var good = r.Profit >= 0m;
@@ -171,6 +173,8 @@ public partial class ProfitPage : PageView
         }
 
         Line(ProfitText.TotalExpenses.For(language), "− " + Money.Format(r.Currency, r.Expenses, language), LineKind.Total);
+        Divider();
+        Line(ProfitText.CashDifferences.For(language), ProfitTables.Signed(r.CashDifferences, r.Currency, language), LineKind.Total);
         Divider();
         Line(ProfitTables.ProfitLabel(r.Profit).For(language), Money.Format(r.Currency, r.Profit, language), good ? LineKind.Profit : LineKind.Loss);
         foreach (var note in ProfitTables.Notes(r, language))

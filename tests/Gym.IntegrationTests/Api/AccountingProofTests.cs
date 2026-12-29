@@ -50,11 +50,11 @@ public sealed class AccountingProofTests(ApiFactory fx) : IClassFixture<ApiFacto
     // Payroll
 
     /// <summary>
-    /// Net 500 and net −100: the second one gets nothing and owes nothing, so the month cost the gym the 500 it paid, not 400.
-    /// Cost = cash out + debts settled.
+    /// Net 500 and net −100: the second one gets nothing and owes the 100 (debtor 100 against salaries 100), so the month cost
+    /// 400. Cost = cash out + debts settled − debts made: 440 + 60 − 100.
     /// </summary>
     [Fact]
-    public async Task The_salary_cost_is_what_was_paid_although_somebodys_net_is_below_zero()
+    public async Task A_net_below_zero_is_owed_to_the_gym_and_lowers_the_salary_cost()
     {
         var day = new DateOnly(2026, 8, 10);
         On(day);
@@ -76,10 +76,12 @@ public sealed class AccountingProofTests(ApiFactory fx) : IClassFixture<ApiFacto
             var paid = await admin.PayPayrollAsync(2026, 8, new PayPayrollRequest(CashBoxId: box));
 
             Assert.Equal(-60m - 440m, (await HeldAsync(admin, box)).Usd); // the advance, then the rest
-            Assert.Equal(500m, Assert.Single(await admin.GetExpensesAsync(day, day), x => x.Id == paid.ExpenseId).Amount);
-            Assert.Equal(-500m, (await admin.GetProfitReportAsync(day, day)).Profit);
+            Assert.Equal(400m, Assert.Single(await admin.GetExpensesAsync(day, day), x => x.Id == paid.ExpenseId).Amount);
+            Assert.Equal((400m, 440m, 60m, 100m), (paid.TotalNet, paid.TotalToPay, paid.TotalDebtDeductions, paid.TotalCarriedOver));
+            Assert.Equal(Usd(100m), Assert.Single(await admin.GetDebtorsAsync(), d => d.StaffId == two.Id).Balance);
+            Assert.Equal(-400m, (await admin.GetProfitReportAsync(day, day)).Profit);
             var sections = await admin.GetSectionProfitAsync(day, day);
-            Assert.Equal((500m, 0m, 0m), (
+            Assert.Equal((500m, -100m, 0m), (
                 sections.Sections.Single(s => s.SectionId == AccountingIds.ReceptionSection).Salaries,
                 sections.Sections.Single(s => s.SectionId == AccountingIds.BarSection).Salaries,
                 sections.Sections.Single(s => s.SectionId is null).Salaries));
@@ -542,7 +544,7 @@ public sealed class AccountingProofTests(ApiFactory fx) : IClassFixture<ApiFacto
 
     /// <summary>
     /// Prices in pounds: earned 1,000,000 and 400,000, the second one with 500,000 to deduct. One owes 20 dollars (200,000 at 10,000).
-    /// The month costs 1,000,000; 800,000 leave the box. The month is closed, and the payslip keeps 10,000 when the rate is 20,000.
+    /// The month costs 900,000 (the 100,000 too much are owed); 800,000 leave the box. The month is closed, and the payslip keeps 10,000 when the rate is 20,000.
     /// </summary>
     [Fact]
     public Task A_payroll_and_a_closed_month_with_prices_in_pounds() => InNewGymAsync(async (gym, admin) =>
@@ -564,8 +566,9 @@ public sealed class AccountingProofTests(ApiFactory fx) : IClassFixture<ApiFacto
         await admin.SetExchangeRateAsync(new SetExchangeRateRequest(20_000m));
 
         Assert.Equal(new CurrencyAmounts(-20m, -800_000m), await HeldAsync(admin, box));
-        Assert.Empty(await admin.GetDebtorsAsync());
-        Assert.Equal((Currency.Syp, -1_000_000m), ((await admin.GetProfitReportAsync(payDay, payDay)).Currency, (await admin.GetProfitReportAsync(payDay, payDay)).Profit));
+        var debtor = Assert.Single(await admin.GetDebtorsAsync());
+        Assert.Equal((two.Id, new CurrencyAmounts(0m, 100_000m)), (debtor.StaffId ?? 0, debtor.Balance));
+        Assert.Equal((Currency.Syp, -900_000m), ((await admin.GetProfitReportAsync(payDay, payDay)).Currency, (await admin.GetProfitReportAsync(payDay, payDay)).Profit));
         var rent = (await admin.GetExpenseCategoriesAsync()).First(c => c.Code == ExpenseCategoryCodes.Rent).Id;
         Assert.Equal("month_closed", await CodeAsync(() => admin.CreateExpenseAsync(new SaveExpenseRequest(rent, new DateOnly(2027, 9, 30), 5_000m))));
         var slip = await admin.GetPayslipAsync(2027, 9, one.Id);

@@ -84,6 +84,8 @@ public static class AccountingFormat
             AccountingWarningKind.StockBelowZero => AccountingUiText.WarnStockBelowZero.Format(language, name, Quantity(warning.Value)),
             AccountingWarningKind.CostUnknown => AccountingUiText.WarnCostUnknown.Format(language, name),
             AccountingWarningKind.ReturnAboveBought => AccountingUiText.WarnReturnAboveBought.Format(language, name, Quantity(warning.Value)),
+            AccountingWarningKind.CarriedDebtSettled =>
+                AccountingUiText.WarnCarriedDebtSettled.Format(language, name, Money.Format(warning.Currency ?? Currency.Syp, warning.Value, language)),
             _ => AccountingUiText.WarnOverpaid.Format(language, name, Money.Format(warning.Currency ?? Currency.Syp, warning.Value, language)),
         };
     }

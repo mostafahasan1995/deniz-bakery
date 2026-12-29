@@ -57,7 +57,8 @@ public sealed class AccountingScreensTests
         Assert.Equal(AccountingErrors.StaffRequired, AccountingForms.Voucher(new VoucherInput(VoucherPurpose.StaffAdvance, 1, Currency.Syp, "5", Day)).WhoError);
         Assert.Equal(AccountingErrors.CategoryRequired, AccountingForms.Voucher(new VoucherInput(VoucherPurpose.Expense, 1, Currency.Syp, "5", Day)).WhoError);
         Assert.Null(AccountingForms.Voucher(new VoucherInput(VoucherPurpose.OtherReceipt, 1, Currency.Usd, "0", Day)).Request);
-        Assert.All(Enum.GetValues<VoucherPurpose>(), p => Assert.Contains(p, AccountingForms.Purposes(VoucherRules.KindOf(p))));
+        // Every purpose can be chosen but the old "other payment": it is a withdrawal now.
+        Assert.All(Enum.GetValues<VoucherPurpose>().Where(p => p != VoucherPurpose.OtherPayment), p => Assert.Contains(p, AccountingForms.Purposes(VoucherRules.KindOf(p))));
     }
 
     [Fact]
@@ -174,7 +175,7 @@ public sealed class AccountingScreensTests
         var rows = SectionProfitRows.Of(report, AppLanguage.English);
 
         Assert.Equal(report.Sections.Count + 1, rows.Count);
-        Assert.All(report.Sections, s => Assert.Equal(s.Revenue - s.Purchases - s.GoodsMoved - s.Salaries - s.Expenses, s.Profit));
+        Assert.All(report.Sections, s => Assert.Equal(s.Revenue - s.Purchases - s.GoodsMoved - s.Salaries - s.Expenses + s.CashDifferences, s.Profit));
         Assert.Equal(0m, report.Sections.Sum(s => s.GoodsMoved));
         Assert.Equal(report.Sections.Sum(s => s.Profit), report.Profit);
         Assert.Equal(AccountingText.WholeGym.En, rows[^1].Name);

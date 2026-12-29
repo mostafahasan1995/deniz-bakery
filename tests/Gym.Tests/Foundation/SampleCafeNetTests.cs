@@ -34,7 +34,7 @@ public sealed class SampleCafeNetTests
         Assert.Equal((from.AddDays(-7), to.AddDays(-7)), (report.PreviousWeek.From, report.PreviousWeek.To));
         Assert.True(report.Week.Cafeteria > 0 || report.PreviousWeek.Cafeteria > 0, "the sample sells every day");
         Assert.Equal(report.Week.Revenue - report.PreviousWeek.Revenue, report.RevenueChange);
-        Assert.Equal(report.Week.Revenue - report.Week.Purchases - report.Week.Expenses, report.Week.Profit); // A1: a Purchases line
+        Assert.Equal(report.Week.Revenue - report.Week.Purchases - report.Week.Expenses + report.Week.CashDifferences, report.Week.Profit); // A1: a Purchases line
 
         // The same figures as the profit report of that week.
         var profit = await api.GetProfitReportAsync(from, to);

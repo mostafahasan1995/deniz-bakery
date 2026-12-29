@@ -201,7 +201,8 @@ public sealed record MonthCloseRequest(string? Note = null);
 /// What stays of a section's income = sales − purchases for it − goods from other sections − the salaries of its staff −
 /// its expenses, in the report's currency. <see cref="SectionId"/> null: General. <see cref="Refunds"/> are already taken off
 /// the revenue lines. <see cref="GoodsMoved"/> (A2): the cost of the goods it received from other sections (+) less what it
-/// gave them (−), from the stock transfers; over all sections and General it is 0.
+/// gave them (−), from the stock transfers; over all sections and General it is 0. <see cref="CashDifferences"/>: what the
+/// counts of the section's boxes found more (+) or less (−); a box without a section is General's.
 /// </summary>
 public sealed record SectionProfitDto(
     int? SectionId,
@@ -214,20 +215,23 @@ public sealed record SectionProfitDto(
     decimal Salaries,
     decimal Expenses,
     decimal Refunds = 0,
-    decimal GoodsMoved = 0)
+    decimal GoodsMoved = 0,
+    decimal CashDifferences = 0)
 {
     public decimal Revenue => Subscriptions + PrivateTraining + Sales;
 
-    public decimal Profit => Revenue - Purchases - GoodsMoved - Salaries - Expenses;
+    public decimal Profit => Revenue - Purchases - GoodsMoved - Salaries - Expenses + CashDifferences;
 }
 
 /// <summary>
 /// The profit of every section and General (last), over local days. Their sum is the whole gym's profit report.
 /// <see cref="UnassignedPurchases"/> (goods bought for no section, e.g. for the main warehouse) are General's purchases:
-/// show them on their own line. <see cref="StockValue"/> is for information, not inside the profit.
+/// show them on their own line. <see cref="StockValue"/> and <see cref="Withdrawals"/> (what the management took for itself)
+/// are for information, not inside the profit.
 /// </summary>
 public sealed record SectionProfitReportDto(
-    DateOnly From, DateOnly To, Currency Currency, IReadOnlyList<SectionProfitDto> Sections, decimal StockValue, decimal RawMaterialsExpenses = 0)
+    DateOnly From, DateOnly To, Currency Currency, IReadOnlyList<SectionProfitDto> Sections, decimal StockValue, decimal RawMaterialsExpenses = 0,
+    decimal Withdrawals = 0)
 {
     public decimal UnassignedPurchases => Sections.Where(s => s.SectionId is null).Sum(s => s.Purchases);
 
@@ -238,6 +242,8 @@ public sealed record SectionProfitReportDto(
     public decimal Salaries => Sections.Sum(s => s.Salaries);
 
     public decimal Expenses => Sections.Sum(s => s.Expenses);
+
+    public decimal CashDifferences => Sections.Sum(s => s.CashDifferences);
 
     public decimal Profit => Sections.Sum(s => s.Profit);
 }

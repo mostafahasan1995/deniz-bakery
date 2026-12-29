@@ -49,6 +49,15 @@ internal static class AdminFinance
         new("profit-syp", "profit", _ => ProfitPage.ChartDrawnForSmokeAsync()),
     ];
 
+    /// <summary>The payroll states that change the sample's figures: after every other state (prices in dollars again).</summary>
+    public static IReadOnlyList<SmokeState> LastStates { get; } =
+    [
+        new("payroll-carried-over", "payroll", view => ((PayrollPage)view).CarryForSmokeAsync()),
+        new("payroll-payslip-carried-over", "payroll", view => Open(((PayrollPage)view).CarriedPayslipForSmoke)),
+        new("payroll-cancel", "payroll", view => ((PayrollPage)view).CancelForSmokeAsync()),
+        new("payroll-cancelled", "payroll", view => ((PayrollPage)view).CancelledForSmokeAsync()),
+    ];
+
     private static Task Open(Action open)
     {
         open();

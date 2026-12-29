@@ -107,6 +107,30 @@ public static class PayrollSheet
         return string.Join(" · ", parts);
     }
 
+    /// <summary>What is said of a line's debt: what he owes, and what is carried to next month (null: nothing).</summary>
+    public static string? DebtDetail(PayrollLineDto line, Currency currency, AppLanguage language)
+    {
+        ArgumentNullException.ThrowIfNull(line);
+        string?[] parts =
+        [
+            line.CarriedOver != 0m ? PayrollText.CarriedOverDetail.Format(language, Money.Format(currency, line.CarriedOver, language)) : null,
+            line.Debt is { } debt ? PayrollText.DebtOwed.Format(language, AccountingFormat.Pair(debt, language)) : null,
+        ];
+        var text = string.Join(" ", parts.Where(p => p is not null));
+        return text.Length == 0 ? null : text;
+    }
+
+    /// <summary>A cancelled payment of the month: who paid it and when, who cancelled it, when and why, and its amounts.</summary>
+    public static string CancelledPayment(CancelledPayrollDto payment, AppLanguage language)
+    {
+        ArgumentNullException.ThrowIfNull(payment);
+        string Amount(decimal value) => Money.Format(payment.Currency, value, language);
+        return PayrollText.CancelledPayment.Format(
+                   language, DateText.ShortDate(payment.PaidOn, language), payment.PaidBy, AccountingFormat.Cancelled(payment.Cancelled, language))
+               + "\n" + PayrollText.CancelledAmounts.Format(
+                   language, Amount(payment.TotalNet), Amount(payment.PaidOut), Amount(payment.DebtDeductions), Amount(payment.CarriedOver));
+    }
+
     /// <summary>"1 day", "3 days" (0 too: "0 days").</summary>
     public static string DaysText(int days, AppLanguage language) =>
         AdminText.Counted(days, AdminText.DayOne, AdminText.DayTwo, AdminText.DaysFew, AdminText.DaysMany, language);
@@ -151,6 +175,7 @@ public static class PayrollSheet
             new(PayrollText.CsvTotalDeductions.For(language), ReportColumnKind.Money),
             new(PayrollText.ColumnNet.For(language), ReportColumnKind.Money),
             new(PayrollText.CsvDebt.For(language), ReportColumnKind.Money),
+            new(PayrollText.CarriedOver.For(language), ReportColumnKind.Money),
             new(PayrollText.ColumnToPay.For(language), ReportColumnKind.Money),
             new(PayrollText.CsvWorkedHours.For(language), ReportColumnKind.Number),
             new(PayrollText.CsvTargetHours.For(language), ReportColumnKind.Number),
@@ -179,6 +204,7 @@ public static class PayrollSheet
             Amount(line.TotalDeductions),
             Amount(line.Net),
             Amount(line.DebtDeduction),
+            Amount(line.CarriedOver),
             Amount(line.ToPay),
             Hours(line.WorkedMinutes),
             Hours(line.TargetMinutes),
@@ -198,13 +224,11 @@ public static class PayrollSheet
                 Total(PayrollText.TotalGross, payroll.TotalGross, currency, language),
                 Total(PayrollText.TotalDeductions, payroll.TotalDeductions, currency, language),
                 Total(PayrollText.TotalNet, payroll.TotalNet, currency, language),
-                .. payroll.TotalDebtDeductions == 0m
+                .. payroll.TotalDebtDeductions == 0m ? [] : new[] { Total(PayrollText.TotalDebts, payroll.TotalDebtDeductions, currency, language) },
+                .. payroll.TotalCarriedOver == 0m ? [] : new[] { Total(PayrollText.CarriedOver, payroll.TotalCarriedOver, currency, language) },
+                .. payroll.TotalDebtDeductions == 0m && payroll.TotalCarriedOver == 0m
                     ? []
-                    : new[]
-                    {
-                        Total(PayrollText.TotalDebts, payroll.TotalDebtDeductions, currency, language),
-                        Total(PayrollText.TotalToPay, payroll.TotalToPay, currency, language),
-                    },
+                    : new[] { Total(PayrollText.TotalToPay, payroll.TotalToPay, currency, language) },
             ],
             [new ReportTable(PayrollText.CsvTitle.For(language), columns, rows)]);
     }

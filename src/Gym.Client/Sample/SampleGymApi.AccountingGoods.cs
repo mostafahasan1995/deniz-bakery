@@ -382,7 +382,7 @@ public sealed partial class SampleGymApi
         decimal SalaryOf(ExpenseDto x, int? section)
         {
             var payroll = paidPayrolls.Values.First(p => p.ExpenseId == x.Id);
-            return money.Amount(x.Currency, payroll.Lines.Where(l => l.SectionId == section).Sum(l => Math.Max(0, l.Net)), x.ExchangeRate, x.CreatedAt);
+            return money.Amount(x.Currency, payroll.Lines.Where(l => l.SectionId == section).Sum(l => l.Cost), x.ExchangeRate, x.CreatedAt);
         }
 
         SectionProfitDto Row(int? id, string nameEn, string nameAr)
@@ -399,12 +399,13 @@ public sealed partial class SampleGymApi
                 spent.Where(x => x.IsFromPayroll).Sum(x => SalaryOf(x, id)),
                 spent.Where(x => !x.IsFromPayroll && x.SectionId == id).Sum(x => money.Amount(x.Currency, x.Amount, x.ExchangeRate, x.CreatedAt)),
                 refundSale + refundMembership + refundPrivate,
-                GoodsMovedTo(id, from, to));
+                GoodsMovedTo(id, from, to),
+                CashDifferencesIn(from, to, box => box.SectionId == id));
         }
 
         var rows = sections.OrderBy(s => s.SortOrder).Select(s => Row(s.Id, s.NameEn, s.NameAr)).ToList();
         rows.Add(Row(null, "General", "عام"));
-        return Task.FromResult(new SectionProfitReportDto(from, to, target, rows, StockValue(), RawMaterials(from, to)));
+        return Task.FromResult(new SectionProfitReportDto(from, to, target, rows, StockValue(), RawMaterials(from, to), WithdrawalsIn(from, to)));
     }
 
     public Task<IReadOnlyList<MonthCloseDto>> GetMonthClosesAsync(CancellationToken ct = default) =>
@@ -591,6 +592,22 @@ public sealed partial class SampleGymApi
         expenses.Where(x => x.Date >= from && x.Date <= to && ExpenseCategory(x.CategoryId).Code == ExpenseCategoryCodes.RawMaterials)
             .Sum(ExpenseValue);
 
+    /// <summary>What the counts of the boxes found more (+) or less (−), on the day of the count.</summary>
+    private decimal CashDifferencesIn(DateOnly from, DateOnly to, Func<BoxRow, bool>? which = null)
+    {
+        var money = Converter(settings.InputCurrency);
+        return cash.Where(m => m.Type == CashMovementType.CountDifference && m.Day >= from && m.Day <= to && (which is null || which(Box(m.CashBoxId))))
+            .Sum(m => money.Amount(m.Currency, m.Amount, m.ExchangeRate, m.At));
+    }
+
+    /// <summary>What the management took for itself (the old "other payments" too): shown under the profit, never in it.</summary>
+    private decimal WithdrawalsIn(DateOnly from, DateOnly to)
+    {
+        var money = Converter(settings.InputCurrency);
+        return vouchers.Where(v => VoucherRules.IsWithdrawal(v.Purpose) && v.Cancelled is null && v.Date >= from && v.Date <= to)
+            .Sum(v => money.Amount(v.Currency, v.Amount, v.ExchangeRate, v.At));
+    }
+
     /// <summary>An expense in the reports' currency, at the rate of its own day.</summary>
     private decimal ExpenseValue(ExpenseDto x) => Converter(settings.InputCurrency).Amount(x.Currency, x.Amount, x.ExchangeRate, x.CreatedAt);
 
@@ -629,21 +646,37 @@ public sealed partial class SampleGymApi
         return (null, person.Id, person.Name);
     }
 
-    /// <summary>What a draft payroll takes of the staff member's debt: the manager's amount, else all of it up to the net.</summary>
+    /// <summary>
+    /// What a draft payroll takes of the staff member's debt: the manager's amount, else all of it up to the net. A net below 0
+    /// is carried over: he gets 0 and owes it.
+    /// </summary>
     private PayrollLineDto WithDebt(PayrollLineDto line, int year, int month, Currency currency)
     {
         var debt = DebtorBalance(line.StaffId);
         var worth = In(currency, debt.Usd, Currency.Usd, DateTime.UtcNow) + In(currency, debt.Syp, Currency.Syp, DateTime.UtcNow);
         var most = Math.Max(0, Math.Min(line.Net, worth)); // never more than the net, so nobody's pay goes below zero
         var taken = payrollDebts.TryGetValue((year, month, line.StaffId), out var typed) ? Math.Min(typed, most) : most;
-        return line with { Debt = debt.IsZero ? null : debt, DebtDeduction = CurrencyRules.Round(taken, currency), SectionId = Staff(line.StaffId).SectionId };
+        return line with
+        {
+            Debt = debt.IsZero ? null : debt, DebtDeduction = CurrencyRules.Round(taken, currency), SectionId = Staff(line.StaffId).SectionId,
+            CarriedOver = Math.Max(0, -line.Net),
+        };
     }
 
     private CurrencyAmounts DebtorBalance(int staffId) => CurrencyAmounts.Sum(debts.Where(d => d.StaffId == staffId).Select(d => (d.Entry.Currency, d.Entry.Amount)));
 
-    /// <summary>Paying the payroll settles that part of each debt: the pay currency's balance first, then the other one.</summary>
+    /// <summary>
+    /// Paying the payroll settles that part of each debt: the pay currency's balance first, then the other one. What is carried
+    /// over is a new debt of the next payroll.
+    /// </summary>
     private void SettleDebts(PayrollDto payroll, DateOnly day, DateTime at)
     {
+        foreach (var line in payroll.Lines.Where(l => l.CarriedOver > 0))
+        {
+            debts.Add(new DebtRow(line.StaffId, null, new AccountEntryDto(
+                day, at, AccountEntryKind.PayrollCarriedOver, payroll.Currency, line.CarriedOver, 0, payroll.ExpenseId, null, FormattableString.Invariant($"{payroll.Month:D2}/{payroll.Year}"))));
+        }
+
         foreach (var line in payroll.Lines.Where(l => l.DebtDeduction > 0))
         {
             var left = line.DebtDeduction;

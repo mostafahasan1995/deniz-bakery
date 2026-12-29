@@ -88,6 +88,7 @@ public static class DataResetPlan
         // Money: payrolls and payslips, bonuses and deductions, penalties (the expenses went above).
         new("payroll_lines"),
         new("payroll_runs"),
+        new("cancelled_payrolls"),
         new("pay_adjustments"),
         new("penalties"),
 

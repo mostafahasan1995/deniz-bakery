@@ -240,6 +240,21 @@ internal sealed class PayrollRunConfiguration : IEntityTypeConfiguration<Payroll
     }
 }
 
+internal sealed class CancelledPayrollConfiguration : IEntityTypeConfiguration<CancelledPayroll>
+{
+    public void Configure(EntityTypeBuilder<CancelledPayroll> b)
+    {
+        b.ToTable("cancelled_payrolls");
+        b.HasKey(r => r.RunId);
+        b.Property(r => r.RunId).ValueGeneratedNever();
+        b.Property(r => r.Currency).HasConversion<string>().HasMaxLength(8);
+        b.Property(r => r.Note).HasMaxLength(PayrollRun.NoteMaxLength);
+        b.HasOne<StaffMember>().WithMany().HasForeignKey(r => r.PaidById).OnDelete(DeleteBehavior.Restrict);
+        b.Cancellable();
+        b.HasIndex(r => new { r.Year, r.Month });
+    }
+}
+
 internal sealed class PayrollLineConfiguration : IEntityTypeConfiguration<PayrollLine>
 {
     public void Configure(EntityTypeBuilder<PayrollLine> b)
@@ -250,6 +265,7 @@ internal sealed class PayrollLineConfiguration : IEntityTypeConfiguration<Payrol
         b.Property(l => l.PositionNameEn).HasMaxLength(Position.NameMaxLength);
         b.Property(l => l.PositionNameAr).HasMaxLength(Position.NameMaxLength);
         b.Property(l => l.Notices).HasMaxLength(300);
+        b.Property(l => l.CarriedOver).HasDefaultValue(0m);
         b.HasOne<StaffMember>().WithMany().HasForeignKey(l => l.StaffId).OnDelete(DeleteBehavior.Restrict);
         b.HasIndex(l => new { l.RunId, l.StaffId }).IsUnique().HasDatabaseName("ux_payroll_lines_staff");
     }
@@ -276,6 +292,7 @@ internal sealed class ExpenseConfiguration : IEntityTypeConfiguration<Expense>
         b.HasKey(x => x.Id);
         b.Property(x => x.Currency).HasConversion<string>().HasMaxLength(8);
         b.Property(x => x.Note).HasMaxLength(Expense.NoteMaxLength);
+        b.Property(x => x.Credit).HasDefaultValue(0m);
         b.HasOne(x => x.Category).WithMany().HasForeignKey(x => x.CategoryId).OnDelete(DeleteBehavior.Restrict);
         b.HasOne<PayrollRun>().WithMany().HasForeignKey(x => x.PayrollRunId).OnDelete(DeleteBehavior.Restrict);
         b.HasOne<StaffMember>().WithMany().HasForeignKey(x => x.CreatedById).OnDelete(DeleteBehavior.Restrict);

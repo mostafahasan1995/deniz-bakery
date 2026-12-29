@@ -131,6 +131,10 @@ public sealed class CashLogService(GymDbContext db, GymClock clock)
             result.Payrolls = await db.PayrollRuns.AsNoTracking()
                 .Where(p => payrolls.Contains(p.Id))
                 .ToDictionaryAsync(p => p.Id, p => string.Create(CultureInfo.InvariantCulture, $"{p.Month:D2}/{p.Year}"), ct);
+            foreach (var p in await db.CancelledPayrolls.AsNoTracking().Where(p => payrolls.Contains(p.RunId)).Select(p => new { p.RunId, p.Year, p.Month }).ToListAsync(ct))
+            {
+                result.Payrolls[p.RunId] = string.Create(CultureInfo.InvariantCulture, $"{p.Month:D2}/{p.Year}");
+            }
         }
 
         if (Ids(m => m.TransferId) is { Count: > 0 } transfers)

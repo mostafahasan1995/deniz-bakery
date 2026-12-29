@@ -7,7 +7,7 @@ public sealed class SectionReportService(GymDbContext db, GymClock clock, Settin
 {
     /// <summary>
     /// Each section's revenue less its purchases, the goods it got from other sections (A2: less what it gave), the salaries of
-    /// its staff and its expenses; what belongs to no section is General. The rows add up to the gym's profit report of the same days.
+    /// its staff and its expenses, with the cash differences of its boxes; what belongs to no section is General. The rows add up to the gym's profit report of the same days.
     /// </summary>
     public async Task<SectionProfitReportDto> ProfitAsync(DateOnly from, DateOnly to, CancellationToken ct = default)
     {
@@ -27,6 +27,7 @@ public sealed class SectionReportService(GymDbContext db, GymClock clock, Settin
         var refunds = await RefundService.ValuesAsync(db, from, to, money, ct);
         var purchases = await PurchaseService.CostsAsync(db, from, to, money, ct);
         var goods = await WarehouseService.GoodsMovedAsync(db, from, to, money, ct);
+        var differences = await CashDifferences.ValuesAsync(db, clock, from, to, money, ct);
         var expenses = await db.Expenses.AsNoTracking().Where(x => x.Date >= from && x.Date <= to).ToListAsync(ct);
         var spent = expenses.Where(x => x.PayrollRunId is null).Select(x => (x.SectionId, Value: money.Amount(x.Currency, x.Amount, x.ExchangeRate, x.Date, x.CreatedAt))).ToList();
         var salaries = await SalariesAsync(expenses.Where(x => x.PayrollRunId is not null).ToList(), money, ct);
@@ -44,13 +45,15 @@ public sealed class SectionReportService(GymDbContext db, GymClock clock, Settin
                 salaries.Where(s => s.SectionId == id).Sum(s => s.Value),
                 spent.Where(x => x.SectionId == id).Sum(x => x.Value),
                 refunds.Where(r => r.SectionId == id).Sum(r => r.Value),
-                goods.Where(g => g.SectionId == id).Sum(g => g.Value));
+                goods.Where(g => g.SectionId == id).Sum(g => g.Value),
+                differences.Where(d => d.SectionId == id).Sum(d => d.Value));
         }
 
         var rows = (await db.Sections.AsNoTracking().OrderBy(s => s.SortOrder).ThenBy(s => s.Id).ToListAsync(ct)).Select(s => Row(s.Id, s.NameEn, s.NameAr)).ToList();
         rows.Add(Row(null, "General", "عام"));
         return new SectionProfitReportDto(
-            from, to, money.Target, rows, await new WarehouseService(db, clock).StockValueAsync(money, ct), await RawMaterialsAsync(db, from, to, money, ct));
+            from, to, money.Target, rows, await new WarehouseService(db, clock).StockValueAsync(money, ct), await RawMaterialsAsync(db, from, to, money, ct),
+            await VoucherService.WithdrawalsAsync(db, from, to, money, ct));
     }
 
     /// <summary>What was entered as an expense of the old "raw materials" category: the same goods must not be a purchase too.</summary>
@@ -71,10 +74,10 @@ public sealed class SectionReportService(GymDbContext db, GymClock clock, Settin
         foreach (var expense in paid)
         {
             var lines = await db.PayrollLines.AsNoTracking().Where(l => l.RunId == expense.PayrollRunId).ToListAsync(ct);
-            var left = money.Amount(expense.Currency, expense.Amount, expense.ExchangeRate, expense.Date, expense.CreatedAt);
+            var left = money.Amount(expense.Currency, expense.Cost, expense.ExchangeRate, expense.Date, expense.CreatedAt);
             foreach (var group in lines.Where(l => l.SectionId is not null).GroupBy(l => l.SectionId).OrderBy(g => g.Key))
             {
-                var value = money.Amount(expense.Currency, group.Sum(PayrollService.NetOf), expense.ExchangeRate, expense.Date, expense.CreatedAt);
+                var value = money.Amount(expense.Currency, group.Sum(PayrollService.CostOf), expense.ExchangeRate, expense.Date, expense.CreatedAt);
                 result.Add((group.Key, value));
                 left -= value;
             }

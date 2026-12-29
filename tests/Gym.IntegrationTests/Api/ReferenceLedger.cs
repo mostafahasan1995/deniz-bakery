@@ -7,8 +7,12 @@ namespace Gym.IntegrationTests.Api;
 /// <item>every event is posted with equal debits (+) and credits (−) in each currency;</item>
 /// <item>the result (income and costs) is kept per day and section and shown in the currency of the prices, at the value the
 /// money had on the day it was earned or spent, also when the prices go to the other currency later;</item>
-/// <item>a box holds what was counted last plus what moved after that; without a count, its opening balance plus everything.
-/// What a count finds more or less is cash over or short, not profit.</item>
+/// <item>a box holds what was counted last plus what moved after that; without a count, its opening balance plus everything;</item>
+/// <item>what a count finds more or less than the count before it and the money since then is cash over (income) or short (a
+/// cost) of the box's section, on the day of the count at its rate. The first count of a box that nobody typed an opening
+/// balance for only says what it had from the beginning. What changes a count later (money that was in the box already, another
+/// opening balance) belongs to the day of the count; what a cancelled count changes, to the day of the cancel;</item>
+/// <item>what the owner takes out is no cost: it is shown for itself.</item>
 /// </list>
 /// </summary>
 internal sealed class ReferenceLedger(Currency home)
@@ -20,6 +24,7 @@ internal sealed class ReferenceLedger(Currency home)
     private readonly List<Entry> moved = [];
     private readonly List<BoxMove> moves = [];
     private readonly List<BoxCount> counts = [];
+    private readonly List<Entry> withdrawn = [];
     private readonly Dictionary<int, CurrencyAmounts> openings = [];
     private readonly Dictionary<(int Product, int Warehouse), decimal> goods = [];
     private long order;
@@ -27,7 +32,7 @@ internal sealed class ReferenceLedger(Currency home)
     public sealed record Line(string Account, Currency Currency, decimal Amount);
 
     /// <summary>Income (+) or a cost (−) of a day; its value depends on the currency it is shown in.</summary>
-    public sealed class Entry(ReferenceLedger books, DateOnly day, string kind, int? section, Func<decimal> worth)
+    public sealed class Entry(ReferenceLedger books, DateOnly day, string kind, int? section, Func<decimal> worth, bool changes = false)
     {
         private (int Switches, decimal Value)? known;
 
@@ -41,7 +46,7 @@ internal sealed class ReferenceLedger(Currency home)
         {
             get
             {
-                if (known?.Switches != books.switches.Count)
+                if (changes || known?.Switches != books.switches.Count)
                 {
                     known = (books.switches.Count, worth());
                 }
@@ -51,8 +56,16 @@ internal sealed class ReferenceLedger(Currency home)
         }
     }
 
-    public sealed class BoxCount(int box, DateTime at, long order, CurrencyAmounts counted)
+    public sealed class BoxCount(int box, DateTime at, long order, CurrencyAmounts counted, decimal sypPerUsd)
     {
+        /// <summary>The rate when it was counted.</summary>
+        public decimal Rate => sypPerUsd;
+
+        /// <summary>What it found more or less, by currency and by the day that part was found or changed.</summary>
+        public Dictionary<(Currency Currency, DateOnly Day), decimal> Found { get; } = [];
+
+        public decimal FoundIn(Currency currency) => Found.Where(f => f.Key.Currency == currency).Sum(f => f.Value);
+
         public int Box => box;
 
         public DateTime At => at;
@@ -75,6 +88,10 @@ internal sealed class ReferenceLedger(Currency home)
     public const string Salaries = "salaries";
     public const string Expenses = "expenses";
     public const string Goods = "goods between sections";
+    public const string Differences = "cash differences";
+
+    /// <summary>The section a box belongs to (none: it is nobody's).</summary>
+    public Func<int, int?> SectionOfBox { get; init; } = _ => null;
 
     // Money
 
@@ -155,16 +172,25 @@ internal sealed class ReferenceLedger(Currency home)
         Add(new Entry(this, day, kind, section, () => -Share(whole.Value, of, before, part)));
 
     /// <summary>A payroll by section: each one's people; what is left of the whole (the rounding too) belongs to no section.</summary>
-    public void Payroll(DateOnly day, IReadOnlyDictionary<int, decimal> sections, decimal whole, Currency currency, decimal sypPerUsd, DateTime made)
+    public IReadOnlyList<Entry> Payroll(DateOnly day, IReadOnlyDictionary<int, decimal> sections, decimal whole, Currency currency, decimal sypPerUsd, DateTime made)
     {
         decimal Of(decimal amount) => -Worth(amount, currency, sypPerUsd, day, made);
-        foreach (var (section, amount) in sections)
-        {
-            Add(new Entry(this, day, Salaries, section, () => Of(amount)));
-        }
-
-        Add(new Entry(this, day, Salaries, null, () => Of(whole) - sections.Values.Sum(Of)));
+        var parts = sections.Select(s => Add(new Entry(this, day, Salaries, s.Key, () => Of(s.Value)))).ToList();
+        parts.Add(Add(new Entry(this, day, Salaries, null, () => Of(whole) - sections.Values.Sum(Of))));
+        return parts;
     }
+
+    /// <summary>The owner takes money out for himself: no cost, shown for itself.</summary>
+    public Entry Withdraw(DateOnly day, decimal amount, Currency currency, decimal sypPerUsd, DateTime made)
+    {
+        var entry = new Entry(this, day, "withdrawal", null, () => Worth(amount, currency, sypPerUsd, day, made));
+        withdrawn.Add(entry);
+        return entry;
+    }
+
+    public void TakeBack(Entry withdrawal) => withdrawn.Remove(withdrawal);
+
+    public decimal Withdrawn(DateOnly from, DateOnly to) => withdrawn.Where(r => r.Day >= from && r.Day <= to).Sum(r => r.Value);
 
     private Entry Add(Entry entry)
     {
@@ -230,16 +256,17 @@ internal sealed class ReferenceLedger(Currency home)
     /// <summary>Somebody counted the box: that is what it held then.</summary>
     public BoxCount Count(int box, DateTime at, CurrencyAmounts counted)
     {
-        var count = new BoxCount(box, at, ++order, counted);
+        var count = new BoxCount(box, at, ++order, counted, Rate);
         counts.Add(count);
         OverOrShort(box);
         return count;
     }
 
-    public void Cancel(BoxCount count)
+    /// <summary>A count that is taken back on a day: what it found goes, and the next count finds it instead, both that day.</summary>
+    public void Cancel(BoxCount count, DateOnly today)
     {
         count.Void = true;
-        OverOrShort(count.Box);
+        OverOrShort(count.Box, today);
     }
 
     public CurrencyAmounts Held(int box)
@@ -252,18 +279,70 @@ internal sealed class ReferenceLedger(Currency home)
     }
 
     /// <summary>What the counts found more or less than the books: the box account always says what the box holds.</summary>
-    private void OverOrShort(int box)
+    /// <param name="changedOn">The day a change of an older count belongs to (null: the day of that count).</param>
+    private void OverOrShort(int box, DateOnly? changedOn = null)
     {
+        FindDifferences(box, changedOn);
         var held = Held(box);
         foreach (var currency in Enum.GetValues<Currency>())
         {
             var difference = held.In(currency) - Balance(Box(box), currency);
             if (difference != 0)
             {
-                Post(new Line(Box(box), currency, difference), new Line("cash over or short", currency, -difference));
+                Post(new Line(Box(box), currency, difference), new Line(OverShort(box), currency, -difference));
+            }
+
+            var found = counts.Where(c => c.Box == box).Sum(c => c.FoundIn(currency));
+            if (found != -Balance(OverShort(box), currency))
+            {
+                throw new InvalidOperationException($"The reference found {found} {currency} in the counts of box {box}, its books say {-Balance(OverShort(box), currency)}.");
             }
         }
     }
+
+    private static string OverShort(int box) => "cash over or short:" + box;
+
+    /// <summary>
+    /// Each count that stands, against the one before it (or the opening balance) and what moved between them: what changed is
+    /// written to its day. It is worth something in the result only when it is known what the box had before it.
+    /// </summary>
+    private void FindDifferences(int box, DateOnly? changedOn)
+    {
+        BoxCount? before = null;
+        foreach (var count in counts.Where(c => c.Box == box).OrderBy(c => c.At).ThenBy(c => c.Order))
+        {
+            foreach (var currency in Enum.GetValues<Currency>())
+            {
+                var last = before; // the one that stood before, for the whole count
+                var difference = count.Void ? 0 : count.Counted.In(currency)
+                    - (last?.Counted ?? openings.GetValueOrDefault(box, CurrencyAmounts.Zero)).In(currency)
+                    - moves.Where(m => m.Box == box && m.Currency == currency && !IsAfter(m, count) && (last is null || IsAfter(m, last))).Sum(m => m.Amount);
+                var change = difference - count.FoundIn(currency);
+                if (change == 0)
+                {
+                    continue;
+                }
+
+                var counted = DateOnly.FromDateTime(count.At);
+                var key = (currency, changedOn ?? counted);
+                if (!count.Found.ContainsKey(key))
+                {
+                    Add(new Entry(
+                        this, key.Item2, Differences, SectionOfBox(box),
+                        () => IsKnownBefore(count, currency) ? Worth(count.Found[key], currency, count.Rate, counted, count.At) : 0, changes: true));
+                }
+
+                count.Found[key] = count.Found.GetValueOrDefault(key) + change;
+            }
+
+            before = count.Void ? before : count;
+        }
+    }
+
+    private bool IsKnownBefore(BoxCount count, Currency currency) =>
+        openings.GetValueOrDefault(count.Box, CurrencyAmounts.Zero).In(currency) != 0 || counts.Any(c => c.Box == count.Box && !c.Void && c.At < count.At);
+
+    private static bool IsAfter(BoxMove move, BoxCount count) => move.At > count.At || (move.At == count.At && move.Order > count.Order);
 
     // The goods
 

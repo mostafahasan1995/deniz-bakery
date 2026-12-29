@@ -436,6 +436,12 @@ public partial interface IGymApi
     /// <summary>"Paid": freezes the month and records it as a Salaries expense (409 <c>payroll_paid</c> when already paid).</summary>
     Task<PayrollDto> PayPayrollAsync(int year, int month, PayPayrollRequest request, CancellationToken ct = default);
 
+    /// <summary>
+    /// Takes a month's payment back (cash, debts, the Salaries expense) with a reason: the month is a draft again. A warning
+    /// when a carried debt was already taken by a later payroll.
+    /// </summary>
+    Task<AccountingResult<PayrollDto>> CancelPayrollAsync(int year, int month, CancelPayrollRequest request, CancellationToken ct = default);
+
     /// <summary>One employee's payslip for a month.</summary>
     Task<PayslipDto> GetPayslipAsync(int year, int month, int staffId, CancellationToken ct = default);
 

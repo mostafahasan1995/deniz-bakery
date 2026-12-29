@@ -109,13 +109,14 @@ public sealed record WeekFiguresDto(
     decimal Cafeteria,
     IReadOnlyList<ExpenseCategoryTotalDto> ExpensesByCategory,
     decimal Purchases = 0,
-    decimal Refunds = 0)
+    decimal Refunds = 0,
+    decimal CashDifferences = 0)
 {
     public decimal Revenue => Subscriptions + PrivateTraining + Cafeteria;
 
     public decimal Expenses => ExpensesByCategory.Sum(c => c.Total);
 
-    public decimal Profit => Revenue - Purchases - Expenses;
+    public decimal Profit => Revenue - Purchases - Expenses + CashDifferences;
 }
 
 /// <summary>

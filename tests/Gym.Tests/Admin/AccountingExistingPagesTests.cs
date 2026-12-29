@@ -158,8 +158,8 @@ public sealed class AccountingExistingPagesTests
     {
         var report = await new SampleGymApi(Today).GetProfitReportAsync(Today.AddMonths(-3), Today);
 
-        Assert.Equal(report.Revenue - report.Purchases - report.Expenses, report.Profit);
-        var notes = ProfitTables.Notes(report with { Refunds = 12m, StockValue = 80m, RawMaterialsExpenses = 0m }, AppLanguage.English);
+        Assert.Equal(report.Revenue - report.Purchases - report.Expenses + report.CashDifferences, report.Profit);
+        var notes = ProfitTables.Notes(report with { Refunds = 12m, StockValue = 80m, RawMaterialsExpenses = 0m, Withdrawals = 0m }, AppLanguage.English);
         Assert.Contains(notes, n => n.Contains("$12.00", StringComparison.Ordinal));
         Assert.Contains(notes, n => n.Contains("$80.00", StringComparison.Ordinal));
         Assert.Equal(2, notes.Count);

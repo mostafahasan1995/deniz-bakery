@@ -74,6 +74,7 @@ internal static class AdminAccounting
         new("vouchers-last-month", VouchersId, view => ((VouchersPage)view).ShowLastMonthForSmokeAsync()),
         new("vouchers-payment", VouchersId, view => ((VouchersPage)view).ShowThisMonthForSmokeAsync(((VouchersPage)view).NewPaymentForSmoke)),
         new("vouchers-expense", VouchersId, view => Open(() => ((VouchersPage)view).NewForSmoke(VoucherPurpose.Expense, 150_000m))),
+        new("vouchers-withdrawal", VouchersId, view => Open(() => ((VouchersPage)view).NewForSmoke(VoucherPurpose.ManagementWithdrawal, 500_000m))),
         new("vouchers-deposit", VouchersId, view => Open(() => ((VouchersPage)view).NewForSmoke(VoucherPurpose.ManagementDeposit, 1_000_000m))),
         new("vouchers-open", VouchersId, view => Open(() => ((VouchersPage)view).OpenForSmoke(cancelled: false))),
         new("vouchers-cancelled", VouchersId, view => Open(() => ((VouchersPage)view).OpenForSmoke(cancelled: true))),

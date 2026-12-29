@@ -168,7 +168,8 @@ public sealed partial class SampleGymApi
     public Task<IReadOnlyList<VoucherDto>> GetVouchersAsync(
         DateOnly from, DateOnly to, VoucherKind? kind = null, VoucherPurpose? purpose = null, int? cashBoxId = null, CancellationToken ct = default) =>
         ListOf(vouchers
-            .Where(v => v.Date >= from && v.Date <= to && (kind is null || v.Kind == kind) && (purpose is null || v.Purpose == purpose)
+            .Where(v => v.Date >= from && v.Date <= to && (kind is null || v.Kind == kind)
+                        && (purpose is null || v.Purpose == purpose || (purpose == VoucherPurpose.ManagementWithdrawal && VoucherRules.IsWithdrawal(v.Purpose)))
                         && (cashBoxId is null || v.CashBoxId == cashBoxId))
             .OrderByDescending(v => v.Date).ThenByDescending(v => v.Id));
 

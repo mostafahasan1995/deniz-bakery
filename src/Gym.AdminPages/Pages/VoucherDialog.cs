@@ -71,6 +71,7 @@ internal static class VoucherDialog
         var section = Forms.Pick(AccountingUiText.SectionOptional, AccountingUi.SectionChoices(lists.Sections, AccountingUiText.GeneralSection, language), null);
         var party = Forms.Text(start.Kind == VoucherKind.Receipt ? VouchersText.ReceivedFrom : VouchersText.PaidTo, maxLength: 120);
         var expense = Forms.Columns(category.Field, section.Field);
+        var withdrawal = FinanceUi.Caption(VouchersText.WithdrawalHint.For(language));
         var supplierRow = new StackPanel();
         supplierRow.Children.Add(supplier.Field);
         bill.Field.Margin = new Thickness(0, Forms.Gap, 0, 0);
@@ -119,6 +120,7 @@ internal static class VoucherDialog
             debtor.Field.Visibility = Shown(now == VoucherPurpose.DebtPayment);
             expense.Visibility = Shown(now == VoucherPurpose.Expense);
             party.Field.Visibility = Shown(AccountingForms.HasTypedName(now));
+            withdrawal.Visibility = Shown(VoucherRules.IsWithdrawal(now));
             ShowHints();
         }
 
@@ -167,7 +169,7 @@ internal static class VoucherDialog
         await context.Ui.ShowDialogAsync(new DialogRequest
         {
             Title = start.Purpose is { } fixedPurpose ? VouchersText.Purpose(fixedPurpose) : start.Kind == VoucherKind.Receipt ? VouchersText.Receipt : VouchersText.Payment,
-            Content = Forms.Stack(purpose.Field, supplierRow, staff.Field, debtor.Field, expense, party.Field, money.Row, Forms.Columns(box.Field, date.Field), reason.Field, print),
+            Content = Forms.Stack(purpose.Field, withdrawal, supplierRow, staff.Field, debtor.Field, expense, party.Field, money.Row, Forms.Columns(box.Field, date.Field), reason.Field, print),
             PrimaryText = CommonText.Save,
             Tone = DialogTone.Gold,
             Width = 580,

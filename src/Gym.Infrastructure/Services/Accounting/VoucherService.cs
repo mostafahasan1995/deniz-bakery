@@ -13,7 +13,7 @@ public sealed class VoucherService(GymDbContext db, GymClock clock)
         DateOnly from, DateOnly to, VoucherKind? kind, VoucherPurpose? purpose, int? cashBoxId, CancellationToken ct = default) =>
         await ToDtosAsync(
             db.Vouchers.AsNoTracking()
-                .Where(v => v.Date >= from && v.Date <= to && (kind == null || v.Kind == kind) && (purpose == null || v.Purpose == purpose)
+                .Where(v => v.Date >= from && v.Date <= to && (kind == null || v.Kind == kind) && (purpose == null || v.Purpose == purpose || (purpose == VoucherPurpose.ManagementWithdrawal && v.Purpose == VoucherPurpose.OtherPayment))
                             && (cashBoxId == null || v.CashBoxId == cashBoxId))
                 .OrderByDescending(v => v.Date).ThenByDescending(v => v.Id)
                 .Take(5000),
@@ -21,6 +21,15 @@ public sealed class VoucherService(GymDbContext db, GymClock clock)
 
     public async Task<VoucherDto> GetAsync(int id, CancellationToken ct = default) =>
         (await ToDtosAsync(db.Vouchers.AsNoTracking().Where(v => v.Id == id), ct)).SingleOrDefault() ?? throw NotFound(id);
+
+    /// <summary>What the management took for itself on these days (the old "other payments" too): beside the profit, never in it.</summary>
+    internal static async Task<decimal> WithdrawalsAsync(GymDbContext db, DateOnly from, DateOnly to, MoneyConverter money, CancellationToken ct) =>
+        (await db.Vouchers.AsNoTracking()
+            .Where(v => v.Date >= from && v.Date <= to && v.CancelledAt == null
+                        && (v.Purpose == VoucherPurpose.ManagementWithdrawal || v.Purpose == VoucherPurpose.OtherPayment))
+            .Select(v => new { v.Currency, v.Amount, v.ExchangeRate, v.Date, v.At })
+            .ToListAsync(ct))
+        .Sum(v => money.Amount(v.Currency, v.Amount, v.ExchangeRate, v.Date, v.At));
 
     /// <summary>The vouchers that paid a bill (cancelled ones too), oldest first.</summary>
     internal async Task<IReadOnlyList<VoucherDto>> OfBillAsync(int billId, CancellationToken ct) =>

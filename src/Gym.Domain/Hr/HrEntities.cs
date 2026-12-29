@@ -378,7 +378,10 @@ public class PayAdjustment
     public DateTime CreatedAt { get; set; }
 }
 
-/// <summary>A paid month: its frozen lines and the Salaries expense. One per month. Server only.</summary>
+/// <summary>
+/// A paid month: its frozen lines and the Salaries expense. One per month. A cancelled payment is moved to
+/// <see cref="CancelledPayroll"/>. Server only.
+/// </summary>
 public class PayrollRun
 {
     public const int NoteMaxLength = 300;
@@ -402,6 +405,49 @@ public class PayrollRun
     public long? ExpenseId { get; set; }
 
     public List<PayrollLine> Lines { get; set; } = [];
+}
+
+/// <summary>
+/// A payment of a month's payroll that was cancelled, kept for the record: when and by whom it was paid, its amounts, its frozen
+/// lines, and who cancelled it, when and why. Its cash and debt movements still name <see cref="RunId"/>. Server only.
+/// </summary>
+public class CancelledPayroll : ICancellable
+{
+    /// <summary>The id the <see cref="PayrollRun"/> had.</summary>
+    public int RunId { get; set; }
+
+    public int Year { get; set; }
+
+    public int Month { get; set; }
+
+    public Currency Currency { get; set; } = Currency.Usd;
+
+    public DateOnly PaidOn { get; set; }
+
+    public DateTime PaidAt { get; set; }
+
+    public int PaidById { get; set; }
+
+    public string? Note { get; set; }
+
+    /// <summary>The salary cost it had.</summary>
+    public decimal TotalNet { get; set; }
+
+    /// <summary>What the staff got.</summary>
+    public decimal PaidOut { get; set; }
+
+    public decimal DebtDeductions { get; set; }
+
+    public decimal CarriedOver { get; set; }
+
+    /// <summary>The frozen lines (JSON of the <see cref="PayrollLine"/>s, with the details of their payslips).</summary>
+    public string Lines { get; set; } = "";
+
+    public DateTime? CancelledAt { get; set; }
+
+    public int? CancelledById { get; set; }
+
+    public string? CancelReason { get; set; }
 }
 
 /// <summary>One employee's frozen line of a paid month (the figures as computed when it was paid).</summary>
@@ -462,6 +508,9 @@ public class PayrollLine
     /// <summary>What was taken of his debt (A1): not a cost less, only less cash paid out.</summary>
     public decimal DebtDeduction { get; set; }
 
+    /// <summary>What he owes because more was deducted than he earned (0 in the months paid before this rule: forgiven then).</summary>
+    public decimal CarriedOver { get; set; }
+
     /// <summary>His section when the month was paid (A1; null: General).</summary>
     public int? SectionId { get; set; }
 
@@ -521,6 +570,15 @@ public class Expense
     public DateOnly Date { get; set; }
 
     public decimal Amount { get; set; }
+
+    /// <summary>
+    /// Only of a payroll where more was deducted than everybody earned together: what the staff owe the gym for it. Then
+    /// <see cref="Amount"/> is 0 and the payroll costs less than nothing (<see cref="Cost"/>).
+    /// </summary>
+    public decimal Credit { get; set; }
+
+    /// <summary>What it costs the gym: the amount less the credit.</summary>
+    public decimal Cost => Amount - Credit;
 
     public Currency Currency { get; set; } = Currency.Usd;
 

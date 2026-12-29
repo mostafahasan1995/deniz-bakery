@@ -22,6 +22,9 @@ public static class AuditActions
     public const string MonthClosed = "month.close";
     public const string MonthReopened = "month.reopen";
     public const string ExpenseDelete = "expense.delete";
+
+    /// <summary>A paid payroll cancelled (the entity id is <c>yyyy-MM</c>).</summary>
+    public const string PayrollCancel = "payroll.cancel";
 }
 
 /// <summary>What <see cref="AuditEntry.Entity"/> says (H2).</summary>
@@ -37,6 +40,7 @@ public static class AuditEntities
     /// <summary>A1.</summary>
     public const string Month = "month";
     public const string Expense = "expense";
+    public const string Payroll = "payroll";
 }
 
 /// <summary>The detail of <see cref="AuditActions.RenewalStart"/>: <c>start=2026-12-28;rule=2026-12-21;days=3</c>.</summary>
