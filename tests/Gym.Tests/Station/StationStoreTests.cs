@@ -15,7 +15,7 @@ namespace Gym.Tests.Station;
 /// <summary>The station database: encrypted, its bookkeeping (outbox, needs attention, offline logins, receipt numbers).</summary>
 public sealed class StationStoreTests : IDisposable
 {
-    private readonly string folder = Path.Combine(Path.GetTempPath(), "titanfit-store-" + Guid.NewGuid().ToString("N"));
+    private readonly string folder = Path.Combine(Path.GetTempPath(), "deniz-store-" + Guid.NewGuid().ToString("N"));
     private readonly byte[] key = RandomNumberGenerator.GetBytes(32);
 
     public void Dispose()

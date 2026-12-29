@@ -105,7 +105,7 @@ public sealed class ReportLogicTests
         Assert.Equal("مياه,12", lines[7]);
         Assert.Equal("\"Protein \"\"Gold\"\", 1 kg\",1250", lines[8]);
         Assert.EndsWith("\r\n", csv, StringComparison.Ordinal);
-        Assert.Equal("titanfit-sales-20261101-20261127.csv", CsvExport.FileName(document));
+        Assert.Equal("deniz-sales-20261101-20261127.csv", CsvExport.FileName(document));
     }
 
     [Fact]

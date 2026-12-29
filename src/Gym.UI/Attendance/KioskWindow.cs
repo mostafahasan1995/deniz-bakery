@@ -166,6 +166,6 @@ public sealed class KioskWindow : Window
         var language = UiLanguage.Current;
         Root.FlowDirection = language.ToFlowDirection();
         Root.Language = language.ToXmlLanguage();
-        Title = "TITANFIT · " + KioskText.Title.For(language);
+        Title = "دينيز · " + KioskText.Title.For(language);
     }
 }

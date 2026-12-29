@@ -78,7 +78,7 @@ public static class CafeteriaSelfTest
         document.DocumentPaginator.PageSize = size;
         document.Pages.Add(content);
 
-        var path = Path.Combine(Path.GetTempPath(), $"titanfit-self-test-{Guid.NewGuid():N}.xps");
+        var path = Path.Combine(Path.GetTempPath(), $"deniz-self-test-{Guid.NewGuid():N}.xps");
         try
         {
             using (var xps = new XpsDocument(path, FileAccess.ReadWrite))

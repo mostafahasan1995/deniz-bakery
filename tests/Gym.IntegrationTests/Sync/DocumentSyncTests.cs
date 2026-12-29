@@ -19,7 +19,7 @@ public sealed class DocumentSyncTests(ApiFactory fx, ITestOutputHelper output) :
         fx.Time.Set(TestTimeProvider.DefaultStart.AddDays(5));
         var admin = await fx.AdminAsync();
         var (_, receptionist) = await fx.StaffAsync(StaffRole.Reception);
-        await admin.UpdateDocumentSettingsAsync(new DocumentSettingsDto(null, "Titan Fit LLC", "Damascus"));
+        await admin.UpdateDocumentSettingsAsync(new DocumentSettingsDto(null, "Deniz LLC", "Damascus"));
         var known = await admin.NewMemberAsync();
         var templates = await admin.GetDocumentTemplatesAsync();
         var terms = templates.Single(t => t.Code == DocumentCodes.MemberTerms);
@@ -33,7 +33,7 @@ public sealed class DocumentSyncTests(ApiFactory fx, ITestOutputHelper output) :
             await station.LoginAsync(receptionist.Username!, ApiFactory.StaffPassword);
             var local = await station.Api.GetDocumentTemplatesAsync();
             Assert.Equal(DocumentCodes.All, local.Select(t => t.Code));
-            Assert.Equal("Titan Fit LLC", (await station.Api.GetDocumentSettingsAsync()).LegalName);
+            Assert.Equal("Deniz LLC", (await station.Api.GetDocumentSettingsAsync()).LegalName);
             var shown = local.Single(t => t.Code == DocumentCodes.MemberTerms).CurrentVersionId;
             Assert.Equal(terms.CurrentVersionId, shown);
             station.Offline = true;
@@ -54,7 +54,7 @@ public sealed class DocumentSyncTests(ApiFactory fx, ITestOutputHelper output) :
             await station.Api.RecordAcceptanceAsync(new AcceptDocumentRequest(privacy.Id, MemberId: known.Id, Context: AcceptanceContext.Renewal));
             await station.Api.RecordAcceptanceAsync(new AcceptDocumentRequest(policy.Id, StaffId: receptionist.Id));
             var print = await station.Api.PrintDocumentAsync(terms.Id, new DocumentPrintOptions(MemberId: created.Id));
-            Assert.Equal("Titan Fit LLC", print.Header.LegalName);
+            Assert.Equal("Deniz LLC", print.Header.LegalName);
             Assert.Contains(print.Sections.SelectMany(s => s.Blocks), b => b.Text.Contains("Offline", StringComparison.Ordinal));
             Assert.DoesNotContain(print.Sections, s => s.Title == "بند جديد");
             Assert.Equal(4, station.Api.Sync.PendingCount);

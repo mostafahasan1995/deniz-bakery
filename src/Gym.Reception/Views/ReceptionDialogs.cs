@@ -240,7 +240,7 @@ internal static class ReceptionDialogs
             var height = Math.Max(page.DesiredSize.Height, 1);
             page.Arrange(new Rect(0, 0, width, height));
             page.UpdateLayout();
-            dialog.PrintVisual(page, "TITANFIT " + ReceptionReceiptText.DialogTitle.For(slip.Language));
+            dialog.PrintVisual(page, "Deniz " + ReceptionReceiptText.DialogTitle.For(slip.Language));
             context.Ui.Toast(ReceptionReceiptText.Printed);
             return true;
         }

@@ -21,7 +21,7 @@ public sealed record DiscoveredServer(DiscoveryReply Reply, IPAddress From)
         : $"{Reply.GymName} ({Reply.Machine})";
 }
 
-/// <summary>Finds TitanFit servers on the LAN (H2): <see cref="LanDiscovery"/> for real, fakes in the tests.</summary>
+/// <summary>Finds Deniz servers on the LAN (H2): <see cref="LanDiscovery"/> for real, fakes in the tests.</summary>
 public interface IServerDiscovery
 {
     /// <summary>Asks the network and collects the answers for <paramref name="wait"/> (about 1.5 s by default).</summary>
@@ -29,8 +29,8 @@ public interface IServerDiscovery
 }
 
 /// <summary>
-/// LAN discovery of the TitanFit server (H2, docs/PLAN.md "Dynamic staff, lists and network (H2)"): sends
-/// <c>TITANFIT-DISCOVER 1</c> by UDP to port 5081 on every network (255.255.255.255 and each IPv4 subnet's broadcast
+/// LAN discovery of the Deniz server (H2, docs/PLAN.md "Dynamic staff, lists and network (H2)"): sends
+/// <c>DENIZ-DISCOVER 1</c> by UDP to port 5091 on every network (255.255.255.255 and each IPv4 subnet's broadcast
 /// address: Windows sends the first one on one network only), collects the answers for about 1.5 s and returns each
 /// server once per address, by name. Nothing is cached.
 /// </summary>

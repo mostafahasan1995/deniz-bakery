@@ -15,7 +15,7 @@ public sealed class UpdateInProgressWindow : Window
 
     private UpdateInProgressWindow(AppLanguage language)
     {
-        Title = "TITANFIT";
+        Title = "دينيز";
         FlowDirection = language.ToFlowDirection();
         SizeToContent = SizeToContent.WidthAndHeight;
         ResizeMode = ResizeMode.NoResize;
@@ -43,4 +43,7 @@ public sealed class UpdateInProgressWindow : Window
 
     /// <summary>The program folder of the installation: the apps are in {app}\Reception, {app}\Cafeteria and {app}\Admin.</summary>
     internal static string AppFolder => System.IO.Path.GetFullPath(System.IO.Path.Combine(AppContext.BaseDirectory, ".."));
+
+    /// <summary>Everything on one PC: the server's own setup also replaces the Cashier, so its update closes this app.</summary>
+    internal static bool IsServerPc => System.IO.File.Exists(System.IO.Path.Combine(AppFolder, "Server", "Gym.Api.exe"));
 }

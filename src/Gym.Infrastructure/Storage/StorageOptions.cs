@@ -5,7 +5,7 @@ public sealed class StorageOptions
 {
     public const string SectionName = "Storage";
 
-    /// <summary>Empty = %ProgramData%\TitanFit on Windows, ./data next to the program elsewhere.</summary>
+    /// <summary>Empty = %ProgramData%\Deniz on Windows, ./data next to the program elsewhere.</summary>
     public string? DataPath { get; set; }
 
     public string ResolvedDataPath => string.IsNullOrWhiteSpace(DataPath) ? DefaultDataPath() : DataPath;
@@ -16,6 +16,6 @@ public sealed class StorageOptions
 
     public static string DefaultDataPath() =>
         OperatingSystem.IsWindows()
-            ? Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.CommonApplicationData), "TitanFit")
+            ? Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.CommonApplicationData), "Deniz")
             : Path.Combine(AppContext.BaseDirectory, "data");
 }

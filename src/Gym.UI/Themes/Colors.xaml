@@ -1,5 +1,5 @@
 <!--
-    TITANFIT colour tokens, "Deep Teal", the dark theme and the default (docs/PLAN.md, "UI and theme").
+    Deniz colour tokens, "Deep Teal", the dark theme and the default (docs/PLAN.md, "UI and theme").
     Every colour of the UI lives here; Colors.Light.xaml has the same keys with the Light values (UiTheme puts Light.xaml
     on top of the app resources and takes it off again). The styles and the shell use these keys with DynamicResource,
     so a theme switch is live. The sidebar and the camera picture always use this dictionary (DeepTeal.xaml as a local

@@ -11,9 +11,9 @@ namespace Gym.Tests.Foundation;
 
 public sealed class StationSettingsTests : IDisposable
 {
-    private readonly string folder = Path.Combine(Path.GetTempPath(), "titanfit-station-" + Guid.NewGuid().ToString("N"));
+    private readonly string folder = Path.Combine(Path.GetTempPath(), "deniz-station-" + Guid.NewGuid().ToString("N"));
 
-    private string FilePath => Path.Combine(folder, "TitanFit", "station.json");
+    private string FilePath => Path.Combine(folder, "Deniz", "station.json");
 
     public void Dispose()
     {
@@ -31,8 +31,8 @@ public sealed class StationSettingsTests : IDisposable
         var settings = store.Load();
 
         Assert.False(store.Exists);
-        Assert.Equal("http://localhost:5080", settings.ServerUrl);
-        Assert.Equal(new Uri("http://localhost:5080/"), settings.ServerUri);
+        Assert.Equal("http://localhost:5090", settings.ServerUrl);
+        Assert.Equal(new Uri("http://localhost:5090/"), settings.ServerUri);
         Assert.Equal(AppLanguage.English, settings.Language);
         Assert.Equal(AppTheme.Dark, settings.Theme);
         Assert.Null(settings.StationName);
@@ -45,7 +45,7 @@ public sealed class StationSettingsTests : IDisposable
         var store = new StationSettingsStore(FilePath);
         var settings = new StationSettings
         {
-            ServerUrl = "http://192.168.1.10:5080",
+            ServerUrl = "http://192.168.1.10:5090",
             StationName = "Reception 2",
             Language = AppLanguage.Arabic,
             Theme = AppTheme.Light,
@@ -66,9 +66,9 @@ public sealed class StationSettingsTests : IDisposable
     public void Save_works_when_the_user_may_change_station_json_but_not_delete_or_replace_it()
     {
         // As on a gym PC: the elevated setup wrote station.json; the signed-in user may write it but not delete it, and
-        // the folder (%ProgramData%\TitanFit) does not let him delete its files either.
+        // the folder (%ProgramData%\Deniz) does not let him delete its files either.
         var store = new StationSettingsStore(FilePath);
-        store.Save(new StationSettings { ServerUrl = "http://localhost:5080", CameraName = "USB Camera", Language = AppLanguage.Arabic });
+        store.Save(new StationSettings { ServerUrl = "http://localhost:5090", CameraName = "USB Camera", Language = AppLanguage.Arabic });
         var me = WindowsIdentity.GetCurrent().User!;
         var file = new FileInfo(FilePath);
         var folder = file.Directory!;
@@ -83,7 +83,7 @@ public sealed class StationSettingsTests : IDisposable
             Assert.Throws<UnauthorizedAccessException>(() => File.Move(FilePath + ".tmp", FilePath, overwrite: true));
             File.Delete(FilePath + ".tmp");
 
-            var saved = store.Load() with { ServerUrl = "http://192.168.2.101:5080", StationName = "Reception 2" };
+            var saved = store.Load() with { ServerUrl = "http://192.168.2.101:5090", StationName = "Reception 2" };
             store.Save(saved);
 
             Assert.Equal(saved, store.Load());
@@ -103,7 +103,7 @@ public sealed class StationSettingsTests : IDisposable
     public void A_station_json_without_a_section_keeps_the_apps_own_one()
     {
         Directory.CreateDirectory(Path.GetDirectoryName(FilePath)!);
-        File.WriteAllText(FilePath, """{ "serverUrl": "http://localhost:5080", "stationName": "Bar 1" }""");
+        File.WriteAllText(FilePath, """{ "serverUrl": "http://localhost:5090", "stationName": "Bar 1" }""");
         var store = new StationSettingsStore(FilePath);
         Assert.Null(store.Load().SectionId);
 
@@ -120,7 +120,7 @@ public sealed class StationSettingsTests : IDisposable
         Directory.CreateDirectory(Path.GetDirectoryName(FilePath)!);
         File.WriteAllText(FilePath, """
             {
-                "serverUrl":  "http://the-old-reception-server-name-at-the-front-desk-on-the-first-floor.local:5080",
+                "serverUrl":  "http://the-old-reception-server-name-at-the-front-desk-on-the-first-floor.local:5090",
                 "stationName":  "Reception 2",
                 "language":  "ar",
                 "theme":  "light",
@@ -132,12 +132,12 @@ public sealed class StationSettingsTests : IDisposable
         var before = new FileInfo(FilePath).Length;
         var store = new StationSettingsStore(FilePath);
 
-        store.Save(store.Load() with { ServerUrl = "http://192.168.2.101:5080" });
+        store.Save(store.Load() with { ServerUrl = "http://192.168.2.101:5090" });
 
         Assert.Equal(
             new StationSettings
             {
-                ServerUrl = "http://192.168.2.101:5080",
+                ServerUrl = "http://192.168.2.101:5090",
                 StationName = "Reception 2",
                 Language = AppLanguage.Arabic,
                 Theme = AppTheme.Light,
@@ -161,7 +161,7 @@ public sealed class StationSettingsTests : IDisposable
         store.Save(new StationSettings { Language = AppLanguage.Arabic, StationName = "الاستقبال 1" });
 
         var json = File.ReadAllText(FilePath);
-        Assert.Contains("\"serverUrl\": \"http://localhost:5080\"", json, StringComparison.Ordinal);
+        Assert.Contains("\"serverUrl\": \"http://localhost:5090\"", json, StringComparison.Ordinal);
         Assert.Contains("\"language\": \"ar\"", json, StringComparison.Ordinal);
         Assert.Equal("الاستقبال 1", store.Load().StationName);
     }
@@ -170,11 +170,11 @@ public sealed class StationSettingsTests : IDisposable
     public void A_file_written_by_the_installer_with_only_the_server_works()
     {
         Directory.CreateDirectory(Path.GetDirectoryName(FilePath)!);
-        File.WriteAllText(FilePath, """{ "serverUrl": "http://10.0.0.5:5080", "language": "fr" }""");
+        File.WriteAllText(FilePath, """{ "serverUrl": "http://10.0.0.5:5090", "language": "fr" }""");
 
         var settings = new StationSettingsStore(FilePath).Load();
 
-        Assert.Equal("http://10.0.0.5:5080", settings.ServerUrl);
+        Assert.Equal("http://10.0.0.5:5090", settings.ServerUrl);
         Assert.Equal(AppLanguage.English, settings.Language);
         Assert.Equal(AppTheme.Dark, settings.Theme);
         Assert.Null(settings.PrinterName);
@@ -205,12 +205,12 @@ public sealed class StationSettingsTests : IDisposable
     public void An_unknown_theme_is_dark_and_keeps_the_other_settings(string value)
     {
         Directory.CreateDirectory(Path.GetDirectoryName(FilePath)!);
-        File.WriteAllText(FilePath, "{ \"serverUrl\": \"http://10.0.0.5:5080\", \"theme\": " + value + ", \"language\": \"ar\" }");
+        File.WriteAllText(FilePath, "{ \"serverUrl\": \"http://10.0.0.5:5090\", \"theme\": " + value + ", \"language\": \"ar\" }");
 
         var settings = new StationSettingsStore(FilePath).Load();
 
         Assert.Equal(AppTheme.Dark, settings.Theme);
-        Assert.Equal("http://10.0.0.5:5080", settings.ServerUrl);
+        Assert.Equal("http://10.0.0.5:5090", settings.ServerUrl);
         Assert.Equal(AppLanguage.Arabic, settings.Language);
     }
 
@@ -239,12 +239,12 @@ public sealed class StationSettingsTests : IDisposable
     }
 
     [Theory]
-    [InlineData("192.168.1.10", "http://192.168.1.10:5080")]
-    [InlineData("admin-pc", "http://admin-pc:5080")]
+    [InlineData("192.168.1.10", "http://192.168.1.10:5090")]
+    [InlineData("admin-pc", "http://admin-pc:5090")]
     [InlineData("admin-pc:6000", "http://admin-pc:6000")]
-    [InlineData("http://admin-pc:5080/", "http://admin-pc:5080")]
+    [InlineData("http://admin-pc:5090/", "http://admin-pc:5090")]
     [InlineData("  https://gym.local  ", "https://gym.local")]
-    [InlineData("HTTP://Admin-PC:5080", "http://admin-pc:5080")]
+    [InlineData("HTTP://Admin-PC:5090", "http://admin-pc:5090")]
     public void Server_addresses_are_cleaned_up(string input, string expected)
     {
         Assert.True(StationSettings.TryNormalizeServerUrl(input, out var url));
@@ -264,9 +264,9 @@ public sealed class StationSettingsTests : IDisposable
     [Fact]
     public void The_server_uri_ends_with_a_slash_for_the_http_client()
     {
-        var settings = new StationSettings { ServerUrl = "http://192.168.1.10:5080" };
+        var settings = new StationSettings { ServerUrl = "http://192.168.1.10:5090" };
 
-        Assert.Equal("http://192.168.1.10:5080/", settings.ServerUri.ToString());
+        Assert.Equal("http://192.168.1.10:5090/", settings.ServerUri.ToString());
     }
 
     [Fact]

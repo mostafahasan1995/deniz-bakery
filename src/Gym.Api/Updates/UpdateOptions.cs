@@ -8,7 +8,7 @@ internal sealed class UpdateOptions
     /// <summary>The daily look for a new release (off in the tests).</summary>
     public bool ScheduleEnabled { get; set; } = true;
 
-    /// <summary>The program folder. Empty: the parent of this program's folder (<c>C:\Program Files\TitanFit</c>).</summary>
+    /// <summary>The program folder. Empty: the parent of this program's folder (<c>C:\Program Files\Deniz</c>).</summary>
     public string? AppPath { get; set; }
 
     /// <summary>The running version, x.y.z. Empty: this program's.</summary>

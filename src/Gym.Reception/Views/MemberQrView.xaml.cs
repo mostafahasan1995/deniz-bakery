@@ -79,7 +79,7 @@ public partial class MemberQrView : UserControl
 
         var dialog = new SaveFileDialog
         {
-            FileName = "TITANFIT-" + memberNoText.TrimStart('#') + ".png",
+            FileName = "Deniz-" + memberNoText.TrimStart('#') + ".png",
             Filter = ReceptionText.PngFilter.Current,
             DefaultExt = ".png",
             AddExtension = true,
@@ -118,7 +118,7 @@ public partial class MemberQrView : UserControl
         try
         {
             var page = BuildPrintPage(dialog.PrintableAreaWidth, dialog.PrintableAreaHeight);
-            dialog.PrintVisual(page, "TITANFIT " + memberNoText);
+            dialog.PrintVisual(page, "Deniz " + memberNoText);
         }
 #pragma warning disable CA1031 // Any printer problem is shown to the staff instead of closing the app.
         catch (Exception ex)

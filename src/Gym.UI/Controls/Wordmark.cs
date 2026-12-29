@@ -5,7 +5,7 @@ using System.Windows.Documents;
 namespace Gym.UI.Controls;
 
 /// <summary>
-/// The TITANFIT wordmark: "TITAN" in white (ink #0B0D10 on a light background, the Light theme) and "FIT" in brand cyan.
+/// The Deniz wordmark: "TITAN" in white (ink #0B0D10 on a light background, the Light theme) and "FIT" in brand cyan.
 /// Always left-to-right.
 /// </summary>
 public sealed class Wordmark : TextBlock

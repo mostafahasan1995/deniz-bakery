@@ -14,7 +14,7 @@ namespace Gym.Infrastructure.Backups;
 /// "Back up now" call <see cref="RunAsync"/>. The admin's settings and the last results are JSON files in the data
 /// folder (<c>backup-settings.json</c>, <c>backup-state.json</c>), not in the database, so they survive a restore.
 /// Each run is also written to <c>logs\backup.log</c>. One run at a time. H2 (owner, 2026-12-05): every backup also
-/// writes the fingerprint key as a portable file next to its dump (<c>titanfit-YYYYMMDD-HHmm.key</c>,
+/// writes the fingerprint key as a portable file next to its dump (<c>deniz-YYYYMMDD-HHmm.key</c>,
 /// <see cref="FingerprintKeyFile"/>), so a restore on any PC reads the fingerprints; the retention deletes it with its dump.
 /// </summary>
 public sealed class BackupService
@@ -50,10 +50,10 @@ public sealed class BackupService
         this.cipher = cipher;
     }
 
-    /// <summary>The fingerprint key copy of a backup: the dump's name with <c>.key</c> (<c>titanfit-20261205-0200.key</c>).</summary>
+    /// <summary>The fingerprint key copy of a backup: the dump's name with <c>.key</c> (<c>deniz-20261205-0200.key</c>).</summary>
     public static string KeyFileNameOf(string backupFileName) => Path.ChangeExtension(backupFileName, FingerprintKeyFile.Extension);
 
-    /// <summary><c>%ProgramData%\TitanFit\backups</c> (the data folder + backups).</summary>
+    /// <summary><c>%ProgramData%\Deniz\backups</c> (the data folder + backups).</summary>
     public string DefaultFolder => Path.Combine(storage.Value.ResolvedDataPath, "backups");
 
     private string DataPath => storage.Value.ResolvedDataPath;
@@ -81,7 +81,7 @@ public sealed class BackupService
             var chosen = request.Folder.Trim();
             if (!Path.IsPathFullyQualified(chosen))
             {
-                throw new DomainException("backup_folder_invalid", @"Give the full path of the folder, e.g. E:\TitanFit-Backups.");
+                throw new DomainException("backup_folder_invalid", @"Give the full path of the folder, e.g. E:\Deniz-Backups.");
             }
 
             chosen = Path.TrimEndingDirectorySeparator(Path.GetFullPath(chosen));
@@ -459,7 +459,7 @@ public sealed class BackupService
 
     private static void EnsureWritable(string folder)
     {
-        var probe = Path.Combine(folder, $".titanfit-write-test-{Guid.NewGuid():N}.tmp");
+        var probe = Path.Combine(folder, $".deniz-write-test-{Guid.NewGuid():N}.tmp");
         try
         {
             File.WriteAllText(probe, "test");

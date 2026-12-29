@@ -1,5 +1,5 @@
 <!--
-    Templates of the TITANFIT controls in Gym.UI.Controls (status pill, money, empty state, loading overlay,
+    Templates of the Deniz controls in Gym.UI.Controls (status pill, money, empty state, loading overlay,
     search box, form field, avatar, page placeholder, toast, dialog frame).
     Everything from the other dictionaries is used with DynamicResource (merged dictionaries cannot see each other).
 -->

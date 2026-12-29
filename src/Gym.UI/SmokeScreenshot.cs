@@ -455,7 +455,7 @@ public static class SmokeScreenshot
         {
             const int WsPopup = unchecked((int)0x80000000);
             const int WsExToolWindow = 0x00000080;
-            var source = new HwndSource(new HwndSourceParameters("TITANFIT smoke")
+            var source = new HwndSource(new HwndSourceParameters("Deniz smoke")
             {
                 Width = (int)client.Width,
                 Height = (int)client.Height,

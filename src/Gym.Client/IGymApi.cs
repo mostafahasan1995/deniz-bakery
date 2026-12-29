@@ -13,7 +13,7 @@ public partial interface IGymApi
     /// <summary>The bearer token of the logged-in staff member, or null.</summary>
     string? AccessToken { get; set; }
 
-    /// <summary>The server, e.g. <c>http://admin-pc:5080/</c>.</summary>
+    /// <summary>The server, e.g. <c>http://admin-pc:5090/</c>.</summary>
     Uri? BaseAddress { get; }
 
     /// <summary>

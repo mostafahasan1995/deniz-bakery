@@ -21,7 +21,7 @@ public sealed record ServerChoice(Guid ServerId, string Machine, string GymName,
     /// <summary>The address to save in station.json.</summary>
     public Uri Url => Urls[0];
 
-    /// <summary>"192.168.1.10:5080 · 10.0.0.4:5080" (always left to right).</summary>
+    /// <summary>"192.168.1.10:5090 · 10.0.0.4:5090" (always left to right).</summary>
     public string AddressText => string.Join(" · ", Urls.Select(u => u.Authority));
 }
 
@@ -83,9 +83,9 @@ public static class SampleNetwork
 {
     public static IReadOnlyList<DiscoveredServer> Default { get; } =
     [
-        new(new DiscoveryReply(new Guid("6f1c2a9e-4b7d-4e21-9a35-0c8d5b7e1f42"), "TITANFIT-SERVER", "Titan Fit", 5080, ["192.168.1.10"], "0.7.0"),
+        new(new DiscoveryReply(new Guid("6f1c2a9e-4b7d-4e21-9a35-0c8d5b7e1f42"), "DENIZ-SERVER", "دينيز", 5090, ["192.168.1.10"], "0.7.0"),
             IPAddress.Parse("192.168.1.10")),
-        new(new DiscoveryReply(new Guid("0b9d3e71-2c5a-4f8e-8d14-7a6e2c9f3b05"), "OFFICE-LAPTOP", "Titan Fit · test", 5080, ["192.168.1.23"], "0.6.0"),
+        new(new DiscoveryReply(new Guid("0b9d3e71-2c5a-4f8e-8d14-7a6e2c9f3b05"), "OFFICE-LAPTOP", "دينيز · test", 5090, ["192.168.1.23"], "0.6.0"),
             IPAddress.Parse("192.168.1.23")),
     ];
 

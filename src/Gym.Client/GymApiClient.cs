@@ -9,7 +9,7 @@ namespace Gym.Client;
 
 /// <summary>
 /// Typed client for the Gym.Api server. The apps talk only to the API, never to the database.
-/// Set <see cref="HttpClient.BaseAddress"/> to the server, e.g. <c>http://admin-pc:5080/</c>. After
+/// Set <see cref="HttpClient.BaseAddress"/> to the server, e.g. <c>http://admin-pc:5090/</c>. After
 /// <see cref="LoginAsync"/> the token is sent with every request. Errors throw <see cref="GymApiException"/>.
 /// </summary>
 public sealed partial class GymApiClient(HttpClient http) : IGymApi, ISyncTransport

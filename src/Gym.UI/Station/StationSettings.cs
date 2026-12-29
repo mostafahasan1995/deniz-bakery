@@ -5,19 +5,19 @@ using System.Text.Json.Serialization;
 namespace Gym.UI.Station;
 
 /// <summary>
-/// Settings of one PC (station), shared by the TITANFIT apps on it. Stored as JSON in
-/// <c>%ProgramData%\TitanFit\station.json</c> (see <see cref="StationSettingsStore"/>); the station installer can
+/// Settings of one PC (station), shared by the Deniz apps on it. Stored as JSON in
+/// <c>%ProgramData%\Deniz\station.json</c> (see <see cref="StationSettingsStore"/>); the station installer can
 /// write the same file. Unknown or missing values fall back to the defaults.
 /// </summary>
 public sealed record StationSettings
 {
-    public const string DefaultServerUrl = "http://localhost:5080";
-    public const int DefaultPort = 5080;
+    public const string DefaultServerUrl = "http://localhost:5090";
+    public const int DefaultPort = 5090;
 
     /// <summary>The longest station name (the server keeps 64 characters; a longer one in station.json is cut).</summary>
     public const int StationNameMaxLength = 64;
 
-    /// <summary>The API server (the admin PC), e.g. <c>http://192.168.1.10:5080</c>.</summary>
+    /// <summary>The API server (the admin PC), e.g. <c>http://192.168.1.10:5090</c>.</summary>
     public string ServerUrl { get; init; } = DefaultServerUrl;
 
     /// <summary>Sent with check-ins, sales and shifts and shown in the sidebar, e.g. "Reception 1". Empty = the app's default.</summary>
@@ -95,8 +95,8 @@ public sealed record StationSettings
     public Uri ServerUri => TryNormalizeServerUrl(ServerUrl, out var url) ? new Uri(url + "/") : new Uri(DefaultServerUrl + "/");
 
     /// <summary>
-    /// Cleans up what the user typed: adds <c>http://</c> when there is no scheme and the port 5080 when the
-    /// address has no port and no scheme ("192.168.1.10" → "http://192.168.1.10:5080"). Drops a trailing slash.
+    /// Cleans up what the user typed: adds <c>http://</c> when there is no scheme and the port 5090 when the
+    /// address has no port and no scheme ("192.168.1.10" → "http://192.168.1.10:5090"). Drops a trailing slash.
     /// False when it is not an http(s) address.
     /// </summary>
     public static bool TryNormalizeServerUrl(string? input, out string url)
@@ -192,9 +192,9 @@ public sealed class StationSettingsStore(string filePath)
         Encoder = System.Text.Encodings.Web.JavaScriptEncoder.UnsafeRelaxedJsonEscaping, // Arabic stays readable in the file
     };
 
-    /// <summary><c>%ProgramData%\TitanFit\station.json</c>.</summary>
+    /// <summary><c>%ProgramData%\Deniz\station.json</c>.</summary>
     public static string DefaultPath { get; } = Path.Combine(
-        Environment.GetFolderPath(Environment.SpecialFolder.CommonApplicationData), "TitanFit", "station.json");
+        Environment.GetFolderPath(Environment.SpecialFolder.CommonApplicationData), "Deniz", "station.json");
 
     public string FilePath { get; } = filePath;
 
@@ -223,7 +223,7 @@ public sealed class StationSettingsStore(string filePath)
     /// <summary>
     /// Writes the file (creating the folder). An existing file is written in place (opened, emptied, written): it keeps
     /// its permissions (the setups let every user signed in at the PC change it), and a standard user needs no right to
-    /// delete or replace a file in %ProgramData%\TitanFit. Throws <see cref="IOException"/> or
+    /// delete or replace a file in %ProgramData%\Deniz. Throws <see cref="IOException"/> or
     /// <see cref="UnauthorizedAccessException"/>.
     /// </summary>
     public void Save(StationSettings settings)

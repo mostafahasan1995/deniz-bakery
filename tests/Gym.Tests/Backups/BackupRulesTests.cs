@@ -13,24 +13,24 @@ namespace Gym.Tests.Backups;
 public sealed class BackupRulesTests : IDisposable
 {
     private static readonly DateTime Night = new(2026, 11, 27, 2, 0, 0);
-    private readonly string dataPath = Path.Combine(Path.GetTempPath(), "titanfit-backup-tests-" + Guid.NewGuid().ToString("N"));
+    private readonly string dataPath = Path.Combine(Path.GetTempPath(), "deniz-backup-tests-" + Guid.NewGuid().ToString("N"));
 
     [Fact]
     public void File_names_hold_the_local_date_and_time_and_a_sequence_for_the_same_minute()
     {
-        Assert.Equal("titanfit-20261127-0200.dump", BackupFileName.Format(Night));
-        Assert.Equal("titanfit-20261127-0200-2.dump", BackupFileName.Format(Night, 2));
-        Assert.Equal("titanfit-20260305-1407.dump", BackupFileName.Format(new DateTime(2026, 3, 5, 14, 7, 59)));
+        Assert.Equal("deniz-20261127-0200.dump", BackupFileName.Format(Night));
+        Assert.Equal("deniz-20261127-0200-2.dump", BackupFileName.Format(Night, 2));
+        Assert.Equal("deniz-20260305-1407.dump", BackupFileName.Format(new DateTime(2026, 3, 5, 14, 7, 59)));
 
-        var taken = new HashSet<string> { "titanfit-20261127-0200.dump", "titanfit-20261127-0200-2.dump" };
-        Assert.Equal("titanfit-20261127-0200-3.dump", BackupFileName.NextFree(Night, taken.Contains));
-        Assert.Equal("titanfit-20261127-0201.dump", BackupFileName.NextFree(Night.AddMinutes(1), taken.Contains));
+        var taken = new HashSet<string> { "deniz-20261127-0200.dump", "deniz-20261127-0200-2.dump" };
+        Assert.Equal("deniz-20261127-0200-3.dump", BackupFileName.NextFree(Night, taken.Contains));
+        Assert.Equal("deniz-20261127-0201.dump", BackupFileName.NextFree(Night.AddMinutes(1), taken.Contains));
 
-        Assert.True(BackupFileName.TryParse("titanfit-20261127-0200-3.dump", out var at, out var sequence));
+        Assert.True(BackupFileName.TryParse("deniz-20261127-0200-3.dump", out var at, out var sequence));
         Assert.Equal((Night, 3), (at, sequence));
-        Assert.True(BackupFileName.TryParse("TitanFit-20261127-0200.DUMP", out at, out sequence));
+        Assert.True(BackupFileName.TryParse("Deniz-20261127-0200.DUMP", out at, out sequence));
         Assert.Equal((Night, 1), (at, sequence));
-        foreach (var other in new[] { "titanfit-manual.dump", "titanfit-20261127.dump", "titanfit-20261332-0200.dump", "titanfit-20261127-0200.dump.partial", "backup.dump", "titanfit-20261127-0200-0.dump", "" })
+        foreach (var other in new[] { "deniz-manual.dump", "deniz-20261127.dump", "deniz-20261332-0200.dump", "deniz-20261127-0200.dump.partial", "backup.dump", "deniz-20261127-0200-0.dump", "" })
         {
             Assert.False(BackupFileName.TryParse(other, out _, out _), other);
         }
@@ -41,18 +41,18 @@ public sealed class BackupRulesTests : IDisposable
     {
         var names = new[]
         {
-            "titanfit-20261125-0200.dump", "titanfit-20261127-0200.dump", "titanfit-20261126-0200.dump",
-            "titanfit-20261127-0200-2.dump", "titanfit-20261124-0200.dump", "notes.txt", "titanfit-manual.dump",
-            "titanfit-20200101-0200.dump.partial",
+            "deniz-20261125-0200.dump", "deniz-20261127-0200.dump", "deniz-20261126-0200.dump",
+            "deniz-20261127-0200-2.dump", "deniz-20261124-0200.dump", "notes.txt", "deniz-manual.dump",
+            "deniz-20200101-0200.dump.partial",
         };
 
         Assert.Equal(
-            new[] { "titanfit-20261125-0200.dump", "titanfit-20261124-0200.dump" },
+            new[] { "deniz-20261125-0200.dump", "deniz-20261124-0200.dump" },
             BackupRetention.SelectForDeletion(names, keepLast: 3));
         Assert.Empty(BackupRetention.SelectForDeletion(names, keepLast: 30));
         Assert.Equal(4, BackupRetention.SelectForDeletion(names, keepLast: 0).Count); // at least the newest one stays
         Assert.Equal(
-            new[] { "titanfit-20261127-0200-2.dump", "titanfit-20261127-0200.dump", "titanfit-20261126-0200.dump", "titanfit-20261125-0200.dump", "titanfit-20261124-0200.dump" },
+            new[] { "deniz-20261127-0200-2.dump", "deniz-20261127-0200.dump", "deniz-20261126-0200.dump", "deniz-20261125-0200.dump", "deniz-20261124-0200.dump" },
             BackupRetention.NewestFirst(names));
     }
 
@@ -93,7 +93,7 @@ public sealed class BackupRulesTests : IDisposable
     public void Warning_when_the_last_run_failed_or_the_last_good_backup_is_older_than_two_days()
     {
         var now = new DateTime(2026, 11, 27, 9, 0, 0, DateTimeKind.Utc);
-        BackupRunDto Run(DateTime at, bool ok) => new(at, at.AddSeconds(5), ok, BackupTrigger.Scheduled, ok ? "titanfit-x.dump" : null, ok ? 1000 : null, ok ? null : "pg_dump_failed", ok ? null : "failed");
+        BackupRunDto Run(DateTime at, bool ok) => new(at, at.AddSeconds(5), ok, BackupTrigger.Scheduled, ok ? "deniz-x.dump" : null, ok ? 1000 : null, ok ? null : "pg_dump_failed", ok ? null : "failed");
 
         var good = Run(now.AddHours(-7), ok: true);
         Assert.Equal(BackupWarning.None, BackupSchedule.Warning(now, good, good));
@@ -108,7 +108,7 @@ public sealed class BackupRulesTests : IDisposable
     [Fact]
     public void Pg_dump_is_found_next_to_the_server_then_on_the_path()
     {
-        var root = Directory.CreateDirectory(Path.Combine(dataPath, "Program Files", "TitanFit")).FullName;
+        var root = Directory.CreateDirectory(Path.Combine(dataPath, "Program Files", "Deniz")).FullName;
         var server = Directory.CreateDirectory(Path.Combine(root, "Server")).FullName;
         var bin = Directory.CreateDirectory(Path.Combine(root, "pgsql", "bin")).FullName;
         var onPath = Directory.CreateDirectory(Path.Combine(dataPath, "tools")).FullName;
@@ -203,7 +203,7 @@ public sealed class BackupRulesTests : IDisposable
         Options.Create(new BackupOptions { PgDumpPath = pgDump }),
         new GymClock(new FixedTime(utcNow)),
         NullLogger<BackupService>.Instance,
-        () => "Host=localhost;Port=5433;Database=titanfit;Username=titanfit;Password=not-used");
+        () => "Host=localhost;Port=5434;Database=deniz;Username=deniz;Password=not-used");
 
     private static string Code(Action action) => Assert.Throws<DomainException>(action).Code;
 

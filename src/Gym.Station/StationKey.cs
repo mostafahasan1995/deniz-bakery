@@ -15,7 +15,7 @@ public interface IStationKeySource
 }
 
 /// <summary>
-/// The key is 32 random bytes made once per PC, kept in <c>%ProgramData%\TitanFit\local\station.key</c> protected with
+/// The key is 32 random bytes made once per PC, kept in <c>%ProgramData%\Deniz\local\station.key</c> protected with
 /// Windows DPAPI for the local machine: the file is useless on another PC, and the database cannot be read there.
 /// Reception and Cafeteria may start at the same moment (the setup starts both): each writes its new key to its own
 /// temporary file and moves it in place only if there is no key yet; the one that comes second uses the stored key.
@@ -23,7 +23,7 @@ public interface IStationKeySource
 public sealed class DpapiStationKey(string folder) : IStationKeySource
 {
     public const string FileName = "station.key";
-    private static readonly byte[] Entropy = "TitanFit station database v1"u8.ToArray();
+    private static readonly byte[] Entropy = "Deniz station database v1"u8.ToArray();
 
     public string KeyPath => Path.Combine(folder, FileName);
 
@@ -88,14 +88,14 @@ public sealed class FixedStationKey(byte[] key) : IStationKeySource
 }
 
 /// <summary>
-/// The station's data folder <c>%ProgramData%\TitanFit\local</c>, locked like the server's data folders: it does not
+/// The station's data folder <c>%ProgramData%\Deniz\local</c>, locked like the server's data folders: it does not
 /// inherit the ProgramData permissions; only SYSTEM, Administrators and the users signed in at this PC (Interactive, who
 /// run the apps) may use it; not Everyone, not network logons. The Station setup creates it the same way.
 /// </summary>
 public static class StationFolder
 {
     public static string DefaultPath =>
-        Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.CommonApplicationData), "TitanFit", "local");
+        Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.CommonApplicationData), "Deniz", "local");
 
     /// <summary>The SIDs allowed on the folder: SYSTEM, Administrators, Interactive.</summary>
     public static IReadOnlyList<string> AllowedSids { get; } = ["S-1-5-18", "S-1-5-32-544", "S-1-5-4"];

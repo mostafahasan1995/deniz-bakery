@@ -3,7 +3,7 @@ using System.Diagnostics;
 namespace Gym.Station;
 
 /// <summary>
-/// Opens a Reception or Cafeteria PC's local-first API on its encrypted database in <c>%ProgramData%\TitanFit\local</c>
+/// Opens a Reception or Cafeteria PC's local-first API on its encrypted database in <c>%ProgramData%\Deniz\local</c>
 /// (the key protected with DPAPI for this PC), and the app's <c>--self-test</c> check of that database.
 /// </summary>
 public static class StationApp

@@ -8,7 +8,7 @@ public sealed class DesignTimeGymDbContextFactory : IDesignTimeDbContextFactory<
     public GymDbContext CreateDbContext(string[] args)
     {
         var builder = new DbContextOptionsBuilder<GymDbContext>();
-        GymDbContextOptions.Configure(builder, "Host=localhost;Database=titanfit_design;Username=postgres");
+        GymDbContextOptions.Configure(builder, "Host=localhost;Database=deniz_design;Username=postgres");
         return new GymDbContext(builder.Options);
     }
 }

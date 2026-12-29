@@ -75,7 +75,7 @@ public sealed class LuxeTests
     [Fact]
     public void Station_json_keeps_the_mute_and_the_reduced_motion_of_this_pc()
     {
-        var folder = Path.Combine(Path.GetTempPath(), "titanfit-luxe-" + Guid.NewGuid().ToString("N"));
+        var folder = Path.Combine(Path.GetTempPath(), "deniz-luxe-" + Guid.NewGuid().ToString("N"));
         var file = Path.Combine(folder, "station.json");
         try
         {
@@ -91,7 +91,7 @@ public sealed class LuxeTests
             Assert.True(store.Load().ReducedMotion);
 
             // An older file without the two settings: sound on, animations on.
-            File.WriteAllText(file, """{ "serverUrl": "http://192.168.1.10:5080", "theme": "light" }""");
+            File.WriteAllText(file, """{ "serverUrl": "http://192.168.1.10:5090", "theme": "light" }""");
             Assert.False(store.Load().SoundMuted);
             Assert.False(store.Load().ReducedMotion);
         }

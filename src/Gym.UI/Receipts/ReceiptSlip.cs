@@ -5,7 +5,7 @@ namespace Gym.UI;
 
 public enum ReceiptRowKind
 {
-    /// <summary>The TITANFIT name at the top.</summary>
+    /// <summary>The Deniz name at the top.</summary>
     Brand,
 
     /// <summary>A centred heading ("Cafeteria receipt", "Items sold").</summary>
@@ -46,7 +46,7 @@ public interface IReceiptSlip
 /// <summary>A slip made by an app (e.g. the Reception's payment receipt).</summary>
 public sealed record ReceiptSlip(AppLanguage Language, IReadOnlyList<ReceiptRow> Rows) : IReceiptSlip
 {
-    public const string BrandName = "TITANFIT";
+    public const string BrandName = "دينيز";
 
     /// <summary>The rows as plain text, one per line ("label: value"), for tests and a future ESC/POS printer.</summary>
     public string ToPlainText() => PlainText(Rows);

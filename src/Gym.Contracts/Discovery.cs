@@ -9,11 +9,11 @@ namespace Gym.Contracts;
 /// </summary>
 public static class DiscoveryProtocol
 {
-    /// <summary>The UDP port next to the HTTP port 5080.</summary>
-    public const int DefaultPort = 5081;
+    /// <summary>The UDP port next to the HTTP port 5090.</summary>
+    public const int DefaultPort = 5091;
 
     /// <summary>The request text (UTF-8, nothing else in the datagram except spaces or a line end).</summary>
-    public const string Request = "TITANFIT-DISCOVER 1";
+    public const string Request = "DENIZ-DISCOVER 1";
 
     /// <summary>Answers bigger than this are not ours.</summary>
     public const int MaxReplyBytes = 4096;

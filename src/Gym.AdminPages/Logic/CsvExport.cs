@@ -73,11 +73,11 @@ public static class CsvExport
         return needsQuotes ? "\"" + field.Replace("\"", "\"\"", StringComparison.Ordinal) + "\"" : field;
     }
 
-    /// <summary>A suggested file name: titanfit-sales-20261101-20261127.csv.</summary>
+    /// <summary>A suggested file name: deniz-sales-20261101-20261127.csv.</summary>
     public static string FileName(ReportDocument document)
     {
         ArgumentNullException.ThrowIfNull(document);
-        return string.Create(CultureInfo.InvariantCulture, $"titanfit-{document.FileKey}-{document.From:yyyyMMdd}-{document.To:yyyyMMdd}.csv");
+        return string.Create(CultureInfo.InvariantCulture, $"deniz-{document.FileKey}-{document.From:yyyyMMdd}-{document.To:yyyyMMdd}.csv");
     }
 
     private static void AppendLine(StringBuilder csv, IEnumerable<string?> fields) => csv.Append(Line(fields)).Append(LineBreak);

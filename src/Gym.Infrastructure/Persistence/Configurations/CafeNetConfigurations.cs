@@ -49,7 +49,7 @@ internal sealed class SettingsH2Configuration : IEntityTypeConfiguration<GymSett
 {
     public void Configure(EntityTypeBuilder<GymSettings> b)
     {
-        b.Property(s => s.GymName).HasMaxLength(GymSettings.GymNameMaxLength).HasDefaultValue(GymSettings.DefaultGymName);
+        b.Property(s => s.GymName).HasMaxLength(GymSettings.GymNameMaxLength).HasDefaultValue(GymSettings.ModelGymName);
         b.Property(s => s.WeekStartsOn).HasConversion<string>().HasMaxLength(16)
             .HasDefaultValue(GymSettings.DefaultWeekStartsOn).HasSentinel((DayOfWeek)(-1));
     }

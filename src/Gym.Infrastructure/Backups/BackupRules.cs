@@ -4,16 +4,16 @@ using System.Text.RegularExpressions;
 namespace Gym.Infrastructure.Backups;
 
 /// <summary>
-/// Backup file names: <c>titanfit-YYYYMMDD-HHmm.dump</c> in the server's local time, with <c>-2</c>, <c>-3</c>... when
+/// Backup file names: <c>deniz-YYYYMMDD-HHmm.dump</c> in the server's local time, with <c>-2</c>, <c>-3</c>... when
 /// that minute already has one. Only files named like this are ever deleted by the retention.
 /// </summary>
 public static partial class BackupFileName
 {
-    public const string Prefix = "titanfit-";
+    public const string Prefix = "deniz-";
     public const string Extension = ".dump";
 
     /// <summary>For <see cref="Directory.EnumerateFiles(string, string)"/>; check each name with <see cref="TryParse"/>.</summary>
-    public const string SearchPattern = "titanfit-*.dump";
+    public const string SearchPattern = "deniz-*.dump";
 
     public static string Format(DateTime local, int sequence = 1) => sequence <= 1
         ? string.Create(CultureInfo.InvariantCulture, $"{Prefix}{local:yyyyMMdd-HHmm}{Extension}")
@@ -49,7 +49,7 @@ public static partial class BackupFileName
         return sequence >= 1;
     }
 
-    [GeneratedRegex(@"^titanfit-(\d{8})-(\d{4})(?:-(\d{1,4}))?\.dump$", RegexOptions.CultureInvariant | RegexOptions.IgnoreCase)]
+    [GeneratedRegex(@"^deniz-(\d{8})-(\d{4})(?:-(\d{1,4}))?\.dump$", RegexOptions.CultureInvariant | RegexOptions.IgnoreCase)]
     private static partial Regex Pattern();
 }
 
@@ -139,7 +139,7 @@ public static class PgDumpLocator
     public static string ExecutableName => OperatingSystem.IsWindows() ? "pg_dump.exe" : "pg_dump";
 
     /// <param name="chosen">A path from the settings or the configuration: used only when it exists.</param>
-    /// <param name="serverFolder">The folder of Gym.Api.exe (<c>C:\Program Files\TitanFit\Server</c>).</param>
+    /// <param name="serverFolder">The folder of Gym.Api.exe (<c>C:\Program Files\Deniz\Server</c>).</param>
     /// <param name="pathVariable">The PATH environment variable.</param>
     public static string? Find(string? chosen, string serverFolder, string? pathVariable)
     {

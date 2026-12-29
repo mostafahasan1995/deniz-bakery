@@ -4,7 +4,7 @@ using System.Windows.Media;
 
 namespace Gym.UI;
 
-/// <summary>Attached properties used by the TITANFIT control templates.</summary>
+/// <summary>Attached properties used by the Deniz control templates.</summary>
 public static class ThemeAssist
 {
     public static readonly DependencyProperty CornerRadiusProperty = DependencyProperty.RegisterAttached(

@@ -153,7 +153,7 @@ public sealed class FingerprintKeyTests(ApiFactory fx) : IClassFixture<ApiFactor
 
     private string NewFolder()
     {
-        var folder = Path.Combine(Path.GetTempPath(), "titanfit-key-it-" + Guid.NewGuid().ToString("N"));
+        var folder = Path.Combine(Path.GetTempPath(), "deniz-key-it-" + Guid.NewGuid().ToString("N"));
         Directory.CreateDirectory(folder);
         folders.Add(folder);
         return folder;

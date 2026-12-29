@@ -8,7 +8,7 @@ using Gym.Domain;
 
 namespace Gym.UI.Shell;
 
-/// <summary>The three TITANFIT apps.</summary>
+/// <summary>The three Deniz apps.</summary>
 public enum GymApp
 {
     Admin,

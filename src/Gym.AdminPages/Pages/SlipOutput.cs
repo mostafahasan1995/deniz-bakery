@@ -72,7 +72,7 @@ internal static class SlipOutput
 
         var titles = new StackPanel();
         titles.Children.Add(Text(slip.Title, 18, FontWeights.Bold));
-        titles.Children.Add(Text("TITANFIT · " + slip.Date, 13, null, Brushes.DimGray, new Thickness(0, 2, 0, 0)));
+        titles.Children.Add(Text("دينيز · " + slip.Date, 13, null, Brushes.DimGray, new Thickness(0, 2, 0, 0)));
         header.Children.Add(titles);
         panel.Children.Add(header);
         if (slip.Cancelled is { } cancelled)
@@ -170,7 +170,7 @@ internal static class SlipOutput
     internal static FlowDocument Document(FrameworkElement owner, PaperSlip slip)
     {
         var flow = FinanceOutput.NewDocument(owner, slip.Language);
-        flow.Blocks.Add(FinanceOutput.Title("TITANFIT · " + slip.Title, 17));
+        flow.Blocks.Add(FinanceOutput.Title("دينيز · " + slip.Title, 17));
         flow.Blocks.Add(new Paragraph(new Run(slip.Date)) { Margin = new Thickness(0, 0, 0, 8) });
         if (slip.Cancelled is { } cancelled)
         {

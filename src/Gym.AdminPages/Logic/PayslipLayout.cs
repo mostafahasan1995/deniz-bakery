@@ -227,6 +227,6 @@ public static class PayslipLayout
     public static string JobName(PayslipDto slip)
     {
         ArgumentNullException.ThrowIfNull(slip);
-        return string.Create(CultureInfo.InvariantCulture, $"TITANFIT payslip {slip.Year:0000}-{slip.Month:00} {slip.Line.StaffName}");
+        return string.Create(CultureInfo.InvariantCulture, $"Deniz payslip {slip.Year:0000}-{slip.Month:00} {slip.Line.StaffName}");
     }
 }

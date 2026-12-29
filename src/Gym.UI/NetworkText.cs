@@ -16,7 +16,7 @@ public static class NetworkText
         "الخوادم التي أجابت على هذه الشبكة. اختر خادم النادي: يتذكره هذا الجهاز ويجده مجددًا تلقائيًا بعد إعادة تشغيل الراوتر أو الجهاز.");
 
     public static LocalText PickerFirstRunText { get; } = new(
-        "Welcome. Choose the gym's server to connect this PC. It is the PC where the TitanFit server was installed.",
+        "Welcome. Choose the gym's server to connect this PC. It is the PC where the Deniz server was installed.",
         "أهلًا بك. اختر خادم النادي لربط هذا الجهاز به، وهو الجهاز الذي ثُبّت عليه خادم النظام.");
 
     public static LocalText Searching { get; } = new("Searching the network…", "جارٍ البحث في الشبكة…");

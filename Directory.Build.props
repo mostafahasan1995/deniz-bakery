@@ -8,9 +8,9 @@
     <WarningsAsErrors>$(WarningsAsErrors);nullable</WarningsAsErrors>
     <Deterministic>true</Deterministic>
 
-    <Version>0.8.0</Version>
-    <Company>TITANFIT</Company>
-    <Product>TitanFit Gym</Product>
-    <Copyright>Copyright © TITANFIT</Copyright>
+    <Version>0.1.0</Version>
+    <Company>Deniz</Company>
+    <Product>Deniz Bakery</Product>
+    <Copyright>Copyright © Deniz</Copyright>
   </PropertyGroup>
 </Project>

@@ -24,7 +24,7 @@ namespace Gym.Tests.Station;
 /// </summary>
 public sealed class SyncEngineTests : IAsyncLifetime
 {
-    private readonly string folder = Path.Combine(Path.GetTempPath(), "titanfit-engine-" + Guid.NewGuid().ToString("N"));
+    private readonly string folder = Path.Combine(Path.GetTempPath(), "deniz-engine-" + Guid.NewGuid().ToString("N"));
     private readonly FakeServer server = new();
     private readonly byte[] key = RandomNumberGenerator.GetBytes(32);
     private StationStore store = null!;
@@ -191,7 +191,7 @@ public sealed class SyncEngineTests : IAsyncLifetime
     public async Task An_unreachable_server_fails_in_about_3_seconds_and_counts_as_offline()
     {
         // 10.255.255.1 is not routable: nothing ever answers the connection (the system alone waits about 21 s).
-        using var http = StationHttp.CreateClient(new Uri("http://10.255.255.1:5080/"));
+        using var http = StationHttp.CreateClient(new Uri("http://10.255.255.1:5090/"));
         var unreachable = new GymApiClient(http);
         var watch = Stopwatch.StartNew();
         var error = await Record.ExceptionAsync(() => unreachable.GetHealthAsync());

@@ -525,7 +525,7 @@ internal static class DocumentPaper
 
     private static FlowDirection Direction(DocumentPrintDto print) => print.RightToLeft ? FlowDirection.RightToLeft : FlowDirection.LeftToRight;
 
-    /// <summary>A name in the header: left to right when it has no Arabic letters (e.g. "TitanFit" in an Arabic header).</summary>
+    /// <summary>A name in the header: left to right when it has no Arabic letters (e.g. "Deniz" in an Arabic header).</summary>
     private static void Direction(TextBlock block, string? text)
     {
         if (!BidiText.HasRtl(text))

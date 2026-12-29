@@ -14,7 +14,7 @@ public sealed class DocumentRulesTests
     private static readonly DateOnly Today = new(2026, 12, 6);
 
     private static DocumentContext Context(Currency currency = Currency.Usd, decimal? salary = 180m) => new(
-        new DocumentGymInfo("TitanFit", "نادي تايتن فت الرياضي", "دمشق", "011 611 2233", "خالد الأحمد", "12345"),
+        new DocumentGymInfo("Deniz", "مخبز دينيز", "دمشق", "011 611 2233", "خالد الأحمد", "12345"),
         Today,
         new DocumentStaffInfo(
             7, "سارة منصور", "01234567890", "0944000002", new DateOnly(2026, 3, 1), "Receptionist", "موظف استقبال", salary, currency, 20m, currency, 208,
@@ -39,7 +39,7 @@ public sealed class DocumentRulesTests
         var en = DocumentPlaceholders.Values(Context(), DocumentLanguage.En);
         Assert.Equal(DocumentPlaceholders.Keys.Order(), ar.Keys.Order());
         Assert.All(ar, p => Assert.False(string.IsNullOrWhiteSpace(p.Value), p.Key + " has no value"));
-        Assert.Equal("نادي تايتن فت الرياضي", ar["gym.legal_name"]);
+        Assert.Equal("مخبز دينيز", ar["gym.legal_name"]);
         Assert.Equal("06/12/2026", ar["today"]);
         Assert.Equal(("موظف استقبال", "Receptionist"), (ar["position.name"], en["position.name"]));
         Assert.Equal(("180", "دولار أمريكي", "US dollars"), (ar["salary"], ar["currency"], en["currency"]));
@@ -59,8 +59,8 @@ public sealed class DocumentRulesTests
         Assert.Null(DocumentPlaceholders.Values(Context(salary: 0m), DocumentLanguage.Ar)["salary"]);
         Assert.Equal("12.5", DocumentPlaceholders.Money(12.5m));
 
-        var noGym = DocumentPlaceholders.Values(new DocumentContext(new DocumentGymInfo("TitanFit"), Today), DocumentLanguage.En);
-        Assert.Equal("TitanFit", noGym["gym.legal_name"]);
+        var noGym = DocumentPlaceholders.Values(new DocumentContext(new DocumentGymInfo("Deniz"), Today), DocumentLanguage.En);
+        Assert.Equal("Deniz", noGym["gym.legal_name"]);
         Assert.Null(noGym["gym.address"]);
         Assert.Null(noGym["staff.name"]);
         Assert.Equal("Address: " + DocumentText.Blank, DocumentText.Resolve("Address: {{gym.address}}", noGym));
@@ -119,7 +119,7 @@ public sealed class DocumentRulesTests
         var print = DocumentRender.Print(new DocumentPrintInput(
             DocumentCodes.EmploymentContract, "عقد عمل", DocumentLanguage.Ar, Context().Gym, sections,
             DocumentRender.ContractSignatures(Context(), DocumentLanguage.Ar, SampleSignature.Png(), null, Today, false),
-            "عقد رقم C-00007", "TitanFit · عقد عمل · C-00007", true, DocumentRender.Label("draft", DocumentLanguage.Ar), new DateTime(2026, 12, 6, 9, 0, 0, DateTimeKind.Utc)));
+            "عقد رقم C-00007", "Deniz · عقد عمل · C-00007", true, DocumentRender.Label("draft", DocumentLanguage.Ar), new DateTime(2026, 12, 6, 9, 0, 0, DateTimeKind.Utc)));
 
         Assert.True(print.RightToLeft);
         Assert.Equal([1, 2], print.Sections.Select(s => s.Number));

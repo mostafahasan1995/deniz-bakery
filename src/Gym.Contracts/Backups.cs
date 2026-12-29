@@ -30,7 +30,7 @@ public enum BackupWarning
 
 /// <summary>
 /// The daily backup settings (stored on the server PC, not in the database). <see cref="Folder"/> is the folder in use;
-/// <see cref="IsDefaultFolder"/> means none was chosen (<see cref="DefaultFolder"/>, <c>%ProgramData%\TitanFit\backups</c>).
+/// <see cref="IsDefaultFolder"/> means none was chosen (<see cref="DefaultFolder"/>, <c>%ProgramData%\Deniz\backups</c>).
 /// </summary>
 public sealed record BackupSettingsDto(
     string Folder,
@@ -49,8 +49,8 @@ public sealed record BackupSettingsDto(
 public sealed record SaveBackupSettingsRequest(string? Folder, TimeOnly Time, int KeepLast, string? PgDumpPath = null);
 
 /// <summary>
-/// A backup file in the backup folder (<c>titanfit-YYYYMMDD-HHmm.dump</c>). <see cref="HasFingerprintKey"/> (H2): the
-/// fingerprint key copy is next to it (<c>titanfit-YYYYMMDD-HHmm.key</c>, see <see cref="FingerprintKeyFile"/>).
+/// A backup file in the backup folder (<c>deniz-YYYYMMDD-HHmm.dump</c>). <see cref="HasFingerprintKey"/> (H2): the
+/// fingerprint key copy is next to it (<c>deniz-YYYYMMDD-HHmm.key</c>, see <see cref="FingerprintKeyFile"/>).
 /// </summary>
 public sealed record BackupFileDto(string Name, long SizeBytes, DateTime CreatedAt, bool HasFingerprintKey = false);
 

@@ -132,7 +132,7 @@ public sealed class UpdateTrustTests : IDisposable
         }
 
         var product = ProductInfo.Load(Path.Combine(folder, "installer", "product.json"));
-        Assert.Equal("titanfit", product.Id);
+        Assert.Equal("deniz", product.Id);
         Assert.All(product.UpdateAddresses, address => Assert.True(UpdateSettings.TryNormalizeAddress(address, out _)));
         Assert.All(product.PublicKeys, key =>
         {
@@ -140,7 +140,7 @@ public sealed class UpdateTrustTests : IDisposable
             ecdsa.ImportSubjectPublicKeyInfo(Convert.FromBase64String(key), out _);
             Assert.Equal(256, ecdsa.KeySize);
         });
-        Assert.Equal("TitanFit-Server-Setup-0.9.0.exe", product.Server.FileNameFor(new ReleaseVersion(0, 9, 0)));
-        Assert.Equal("TitanFit Update (Station)", product.TaskName(SetupRole.Station));
+        Assert.Equal("Deniz-Server-Setup-0.9.0.exe", product.Server.FileNameFor(new ReleaseVersion(0, 9, 0)));
+        Assert.Equal("Deniz Update (Station)", product.TaskName(SetupRole.Station));
     }
 }

@@ -158,7 +158,7 @@ public sealed class CameraFeed
         SetState(CameraState.Starting, null);
         stop = new CancellationTokenSource();
         var token = stop.Token;
-        thread = new Thread(() => Run(index, token)) { IsBackground = true, Name = "TITANFIT camera" };
+        thread = new Thread(() => Run(index, token)) { IsBackground = true, Name = "Deniz camera" };
         thread.Start();
     }
 

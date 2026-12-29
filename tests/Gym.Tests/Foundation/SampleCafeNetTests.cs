@@ -93,10 +93,10 @@ public sealed class SampleCafeNetTests
     public async Task The_gym_name_and_the_weeks_first_day_are_settings_kept_when_not_sent()
     {
         await api.LoginAsync(SampleGymApi.UsernameFor(StaffRole.Admin), SampleGymApi.SamplePassword);
-        var settings = await api.UpdateSettingsAsync(new SettingsDto(3, 25m, 1, Currency.Usd, DayOfWeek.Monday, "Titan fit"));
-        Assert.Equal((DayOfWeek.Monday, "Titan fit"), (settings.WeekStartsOn, settings.GymName));
+        var settings = await api.UpdateSettingsAsync(new SettingsDto(3, 25m, 1, Currency.Usd, DayOfWeek.Monday, "Deniz"));
+        Assert.Equal((DayOfWeek.Monday, "Deniz"), (settings.WeekStartsOn, settings.GymName));
         settings = await api.UpdateSettingsAsync(new SettingsDto(4, 25m));
-        Assert.Equal((4, DayOfWeek.Monday, "Titan fit"), (settings.ExpiringSoonDays, settings.WeekStartsOn, settings.GymName));
+        Assert.Equal((4, DayOfWeek.Monday, "Deniz"), (settings.ExpiringSoonDays, settings.WeekStartsOn, settings.GymName));
         Assert.Equal(DayOfWeek.Monday, (await api.GetWeeklyReportAsync(api.Today)).WeekStartsOn);
     }
 }

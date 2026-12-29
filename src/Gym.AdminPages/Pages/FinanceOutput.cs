@@ -86,7 +86,7 @@ internal static class FinanceOutput
         flow.PageHeight = dialog.PrintableAreaHeight;
         flow.ColumnWidth = dialog.PrintableAreaWidth;
         flow.PagePadding = new Thickness(48);
-        flow.Blocks.Add(Title("TITANFIT · " + report.Title, 20));
+        flow.Blocks.Add(Title("دينيز · " + report.Title, 20));
         flow.Blocks.Add(new Paragraph(new Run(report.Range)) { FontSize = 13, Margin = new Thickness(0, 0, 0, 14) });
         flow.Blocks.Add(PrintTable(
             [ReportsText.Totals.For(language), ""],
@@ -103,7 +103,7 @@ internal static class FinanceOutput
         }
 
         flow.Blocks.Add(Printed(language));
-        dialog.PrintDocument(((IDocumentPaginatorSource)flow).DocumentPaginator, "TITANFIT " + report.Title);
+        dialog.PrintDocument(((IDocumentPaginatorSource)flow).DocumentPaginator, "Deniz " + report.Title);
     }
 
     /// <summary>The payslip as a document: for the preview (no page size) and for printing on <paramref name="paper"/>.</summary>
@@ -126,7 +126,7 @@ internal static class FinanceOutput
             flow.PagePadding = new Thickness(26, 22, 26, 22);
         }
 
-        // Header: the logo, TITANFIT, the payslip and the month.
+        // Header: the logo, Deniz, the payslip and the month.
         var header = new Table { CellSpacing = 0, Margin = new Thickness(0, 0, 0, 10) };
         header.Columns.Add(new TableColumn { Width = new GridLength(64) });
         header.Columns.Add(new TableColumn { Width = new GridLength(1, GridUnitType.Star) });
@@ -136,7 +136,7 @@ internal static class FinanceOutput
             ? (Block)new Paragraph()
             : new BlockUIContainer(new Image { Source = logo, Width = 52, Height = 52, Stretch = Stretch.Uniform, HorizontalAlignment = HorizontalAlignment.Left })));
         var titles = new TableCell { Padding = new Thickness(8, 0, 0, 0) };
-        titles.Blocks.Add(new Paragraph(new Run("TITANFIT")) { FontSize = flow.FontSize + 9, FontWeight = FontWeights.Bold, Margin = new Thickness(0) });
+        titles.Blocks.Add(new Paragraph(new Run("دينيز")) { FontSize = flow.FontSize + 9, FontWeight = FontWeights.Bold, Margin = new Thickness(0) });
         titles.Blocks.Add(new Paragraph(new Run($"{slip.Title} · {slip.Month}")) { FontSize = flow.FontSize + 3, FontWeight = FontWeights.SemiBold, Margin = new Thickness(0, 2, 0, 0) });
         titles.Blocks.Add(new Paragraph(new Run(slip.Period)) { Margin = new Thickness(0, 2, 0, 0), Foreground = Brushes.DimGray });
         headerRow.Cells.Add(titles);
@@ -256,7 +256,7 @@ internal static class FinanceOutput
             });
         }
 
-        // Header: the logo, TITANFIT, the payslip, the month and its days.
+        // Header: the logo, Deniz, the payslip, the month and its days.
         var header = new DockPanel { Margin = new Thickness(0, 0, 0, 8) };
         if (PaperLogo() is { } logo)
         {
@@ -266,7 +266,7 @@ internal static class FinanceOutput
         }
 
         var titles = new StackPanel();
-        var brand = Text("TITANFIT", 20, FontWeights.Bold);
+        var brand = Text("دينيز", 20, FontWeights.Bold);
         brand.FontFamily = heading;
         brand.FlowDirection = FlowDirection.LeftToRight;
         brand.HorizontalAlignment = HorizontalAlignment.Left;

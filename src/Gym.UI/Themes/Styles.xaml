@@ -1,5 +1,5 @@
 <!--
-    TITANFIT fonts and base styles: window, text, buttons, inputs (text, password, combo, date, check box),
+    Deniz fonts and base styles: window, text, buttons, inputs (text, password, combo, date, check box),
     lists, data grid, scroll bars, tool tips, cards, sidebar navigation, language toggle.
     Touch first: every clickable target is at least 44 px high.
     Colours come from Colors.xaml through DynamicResource, so the theme switch (Colors.Light.xaml on top) re-themes everything.

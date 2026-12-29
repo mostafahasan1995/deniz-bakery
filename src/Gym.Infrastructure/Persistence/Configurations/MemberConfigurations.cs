@@ -131,6 +131,7 @@ internal sealed class SettingsConfiguration : IEntityTypeConfiguration<GymSettin
             PrivateTrainingMonthlyFee = GymSettings.DefaultPrivateTrainingMonthlyFee,
             SypRoundingStep = CurrencyRules.DefaultSypRoundingStep,
             InputCurrency = Currency.Usd,
+            GymName = GymSettings.ModelGymName,
             UpdatedAt = new DateTime(2026, 1, 1, 0, 0, 0, DateTimeKind.Utc),
         });
     }

@@ -27,15 +27,15 @@ public sealed class DiscoveryTests
     public void The_request_and_the_answer_round_trip_and_anything_else_is_ignored()
     {
         Assert.True(DiscoveryProtocol.IsRequest(DiscoveryProtocol.RequestBytes()));
-        Assert.True(DiscoveryProtocol.IsRequest(Encoding.UTF8.GetBytes("TITANFIT-DISCOVER 1\r\n")));
-        Assert.False(DiscoveryProtocol.IsRequest(Encoding.UTF8.GetBytes("TITANFIT-DISCOVER 2")));
+        Assert.True(DiscoveryProtocol.IsRequest(Encoding.UTF8.GetBytes("DENIZ-DISCOVER 1\r\n")));
+        Assert.False(DiscoveryProtocol.IsRequest(Encoding.UTF8.GetBytes("DENIZ-DISCOVER 2")));
         Assert.False(DiscoveryProtocol.IsRequest([]));
 
-        var reply = new DiscoveryReply(ServerId, "ADMIN-PC", "Titan fit", 5080, ["192.168.1.20", "10.0.0.5"], "0.7.0");
+        var reply = new DiscoveryReply(ServerId, "ADMIN-PC", "Deniz", 5090, ["192.168.1.20", "10.0.0.5"], "0.7.0");
         var bytes = DiscoveryProtocol.Encode(reply);
         var json = Encoding.UTF8.GetString(bytes);
         Assert.Contains("\"serverId\":\"6f2c1a4e-3b7d-4c55-9a10-2f6d8e4b7c01\"", json, StringComparison.Ordinal);
-        Assert.Contains("\"httpPort\":5080", json, StringComparison.Ordinal);
+        Assert.Contains("\"httpPort\":5090", json, StringComparison.Ordinal);
         var parsed = DiscoveryProtocol.Parse(bytes);
         Assert.NotNull(parsed);
         Assert.Equal((reply.ServerId, reply.Machine, reply.GymName, reply.HttpPort, reply.Version), (parsed.ServerId, parsed.Machine, parsed.GymName, parsed.HttpPort, parsed.Version));
@@ -59,9 +59,9 @@ public sealed class DiscoveryTests
     [Fact]
     public void The_found_server_gives_its_address_and_a_name_for_the_picker()
     {
-        var found = new DiscoveredServer(new DiscoveryReply(ServerId, "ADMIN-PC", "Titan fit", 5080, ["192.168.1.20"], "0.7.0"), IPAddress.Parse("192.168.1.20"));
-        Assert.Equal(new Uri("http://192.168.1.20:5080/"), found.Url);
-        Assert.Equal("Titan fit (ADMIN-PC)", found.Name);
+        var found = new DiscoveredServer(new DiscoveryReply(ServerId, "ADMIN-PC", "Deniz", 5090, ["192.168.1.20"], "0.7.0"), IPAddress.Parse("192.168.1.20"));
+        Assert.Equal(new Uri("http://192.168.1.20:5090/"), found.Url);
+        Assert.Equal("Deniz (ADMIN-PC)", found.Name);
     }
 
     [Fact]
@@ -109,32 +109,32 @@ public sealed class DiscoveryTests
             return Task.FromResult(new HealthResponse("ok", "0.7.0", healthId));
         }, time);
 
-        Assert.Null(await locator.RelocateAsync(new Uri("http://192.168.1.20:5080/")));
+        Assert.Null(await locator.RelocateAsync(new Uri("http://192.168.1.20:5090/")));
         Assert.Equal(0, discovery.Calls); // no id yet: nothing is searched
 
         locator.ServerId = ServerId;
-        Assert.Equal(new Uri("http://192.168.1.30:5080/"), await locator.RelocateAsync(new Uri("http://192.168.1.20:5080/")));
-        Assert.Equal(new[] { new Uri("http://192.168.1.30:5080/") }, probed); // the other gym's server is never tried
+        Assert.Equal(new Uri("http://192.168.1.30:5090/"), await locator.RelocateAsync(new Uri("http://192.168.1.20:5090/")));
+        Assert.Equal(new[] { new Uri("http://192.168.1.30:5090/") }, probed); // the other gym's server is never tried
 
         // A second search within 10 s does nothing; after it, the same address is not a move.
-        Assert.Null(await locator.RelocateAsync(new Uri("http://192.168.1.20:5080/")));
+        Assert.Null(await locator.RelocateAsync(new Uri("http://192.168.1.20:5090/")));
         Assert.Equal(1, discovery.Calls);
         time.Advance(ServerLocator.MinInterval);
-        Assert.Null(await locator.RelocateAsync(new Uri("http://192.168.1.30:5080/")));
+        Assert.Null(await locator.RelocateAsync(new Uri("http://192.168.1.30:5090/")));
         Assert.Equal(2, discovery.Calls);
 
         // An address whose /health names another server is not used.
         time.Advance(ServerLocator.MinInterval);
         healthId = Guid.NewGuid();
-        Assert.Null(await locator.RelocateAsync(new Uri("http://192.168.1.20:5080/")));
+        Assert.Null(await locator.RelocateAsync(new Uri("http://192.168.1.20:5090/")));
     }
 
     [Fact]
     public async Task A_station_whose_server_moved_finds_it_by_its_id_and_uses_the_new_address()
     {
         await using var factory = new ApiWithoutDatabaseFactory { Settings = new Dictionary<string, string?> { ["ServerId"] = ServerId.ToString() } };
-        var folder = Path.Combine(Path.GetTempPath(), "titanfit-discovery-" + Guid.NewGuid().ToString("N"));
-        var remote = new GymApiClient(new HttpClient(new MovedServer(factory.Server.CreateHandler())) { BaseAddress = new Uri("http://old-address:5080/") });
+        var folder = Path.Combine(Path.GetTempPath(), "deniz-discovery-" + Guid.NewGuid().ToString("N"));
+        var remote = new GymApiClient(new HttpClient(new MovedServer(factory.Server.CreateHandler())) { BaseAddress = new Uri("http://old-address:5090/") });
         var api = await LocalFirstGymApi.OpenAsync(new LocalFirstOptions(
             Path.Combine(folder, StationStore.FileName(ModelScope.Cafeteria)), ModelScope.Cafeteria, new FixedStationKey(RandomNumberGenerator.GetBytes(32)),
             remote, PermissionNames.AppCafeteria));
@@ -155,8 +155,8 @@ public sealed class DiscoveryTests
             api.Engine.RequestSync();
             var location = await located.Task.WaitAsync(TimeSpan.FromSeconds(20));
 
-            Assert.Equal((new Uri("http://10.1.2.3:5080/"), ServerId), (location.Url, location.ServerId));
-            Assert.Equal(new Uri("http://10.1.2.3:5080/"), api.BaseAddress);
+            Assert.Equal((new Uri("http://10.1.2.3:5090/"), ServerId), (location.Url, location.ServerId));
+            Assert.Equal(new Uri("http://10.1.2.3:5090/"), api.BaseAddress);
             Assert.Equal(ServerId, (await api.GetHealthAsync()).ServerId);
         }
         finally
@@ -171,7 +171,7 @@ public sealed class DiscoveryTests
     }
 
     private static DiscoveredServer Found(Guid id, string address) =>
-        new(new DiscoveryReply(id, "PC-" + address, "Gym", 5080, [address], "0.7.0"), IPAddress.Parse(address));
+        new(new DiscoveryReply(id, "PC-" + address, "Gym", 5090, [address], "0.7.0"), IPAddress.Parse(address));
 
     private static int FreeUdpPort()
     {

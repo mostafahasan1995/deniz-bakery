@@ -90,7 +90,7 @@ public static class StaffText
 
     public static LocalText ActiveLabel { get; } = new("Active", "فعّال");
 
-    public static LocalText CanLogIn { get; } = new("Can sign in to the TITANFIT apps", "يمكنه الدخول إلى برامج TITANFIT");
+    public static LocalText CanLogIn { get; } = new("Can sign in to the Deniz apps", "يمكنه الدخول إلى برامج دينيز");
 
     public static LocalText RoleLabel { get; } = new("Role", "الصلاحية");
 

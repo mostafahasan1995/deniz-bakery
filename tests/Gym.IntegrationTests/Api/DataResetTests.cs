@@ -47,7 +47,7 @@ public sealed class DataResetTests(ApiFactory fx) : IClassFixture<ApiFactory>
         var result = await admin.ResetDataAsync(new ResetDataRequest(ApiFactory.AdminPassword));
 
         // The backup came first and is in the backup folder (the daily backup's code).
-        Assert.Matches("^titanfit-\\d{8}-\\d{4}(-\\d+)?\\.dump$", result.BackupFileName);
+        Assert.Matches("^deniz-\\d{8}-\\d{4}(-\\d+)?\\.dump$", result.BackupFileName);
         Assert.Contains(await admin.GetBackupsAsync(), b => b.Name == result.BackupFileName);
         Assert.Equal((before["members"], before["subscriptions"], before["check_ins"], before["sales"]),
             ((long)result.Members, (long)result.Payments, (long)result.CheckIns, (long)result.Sales));
@@ -134,7 +134,7 @@ public sealed class DataResetTests(ApiFactory fx) : IClassFixture<ApiFactory>
         var epoch = await EpochAsync();
 
         // The backup drive was unplugged after it was chosen.
-        var drive = Path.Combine(Path.GetTempPath(), "titanfit-reset-drive-" + Guid.NewGuid().ToString("N"));
+        var drive = Path.Combine(Path.GetTempPath(), "deniz-reset-drive-" + Guid.NewGuid().ToString("N"));
         Directory.CreateDirectory(drive);
         await admin.UpdateBackupSettingsAsync(new SaveBackupSettingsRequest(drive, new TimeOnly(2, 0), 30));
         Directory.Delete(drive);

@@ -19,7 +19,7 @@ public sealed class StationServices
     public required Func<Uri, CancellationToken, Task<HealthResponse>> TestServerAsync { get; init; }
 
     /// <summary>
-    /// Searches the LAN for TitanFit servers (H2 stage 2, the server picker and the login's search for a server that
+    /// Searches the LAN for Deniz servers (H2 stage 2, the server picker and the login's search for a server that
     /// moved): about 1.5 s. The smoke screenshots answer with <see cref="SampleNetwork.Servers"/>.
     /// </summary>
     public Func<CancellationToken, Task<IReadOnlyList<DiscoveredServer>>> DiscoverAsync { get; init; } =
@@ -32,7 +32,7 @@ public sealed class StationServices
     public SampleSyncStatus? SampleSync { get; init; }
 
     /// <summary>
-    /// The normal run: <c>%ProgramData%\TitanFit\station.json</c> and the real server. A local-first app (Reception,
+    /// The normal run: <c>%ProgramData%\Deniz\station.json</c> and the real server. A local-first app (Reception,
     /// Cafeteria) opens its own database (<see cref="AppDefinition.OpenLocalFirst"/>); its pages get the live events after
     /// the change is in that database.
     /// </summary>
@@ -77,7 +77,7 @@ public sealed class StationServices
         return new StationServices
         {
             SampleSync = app?.OpenLocalFirst is not null ? new SampleSyncStatus() : null,
-            Store = new StationSettingsStore(System.IO.Path.Combine(System.IO.Path.GetTempPath(), "titanfit-sample-station.json")),
+            Store = new StationSettingsStore(System.IO.Path.Combine(System.IO.Path.GetTempPath(), "deniz-sample-station.json")),
             CreateApi = _ => api,
             CreateLive = _ => api.Live,
             TestServerAsync = (_, ct) => api.GetHealthAsync(ct),

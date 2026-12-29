@@ -9,7 +9,7 @@ namespace Gym.Cafeteria.Receipts;
 /// <summary>
 /// What a printed slip says, line by line, in one language: the sale receipt, the shift (Z) report and the printer
 /// test page. Pure data: <see cref="ReceiptView"/> draws it (screen preview and Windows printing), and an ESC/POS
-/// printer can later print the same rows as text. The brand name stays TITANFIT in both languages.
+/// printer can later print the same rows as text. The brand name stays Deniz in both languages.
 /// </summary>
 public sealed record ReceiptLayout(AppLanguage Language, IReadOnlyList<ReceiptRow> Rows) : IReceiptSlip
 {

@@ -228,7 +228,7 @@ public sealed class SampleGymApiTests
         var settings = await api.GetSettingsAsync();
         var plans = await api.GetPlansAsync();
 
-        Assert.Equal(new SettingsDto(3, 25m, 1, Currency.Usd, DayOfWeek.Saturday, "TitanFit"), settings);
+        Assert.Equal(new SettingsDto(3, 25m, 1, Currency.Usd, DayOfWeek.Saturday, "دينيز"), settings);
         Assert.Equal(new[] { 1, 7, 30, 90, 180, 365 }, plans.Select(p => p.Days));
         Assert.Equal(new[] { 3m, 12m, 20m, 55m, 100m, 180m }, plans.Select(p => p.Price));
     }

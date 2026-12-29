@@ -14,7 +14,7 @@ using Gym.UI.Station;
 namespace Gym.UI.Shell;
 
 /// <summary>
-/// The one window of a TITANFIT app: login screen, then the <see cref="AppShell"/> with the app's pages, with the
+/// The one window of a Deniz app: login screen, then the <see cref="AppShell"/> with the app's pages, with the
 /// <see cref="OverlayHost"/> (toasts, dialogs, busy) on top. Handles station.json, login and role check, logout,
 /// a revoked login (401), server settings, the language switch and the theme switch.
 /// </summary>
@@ -768,7 +768,7 @@ public sealed partial class StationWindow : Window
         Root.Language = language.ToXmlLanguage();
     }
 
-    private void UpdateTitle() => Title = $"TITANFIT · {App.AppName.For(UiLanguage.Current)}";
+    private void UpdateTitle() => Title = $"دينيز · {App.AppName.For(UiLanguage.Current)}";
 }
 
 /// <summary>What the login screen's search for the server found (H2 stage 2).</summary>

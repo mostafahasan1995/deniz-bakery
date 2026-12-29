@@ -13,7 +13,7 @@ namespace Gym.Admin.Reminder;
 
 /// <summary>
 /// <c>Gym.Admin.exe --rate-reminder</c>: the daily exchange rate reminder on the server PC. The Server setup starts it at
-/// every logon (HKLM Run, value <c>TitanFitRateReminder</c>; the server itself is a Windows service without a screen). No
+/// every logon (HKLM Run, value <c>DenizRateReminder</c>; the server itself is a Windows service without a screen). No
 /// main window: it asks the server (without a login, allowed from this PC only) whether today's rate exists, and at 11:00
 /// shows a small window at the bottom right, on top, with a sound (see <see cref="RateReminderSchedule"/>). One per Windows
 /// session. Never blocks anything.
@@ -28,7 +28,7 @@ internal static class RateReminderHost
     public const string CheckFlag = "--check";
 
     /// <summary>The registry value of the logon start (HKLM\Software\Microsoft\Windows\CurrentVersion\Run).</summary>
-    public const string RunValueName = "TitanFitRateReminder";
+    public const string RunValueName = "DenizRateReminder";
 
     public static bool IsRequested(IReadOnlyList<string> args) => args.Any(a => string.Equals(a, Flag, StringComparison.OrdinalIgnoreCase));
 
@@ -42,7 +42,7 @@ internal static class RateReminderHost
             return Check(store);
         }
 
-        using var single = new Mutex(initiallyOwned: true, @"Local\TitanFit.RateReminder", out var first);
+        using var single = new Mutex(initiallyOwned: true, @"Local\Deniz.RateReminder", out var first);
         if (!first)
         {
             return 0; // already running in this Windows session
@@ -114,12 +114,12 @@ internal sealed class RateReminder(StationSettingsStore store)
         _ = CheckAsync();
     }
 
-    /// <summary>A line in %ProgramData%\TitanFit\logs\rate-reminder-&lt;user&gt;.log (best effort, never fails).</summary>
+    /// <summary>A line in %ProgramData%\Deniz\logs\rate-reminder-&lt;user&gt;.log (best effort, never fails).</summary>
     public static void Log(string message)
     {
         try
         {
-            var folder = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.CommonApplicationData), "TitanFit", "logs");
+            var folder = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.CommonApplicationData), "Deniz", "logs");
             Directory.CreateDirectory(folder);
             var file = Path.Combine(folder, $"rate-reminder-{Environment.UserName}.log");
             if (File.Exists(file) && new FileInfo(file).Length > 512 * 1024)
@@ -240,7 +240,7 @@ internal sealed class RateReminderWindow : Window
     {
         ArgumentNullException.ThrowIfNull(view);
         this.view = view;
-        Title = "TITANFIT · " + RateReminderText.Title.For(language);
+        Title = "دينيز · " + RateReminderText.Title.For(language);
         WindowStyle = WindowStyle.None;
         ResizeMode = ResizeMode.NoResize;
         AllowsTransparency = true;

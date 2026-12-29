@@ -299,7 +299,7 @@ public sealed partial class StationWindow
                 return;
             }
 
-            if (api is ILocalFirstApi)
+            if (api is ILocalFirstApi && !UpdateInProgressWindow.IsServerPc)
             {
                 Overlay.Toast(UpdateText.ServerSoonStation, ToastKind.Info);
             }

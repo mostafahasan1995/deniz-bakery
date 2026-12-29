@@ -34,7 +34,7 @@ public static class ChartSelfTest
     public static string HarfBuzzLibrary()
     {
         using var buffer = new HarfBuzzSharp.Buffer();
-        buffer.AddUtf16("نادي تايتن");
+        buffer.AddUtf16("مخبز دينيز");
         buffer.GuessSegmentProperties();
         return buffer.Direction == HarfBuzzSharp.Direction.RightToLeft
             ? $"Arabic text is right to left, {SelfTest.LoadedModule("libHarfBuzzSharp.dll")}"

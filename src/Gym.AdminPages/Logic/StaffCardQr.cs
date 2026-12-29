@@ -21,6 +21,6 @@ public static class StaffCardQr
         return png.GetGraphic(pixelsPerModule);
     }
 
-    /// <summary>"TITANFIT-staff-12.png": the file name offered when saving the card image.</summary>
-    public static string FileName(int staffId) => "TITANFIT-staff-" + staffId.ToString(System.Globalization.CultureInfo.InvariantCulture) + ".png";
+    /// <summary>"Deniz-staff-12.png": the file name offered when saving the card image.</summary>
+    public static string FileName(int staffId) => "Deniz-staff-" + staffId.ToString(System.Globalization.CultureInfo.InvariantCulture) + ".png";
 }

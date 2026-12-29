@@ -34,7 +34,7 @@ public sealed class FingerprintCipher
     public const string OldKeyPattern = "fingerprints-old-*.key";
 
     private static readonly byte[] Magic = "TFE1"u8.ToArray();
-    private static readonly byte[] Entropy = "TitanFit fingerprint templates v1"u8.ToArray();
+    private static readonly byte[] Entropy = "Deniz fingerprint templates v1"u8.ToArray();
 
     private readonly string? keysPath;
     private readonly ILogger? logger;
@@ -173,7 +173,7 @@ public sealed class FingerprintCipher
             else
             {
                 File.Move(import, import + ".invalid", overwrite: true);
-                logger?.LogWarning("{File} is not a TitanFit fingerprint key file: renamed to .invalid, the key stays {KeyId}.", import, cipher.KeyId);
+                logger?.LogWarning("{File} is not a Deniz fingerprint key file: renamed to .invalid, the key stays {KeyId}.", import, cipher.KeyId);
             }
         }
 

@@ -105,7 +105,7 @@ public sealed class UnpaidVisitsScreenTests
     [Fact]
     public void Each_app_keeps_its_own_notice_day_on_the_pc()
     {
-        var folder = Path.Combine(Path.GetTempPath(), "titanfit-notice-" + Guid.NewGuid().ToString("N"));
+        var folder = Path.Combine(Path.GetTempPath(), "deniz-notice-" + Guid.NewGuid().ToString("N"));
         try
         {
             var store = new StationSettingsStore(Path.Combine(folder, "station.json"));

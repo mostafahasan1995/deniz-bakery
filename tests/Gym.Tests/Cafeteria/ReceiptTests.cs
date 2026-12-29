@@ -41,7 +41,7 @@ public sealed class ReceiptTests
         var layout = ReceiptLayout.ForSale(Receipt(), AppLanguage.English);
         var rows = layout.Rows;
 
-        Assert.Equal(new ReceiptRow(ReceiptRowKind.Brand, "TITANFIT"), rows[0]);
+        Assert.Equal(new ReceiptRow(ReceiptRowKind.Brand, "دينيز"), rows[0]);
         Assert.Contains(new ReceiptRow(ReceiptRowKind.Info, "Receipt no.", "1042"), rows);
         Assert.Contains(new ReceiptRow(ReceiptRowKind.Info, "Station", "Cafeteria 1"), rows);
         Assert.Contains(new ReceiptRow(ReceiptRowKind.Info, "Cashier", "أحمد قاسم"), rows);
@@ -134,7 +134,7 @@ public sealed class ReceiptTests
         Assert.Contains("شيك بروتين بالشوكولا", text, StringComparison.Ordinal);
         Assert.Contains("المجموع: 40,250 ل.س", text, StringComparison.Ordinal);
         Assert.Contains("الباقي: 17,250 ل.س", text, StringComparison.Ordinal);
-        Assert.Contains("TITANFIT", text, StringComparison.Ordinal);
+        Assert.Contains("دينيز", text, StringComparison.Ordinal);
         Assert.DoesNotContain(text, c => c is >= '٠' and <= '٩');
         Assert.Contains("تشرين الثاني", text, StringComparison.Ordinal);
     }

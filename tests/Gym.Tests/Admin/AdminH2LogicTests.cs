@@ -346,7 +346,7 @@ public sealed class AdminH2LogicTests
         Assert.Equal(new[] { ("Rent", 200m, 0m), ("Other", 0m, 30m) }, lines.Select(l => (l.Name, l.ThisWeek, l.PreviousWeek)));
         var document = WeeklyTables.Build(report, AppLanguage.English);
         Assert.Equal("weekly", document.FileKey);
-        Assert.Equal("titanfit-weekly-20261205-20261211.csv", CsvExport.FileName(document));
+        Assert.Equal("deniz-weekly-20261205-20261211.csv", CsvExport.FileName(document));
         Assert.Equal(4, document.Tables.Count);
         Assert.Equal("Profit", document.Totals[2].Label);
         Assert.Equal("270.00", document.Totals[2].Raw); // 300 + 50 + 120 − 200

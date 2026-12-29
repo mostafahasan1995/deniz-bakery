@@ -5,7 +5,7 @@ public sealed record DatabaseAdmin
 {
     public string Host { get; init; } = "localhost";
 
-    public int Port { get; init; } = 5433;
+    public int Port { get; init; } = 5434;
 
     public string Username { get; init; } = "postgres";
 

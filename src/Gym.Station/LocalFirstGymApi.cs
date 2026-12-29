@@ -6,7 +6,7 @@ using Gym.Infrastructure.Storage;
 namespace Gym.Station;
 
 /// <summary>What a local-first station needs to open its database and talk to the server.</summary>
-/// <param name="DatabasePath">The station database file (<c>%ProgramData%\TitanFit\local\reception.db</c>).</param>
+/// <param name="DatabasePath">The station database file (<c>%ProgramData%\Deniz\local\reception.db</c>).</param>
 /// <param name="Scope">Reception or Cafeteria.</param>
 /// <param name="Key">The database key (DPAPI on the gym PCs).</param>
 /// <param name="Remote">The server (also the sync transport).</param>

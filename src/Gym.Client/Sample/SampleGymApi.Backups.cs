@@ -10,9 +10,9 @@ namespace Gym.Client.Sample;
 /// </summary>
 public sealed partial class SampleGymApi
 {
-    public const string SampleBackupFolder = @"E:\TitanFit-Backups";
-    public const string SampleDefaultBackupFolder = @"C:\ProgramData\TitanFit\backups";
-    public const string SamplePgDumpPath = @"C:\Program Files\TitanFit\pgsql\bin\pg_dump.exe";
+    public const string SampleBackupFolder = @"E:\Deniz-Backups";
+    public const string SampleDefaultBackupFolder = @"C:\ProgramData\Deniz\backups";
+    public const string SamplePgDumpPath = @"C:\Program Files\Deniz\pgsql\bin\pg_dump.exe";
 
     private readonly List<BackupFileDto> backups = [];
     private SaveBackupSettingsRequest backupSettings = new(SampleBackupFolder, new TimeOnly(2, 0), 30);
@@ -64,10 +64,10 @@ public sealed partial class SampleGymApi
         {
             var local = started.ToLocalTime();
             var stamp = local.ToString("yyyyMMdd-HHmm", CultureInfo.InvariantCulture);
-            var name = $"titanfit-{stamp}.dump";
+            var name = $"deniz-{stamp}.dump";
             for (var sequence = 2; backups.Any(b => b.Name == name); sequence++)
             {
-                name = $"titanfit-{stamp}-{sequence.ToString(CultureInfo.InvariantCulture)}.dump";
+                name = $"deniz-{stamp}-{sequence.ToString(CultureInfo.InvariantCulture)}.dump";
             }
 
             var size = (backups.Count == 0 ? 3_200_000 : backups.Max(b => b.SizeBytes)) + 4_096;
@@ -89,7 +89,7 @@ public sealed partial class SampleGymApi
         var folder = string.IsNullOrWhiteSpace(request.Folder) ? null : request.Folder.Trim();
         if (folder is not null && !Path.IsPathFullyQualified(folder))
         {
-            throw Bad("backup_folder_invalid", @"Give the full path of the folder, e.g. E:\TitanFit-Backups.");
+            throw Bad("backup_folder_invalid", @"Give the full path of the folder, e.g. E:\Deniz-Backups.");
         }
 
         if (request.KeepLast is < 1 or > 365)
@@ -118,7 +118,7 @@ public sealed partial class SampleGymApi
         ArgumentNullException.ThrowIfNull(request);
         if (!FingerprintKeyFile.TryRead(request.File, out var key))
         {
-            throw Bad("fingerprint_key_invalid", "This is not a TitanFit fingerprint key file.");
+            throw Bad("fingerprint_key_invalid", "This is not a Deniz fingerprint key file.");
         }
 
         var changed = !key.SequenceEqual(fingerprintKey);
@@ -166,7 +166,7 @@ public sealed partial class SampleGymApi
             var day = last.AddDays(-daysAgo);
             var started = At(day, 2, 0);
             size += 5_000 + ((daysAgo * 7_919) % 9_000);
-            var name = $"titanfit-{day.ToString("yyyyMMdd", CultureInfo.InvariantCulture)}-0200.dump";
+            var name = $"deniz-{day.ToString("yyyyMMdd", CultureInfo.InvariantCulture)}-0200.dump";
             backups.Add(new BackupFileDto(name, size, started.AddSeconds(7), HasFingerprintKey: true));
             lastGoodBackup = new BackupRunDto(started, started.AddSeconds(7), true, BackupTrigger.Scheduled, name, size, null, null);
         }

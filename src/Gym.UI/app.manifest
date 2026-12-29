@@ -2,7 +2,7 @@
 <!-- Shared by the three WPF apps (ApplicationManifest in their csproj): per-monitor V2 DPI awareness, so WPF draws
      sharp at any display scaling and on mixed monitors. Checked by -self-test (DpiAwareness.cs). -->
 <assembly manifestVersion="1.0" xmlns="urn:schemas-microsoft-com:asm.v1">
-  <assemblyIdentity version="1.0.0.0" name="TitanFit.Station" />
+  <assemblyIdentity version="1.0.0.0" name="Deniz.Station" />
   <trustInfo xmlns="urn:schemas-microsoft-com:asm.v2">
     <security>
       <requestedPrivileges xmlns="urn:schemas-microsoft-com:asm.v3">

@@ -199,14 +199,14 @@ public sealed class SampleDocumentsTests
         await api.UpdateDocumentSettingsAsync(new DocumentSettingsDto(null, Address: "", ManagerName: "مدير جديد", ContractNoticeDays: 45));
         var settings = await api.GetDocumentSettingsAsync();
         Assert.Null(settings.Address);
-        Assert.Equal(("مدير جديد", 45, "نادي تايتن فت الرياضي"), (settings.ManagerName, settings.ContractNoticeDays, settings.LegalName));
+        Assert.Equal(("مدير جديد", 45, "مخبز دينيز"), (settings.ManagerName, settings.ContractNoticeDays, settings.LegalName));
         var bad = await Assert.ThrowsAsync<GymApiException>(() => api.UpdateDocumentSettingsAsync(new DocumentSettingsDto(null, ContractNoticeDays: 400)));
         Assert.Equal("invalid_setting", bad.Code);
 
         var privacy = (await api.GetDocumentTemplatesAsync()).Single(t => t.Code == DocumentCodes.PrivacyPolicy);
         var ar = await api.PrintDocumentAsync(privacy.Id);
         Assert.True(ar.RightToLeft);
-        Assert.Equal("نادي تايتن فت الرياضي", ar.Header.LegalName);
+        Assert.Equal("مخبز دينيز", ar.Header.LegalName);
         Assert.Contains(ar.Sections.SelectMany(s => s.Blocks), b => b.Text.Contains(DocumentText.Blank, StringComparison.Ordinal)); // no address now
         var en = await api.PrintDocumentAsync(privacy.Id, new DocumentPrintOptions(DocumentLanguage.En, Logo: false));
         Assert.Equal((false, false, "Privacy policy"), (en.RightToLeft, en.Header.ShowLogo, en.Title));

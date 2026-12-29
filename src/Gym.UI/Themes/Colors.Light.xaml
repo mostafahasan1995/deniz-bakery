@@ -1,5 +1,5 @@
 <!--
-    TITANFIT colour tokens, "Light" (docs/PLAN.md, "UI and theme"): the same keys as Colors.xaml (Deep Teal) with the
+    Deniz colour tokens, "Light" (docs/PLAN.md, "UI and theme"): the same keys as Colors.xaml (Deep Teal) with the
     values of the owner-approved light mockups. UiTheme puts Light.xaml (this file and Logo.Light.xaml) on top of the
     app resources, so every DynamicResource follows at once.
 
@@ -28,7 +28,7 @@
     <Color x:Key="Color.TextOnAccent">#04181D</Color>
 
     <!-- Brand -->
-    <Color x:Key="Color.Brand">#22D8F0</Color>            <!-- "FIT" in the wordmark (titanfit-logo-light.svg) -->
+    <Color x:Key="Color.Brand">#22D8F0</Color>            <!-- "FIT" in the wordmark (deniz-logo-light.svg) -->
     <Color x:Key="Color.Wordmark">#0B0D10</Color>         <!-- "TITAN" on a light background -->
     <Color x:Key="Color.Accent">#096E7D</Color>           <!-- deep accent ink: text and icons on white and on the soft fill -->
     <Color x:Key="Color.AccentInk">#0E9FB5</Color>        <!-- the mockups' accent ink: chart bars, progress -->

@@ -21,8 +21,8 @@ public sealed class FingerprintKeyTests
         Assert.Equal(key, read);
         Assert.Equal(16, FingerprintKeyFile.KeyIdOf(key).Length);
         Assert.Contains(FingerprintKeyFile.KeyIdOf(key), Encoding.UTF8.GetString(file), StringComparison.Ordinal);
-        Assert.Contains("\"format\":\"titanfit-fingerprint-key\"", Encoding.UTF8.GetString(file), StringComparison.Ordinal);
-        Assert.Equal($"titanfit-fingerprints-{FingerprintKeyFile.KeyIdOf(key)}.key", FingerprintKeyFile.ExportName(FingerprintKeyFile.KeyIdOf(key)));
+        Assert.Contains("\"format\":\"deniz-fingerprint-key\"", Encoding.UTF8.GetString(file), StringComparison.Ordinal);
+        Assert.Equal($"deniz-fingerprints-{FingerprintKeyFile.KeyIdOf(key)}.key", FingerprintKeyFile.ExportName(FingerprintKeyFile.KeyIdOf(key)));
 
         // A copy saved by an editor with a byte order mark still reads.
         Assert.True(FingerprintKeyFile.TryRead([0xEF, 0xBB, 0xBF, .. file], out var withBom));
@@ -37,9 +37,9 @@ public sealed class FingerprintKeyTests
             .Replace(keyText, other, StringComparison.Ordinal)
             .Replace(keyText.Replace("+", "\\u002B", StringComparison.Ordinal), other.Replace("+", "\\u002B", StringComparison.Ordinal), StringComparison.Ordinal));
         Assert.False(FingerprintKeyFile.TryRead(changed, out _));
-        Assert.False(FingerprintKeyFile.TryRead(Encoding.UTF8.GetBytes(Encoding.UTF8.GetString(file).Replace("titanfit-fingerprint-key", "other", StringComparison.Ordinal)), out _));
+        Assert.False(FingerprintKeyFile.TryRead(Encoding.UTF8.GetBytes(Encoding.UTF8.GetString(file).Replace("deniz-fingerprint-key", "other", StringComparison.Ordinal)), out _));
         Assert.False(FingerprintKeyFile.TryRead(Encoding.UTF8.GetBytes("not a key"), out _));
-        Assert.False(FingerprintKeyFile.TryRead(Encoding.UTF8.GetBytes("{\"format\":\"titanfit-fingerprint-key\",\"version\":1,\"keyId\":\"00\",\"key\":\"AAAA\"}"), out _));
+        Assert.False(FingerprintKeyFile.TryRead(Encoding.UTF8.GetBytes("{\"format\":\"deniz-fingerprint-key\",\"version\":1,\"keyId\":\"00\",\"key\":\"AAAA\"}"), out _));
         Assert.False(FingerprintKeyFile.TryRead(new byte[FingerprintKeyFile.MaxFileBytes + 1], out _));
         Assert.False(FingerprintKeyFile.TryRead(null, out _));
         Assert.False(FingerprintKeyFile.TryRead([], out _));
@@ -78,7 +78,7 @@ public sealed class FingerprintKeyTests
     [Fact]
     public void A_key_file_left_by_the_restore_becomes_the_key_at_the_next_start_and_the_old_key_is_kept()
     {
-        var folder = Path.Combine(Path.GetTempPath(), "titanfit-keys-" + Guid.NewGuid().ToString("N"));
+        var folder = Path.Combine(Path.GetTempPath(), "deniz-keys-" + Guid.NewGuid().ToString("N"));
         try
         {
             var before = FingerprintCipher.Load(folder);

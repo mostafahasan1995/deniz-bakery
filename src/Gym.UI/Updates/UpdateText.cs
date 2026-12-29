@@ -11,11 +11,11 @@ public static class UpdateText
 
     public static LocalText Updating { get; } = new("Updating…", "جارٍ التحديث…");
 
-    public static LocalText ConfirmTitle { get; } = new("Update the gym to {0}?", "تحديث النادي إلى {0}؟");
+    public static LocalText ConfirmTitle { get; } = new("Update the system to {0}?", "تحديث النظام إلى {0}؟");
 
     public static LocalText ConfirmText { get; } = new(
-        "The server is away for a few minutes. Reception and the cafeteria keep working, then every PC updates by itself. All data and settings stay.",
-        "يتوقف الخادم بضع دقائق. يستمر العمل في الاستقبال والكافتيريا، ثم يُحدَّث كل جهاز تلقائيًا. تبقى كل البيانات والإعدادات.");
+        "The apps on the server PC close for a few minutes and open again by themselves. Finish the open sale first. All data and settings stay.",
+        "تُغلق البرامج على جهاز الخادم بضع دقائق ثم تُفتح تلقائيًا. أنهِ البيع المفتوح أولًا. تبقى كل البيانات والإعدادات.");
 
     public static LocalText ConfirmButton { get; } = new("Update now", "حدّث الآن");
 
@@ -45,7 +45,7 @@ public static class UpdateText
         "The server is updating for a few minutes. Keep working: everything is saved on this PC.",
         "الخادم قيد التحديث لبضع دقائق. تابع العمل: كل شيء يُحفظ على هذا الجهاز.");
 
-    public static LocalText Succeeded { get; } = new("The gym was updated to {0}.", "تم تحديث النادي إلى {0}.");
+    public static LocalText Succeeded { get; } = new("The system was updated to {0}.", "تم تحديث النظام إلى {0}.");
 
     public static LocalText Cancelled { get; } = new(
         "The update to {0} did not start. Nothing was changed.",

@@ -14,11 +14,11 @@ public sealed class SelfTestTests
     {
         using var output = new StringWriter();
 
-        var code = SelfTest.Run("TITANFIT Test 0.1.0", [new("First", () => "fine"), new("Second", () => "two\r\nlines")], output);
+        var code = SelfTest.Run("Deniz Test 0.1.0", [new("First", () => "fine"), new("Second", () => "two\r\nlines")], output);
 
         Assert.Equal(0, code);
         Assert.Equal(
-            new[] { "PASS  First: fine", "PASS  Second: two lines", "TITANFIT Test 0.1.0 self-test: all 2 checks passed." },
+            new[] { "PASS  First: fine", "PASS  Second: two lines", "Deniz Test 0.1.0 self-test: all 2 checks passed." },
             output.ToString().Split(Environment.NewLine, StringSplitOptions.RemoveEmptyEntries));
     }
 
@@ -28,7 +28,7 @@ public sealed class SelfTestTests
         using var output = new StringWriter();
         var ran = false;
 
-        var code = SelfTest.Run("TITANFIT Test", [
+        var code = SelfTest.Run("Deniz Test", [
             new("Native", () => throw new TypeInitializationException("OpenCvSharp.NativeMethods",
                 new DllNotFoundException("Unable to load DLL 'OpenCvSharpExtern' or one of its dependencies."))),
             new("After", () => { ran = true; return "ok"; }),
@@ -39,7 +39,7 @@ public sealed class SelfTestTests
         Assert.True(ran);
         Assert.Equal("FAIL  Native: DllNotFoundException: Unable to load DLL 'OpenCvSharpExtern' or one of its dependencies.", lines[0]);
         Assert.Equal("PASS  After: ok", lines[1]);
-        Assert.Equal("TITANFIT Test self-test: 1 of 2 checks FAILED.", lines[2]);
+        Assert.Equal("Deniz Test self-test: 1 of 2 checks FAILED.", lines[2]);
     }
 
     [Fact]

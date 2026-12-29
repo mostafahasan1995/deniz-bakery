@@ -6,7 +6,7 @@ namespace Gym.Admin.Logic;
 
 /// <summary>
 /// The printed staff card (v0.8, owner decision 2): an ID-1 card (85.6 × 54 mm, like a bank card), landscape. A dark band
-/// with TITANFIT and "Staff attendance card"; under it the photo (or the initials), the full name and the position, and the
+/// with Deniz and "Staff attendance card"; under it the photo (or the initials), the full name and the position, and the
 /// attendance QR (<see cref="StaffCardQr"/>) with its code. Arabic is laid out right to left (the photo on the right, the
 /// QR on the left; the QR itself is never mirrored). The card is for the attendance kiosk only: the apps' login stays
 /// username + password. Sizes in WPF units (1/96 inch), so the print has the real size.
@@ -63,7 +63,7 @@ public sealed record StaffCardLayout(
             MmToDips(WidthMm),
             MmToDips(HeightMm),
             arabic,
-            "TITANFIT",
+            "دينيز",
             StaffHrText.CardPrintTitle.For(language),
             cleanName,
             NameSize(cleanName),

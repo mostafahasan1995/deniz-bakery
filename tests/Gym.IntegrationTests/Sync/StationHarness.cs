@@ -68,7 +68,7 @@ public sealed class StationHarness : IAsyncDisposable
         set => Network.Offline = value;
     }
 
-    public static string NewFolder() => Path.Combine(Path.GetTempPath(), "titanfit-station-" + Guid.NewGuid().ToString("N"));
+    public static string NewFolder() => Path.Combine(Path.GetTempPath(), "deniz-station-" + Guid.NewGuid().ToString("N"));
 
     public static byte[] NewKey() => RandomNumberGenerator.GetBytes(32);
 

@@ -95,7 +95,7 @@ public sealed class FingerprintService(GymDbContext db, GymClock clock, Fingerpr
 
         if (!FingerprintKeyFile.TryRead(request.File, out var key))
         {
-            throw new DomainException("fingerprint_key_invalid", "This is not a TitanFit fingerprint key file.");
+            throw new DomainException("fingerprint_key_invalid", "This is not a Deniz fingerprint key file.");
         }
 
         var changed = cipher.Import(key);

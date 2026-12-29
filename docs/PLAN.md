@@ -1,5 +1,7 @@
 # TitanFit Gym System: Plan
 
+> **Deniz (bakery):** this repository is a copy of TitanFit with the fewest changes. This plan is TitanFit's and still says how the code works. Different here: product names, ids, ports (HTTP 5090, UDP 5091, PostgreSQL 5434) and folders (`installer/product.json`), the gold colours and the logo, one setup for everything on one PC (server, Admin app, Cashier), the hidden gym parts (`src/Gym.Contracts/ShopParts.cs`), and the attendance page inside Admin.
+
 The single source of truth for this project. Any session that continues the work starts here.
 
 ## Status

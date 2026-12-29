@@ -114,7 +114,7 @@ public sealed class AccessRulesTests
     [Fact]
     public void The_key_file_is_made_once_and_read_back()
     {
-        var folder = Path.Combine(Path.GetTempPath(), "titanfit-keys-" + Guid.NewGuid().ToString("N"));
+        var folder = Path.Combine(Path.GetTempPath(), "deniz-keys-" + Guid.NewGuid().ToString("N"));
         try
         {
             var first = FingerprintCipher.Load(folder);

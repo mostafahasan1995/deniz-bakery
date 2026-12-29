@@ -19,7 +19,7 @@ namespace Gym.Tests.Station;
 public sealed class RepeatCheckInServiceTests : IDisposable
 {
     private static readonly DateOnly Today = new(2026, 11, 26);
-    private readonly string folder = Path.Combine(Path.GetTempPath(), "titanfit-repeat-" + Guid.NewGuid().ToString("N"));
+    private readonly string folder = Path.Combine(Path.GetTempPath(), "deniz-repeat-" + Guid.NewGuid().ToString("N"));
     private StationStore? store;
 
     public void Dispose()

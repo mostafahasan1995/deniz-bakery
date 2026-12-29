@@ -26,7 +26,7 @@ public sealed class PaymentReceiptTests
         var slip = PaymentReceipt.For(Payment(), "Lina Haddad", "#00412", AppLanguage.English, 1);
         var text = slip.ToPlainText();
 
-        Assert.Equal(new ReceiptRow(ReceiptRowKind.Brand, "TITANFIT"), slip.Rows[0]);
+        Assert.Equal(new ReceiptRow(ReceiptRowKind.Brand, "دينيز"), slip.Rows[0]);
         Assert.Contains(new ReceiptRow(ReceiptRowKind.Title, "Membership receipt"), slip.Rows);
         Assert.Contains(new ReceiptRow(ReceiptRowKind.Info, "Payment no.", "412"), slip.Rows);
         Assert.Contains(new ReceiptRow(ReceiptRowKind.Info, "Received by", "سارة منصور"), slip.Rows);

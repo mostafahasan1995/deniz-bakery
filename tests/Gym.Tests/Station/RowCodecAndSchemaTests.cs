@@ -110,7 +110,7 @@ public sealed class RowCodecAndSchemaTests
     internal static GymDbContext ServerContext()
     {
         var builder = new DbContextOptionsBuilder<GymDbContext>();
-        GymDbContextOptions.Configure(builder, "Host=localhost;Database=titanfit_model;Username=model");
+        GymDbContextOptions.Configure(builder, "Host=localhost;Database=deniz_model;Username=model");
         return new GymDbContext(builder.Options);
     }
 

@@ -1,5 +1,5 @@
 <!--
-    TITANFIT logo for light backgrounds (the Light theme), after titanfit-logo-light.svg: the same gold crown, cyan gems
+    Deniz logo for light backgrounds (the Light theme), after deniz-logo-light.svg: the same gold crown, cyan gems
     and gold steps, with the "T" and its base in ink (#0B0D10) and a white centre groove. Same geometry as Logo.xaml.
     Replaces Image.Logo and Image.LogoMark while the Light theme is on (see Light.xaml); the window icon (Image.AppIcon)
     and the dark sidebar keep the variant of Logo.xaml.

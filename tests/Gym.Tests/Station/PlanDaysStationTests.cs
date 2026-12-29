@@ -19,7 +19,7 @@ namespace Gym.Tests.Station;
 public sealed class PlanDaysStationTests : IDisposable
 {
     private static readonly DateOnly Today = new(2026, 12, 9);
-    private readonly string folder = Path.Combine(Path.GetTempPath(), "titanfit-days-" + Guid.NewGuid().ToString("N"));
+    private readonly string folder = Path.Combine(Path.GetTempPath(), "deniz-days-" + Guid.NewGuid().ToString("N"));
     private StationStore? store;
 
     public void Dispose()

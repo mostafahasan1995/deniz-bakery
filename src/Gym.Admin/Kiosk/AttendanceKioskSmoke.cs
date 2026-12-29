@@ -30,7 +30,7 @@ internal static class AttendanceKioskSmoke
         new("attendance-kiosk-not-server-pc", sample => FailingAsync(
             new GymApiException(HttpStatusCode.Forbidden, "local_only", "This endpoint answers the server PC only."))),
         new("attendance-kiosk-server-down", sample => FailingAsync(
-            new HttpRequestException("No connection could be made because the target machine actively refused it. (localhost:5080)"))),
+            new HttpRequestException("No connection could be made because the target machine actively refused it. (localhost:5090)"))),
     ];
 
     private static async Task<FrameworkElement> CreateAsync(SampleGymApi sample, KioskSampleState state)

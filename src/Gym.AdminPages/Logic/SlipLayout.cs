@@ -106,5 +106,5 @@ public static partial class SlipLayout
 
     private static string Or(string? value, LocalText empty, AppLanguage language) => string.IsNullOrWhiteSpace(value) ? empty.For(language) : value;
 
-    private static string Job(string kind, long number) => string.Create(CultureInfo.InvariantCulture, $"TITANFIT {kind} {number}");
+    private static string Job(string kind, long number) => string.Create(CultureInfo.InvariantCulture, $"Deniz {kind} {number}");
 }

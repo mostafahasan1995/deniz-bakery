@@ -10,8 +10,8 @@ namespace Gym.Api.Auth;
 /// </summary>
 internal sealed class TokenService(JwtKeyProvider keys, IConfiguration configuration)
 {
-    public const string Issuer = "TitanFit";
-    public const string Audience = "TitanFit";
+    public const string Issuer = "Deniz";
+    public const string Audience = "Deniz";
 
     public LoginResponse CreateLogin(StaffMember staff, AccessDto access)
     {

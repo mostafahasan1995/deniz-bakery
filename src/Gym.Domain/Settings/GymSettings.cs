@@ -36,13 +36,19 @@ public class GymSettings
     /// <summary>The gym closes (H1). Default 23:00.</summary>
     public TimeOnly GymClosesAt { get; set; } = HrDefaults.GymClosesAt;
 
-    /// <summary>The gym's name (H2): the LAN discovery answer and, later, receipts. Default "TitanFit".</summary>
+    /// <summary>The gym's name (H2): the LAN discovery answer and, later, receipts. Default "دينيز".</summary>
     public string GymName { get; set; } = DefaultGymName;
 
     /// <summary>The first day of the weekly report's week (H2). Default Saturday (Saturday to Friday).</summary>
     public DayOfWeek WeekStartsOn { get; set; } = DefaultWeekStartsOn;
 
-    public const string DefaultGymName = "TitanFit";
+    public const string DefaultGymName = "دينيز";
+
+    /// <summary>
+    /// The value the copied migrations and the model snapshot write (they are not changed); a new database gets
+    /// <see cref="DefaultGymName"/> from the first seeding.
+    /// </summary>
+    public const string ModelGymName = "TitanFit";
     public const int GymNameMaxLength = 64;
     public const DayOfWeek DefaultWeekStartsOn = DayOfWeek.Saturday;
 

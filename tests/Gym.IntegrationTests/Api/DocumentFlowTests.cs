@@ -78,17 +78,17 @@ public sealed class DocumentFlowTests(ApiFactory fx) : IClassFixture<ApiFactory>
     {
         fx.Time.Set(TestTimeProvider.DefaultStart.AddDays(2));
         var admin = await fx.AdminAsync();
-        var settings = await admin.UpdateDocumentSettingsAsync(new DocumentSettingsDto(null, "Titan Fit LLC", "Damascus, Mazzeh", "011 611 2233", "Khaled", ""));
-        Assert.Equal(("Titan Fit LLC", "Damascus, Mazzeh", "Khaled", 30), (settings.LegalName, settings.Address, settings.ManagerName, settings.ContractNoticeDays));
+        var settings = await admin.UpdateDocumentSettingsAsync(new DocumentSettingsDto(null, "Deniz LLC", "Damascus, Mazzeh", "011 611 2233", "Khaled", ""));
+        Assert.Equal(("Deniz LLC", "Damascus, Mazzeh", "Khaled", 30), (settings.LegalName, settings.Address, settings.ManagerName, settings.ContractNoticeDays));
         Assert.Null(settings.RegistrationNo);
-        Assert.Equal("Titan Fit LLC", (await (await fx.ReceptionAsync()).GetDocumentSettingsAsync()).LegalName);
+        Assert.Equal("Deniz LLC", (await (await fx.ReceptionAsync()).GetDocumentSettingsAsync()).LegalName);
         var invalid = await Assert.ThrowsAsync<GymApiException>(() => admin.UpdateDocumentSettingsAsync(new DocumentSettingsDto(null, ContractNoticeDays: 400)));
         Assert.Equal("invalid_setting", invalid.Code);
 
         var member = await admin.NewMemberAsync(firstName: "Rami", lastName: "Saleh");
         var terms = (await admin.GetDocumentTemplatesAsync()).Single(t => t.Code == DocumentCodes.MemberTerms);
         var en = await admin.PrintDocumentAsync(terms.Id, new DocumentPrintOptions(DocumentLanguage.En, MemberId: member.Id, Logo: false));
-        Assert.Equal(("Titan Fit LLC", false, false, "Membership terms and conditions"), (en.Header.LegalName, en.RightToLeft, en.Header.ShowLogo, en.Title));
+        Assert.Equal(("Deniz LLC", false, false, "Membership terms and conditions"), (en.Header.LegalName, en.RightToLeft, en.Header.ShowLogo, en.Title));
         var acceptance = en.Sections[^1].Blocks.Single().Text;
         Assert.Contains(member.FullName, acceptance, StringComparison.Ordinal);
         Assert.Contains(MemberNumber.Format(member.MemberNo), acceptance, StringComparison.Ordinal);

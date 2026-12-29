@@ -1,11 +1,11 @@
 <!--
-    TITANFIT logo, converted from the inline SVG in the sidebar of design/*.dc.html
+    Deniz logo, converted from the inline SVG in the sidebar of design/*.dc.html
     (viewBox 58 -62 176 176): gold crown with cyan gems over a white "T" and gold steps.
     Each gold shape gets its own top-to-bottom gradient, like the SVG objectBoundingBox gradient.
 
     The logo colours are fixed brand colours. This is the variant for dark backgrounds (white "T"); the Light theme
     replaces Image.Logo and Image.LogoMark with the light-background variant of Logo.Light.xaml (ink "T", like
-    titanfit-logo-light.svg). The sidebar stays dark, so it keeps this variant in both themes.
+    deniz-logo-light.svg). The sidebar stays dark, so it keeps this variant in both themes.
 
     Image.LogoMark  the mark only (tight bounds), for large use.
     Image.Logo      the mark inside the square SVG viewBox, as in the sidebar tile.

@@ -8,7 +8,7 @@
     <StartupObject>Gym.Reception.Program</StartupObject>
     <!-- Per-monitor V2 DPI awareness (shared manifest). -->
     <ApplicationManifest>..\Gym.UI\app.manifest</ApplicationManifest>
-    <AssemblyTitle>TITANFIT Reception</AssemblyTitle>
+    <AssemblyTitle>Deniz Reception</AssemblyTitle>
     <!-- Reception app (2 reception PCs: members, ID scan, photos, QR check-in). -->
   </PropertyGroup>
 

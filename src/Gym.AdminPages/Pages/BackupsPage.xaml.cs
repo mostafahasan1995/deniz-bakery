@@ -80,8 +80,8 @@ public static class BackupsText
 /// <summary>Backups: status, Back up now, the files and the settings. The server does the work (pg_dump).</summary>
 public partial class BackupsPage : PageView
 {
-    private const string RestoreLine = @"& 'C:\Program Files\TitanFit\Setup\restore-backup.ps1' -BackupFile '<folder>\titanfit-YYYYMMDD-HHmm.dump'";
-    private const string FolderExample = @"E:\TitanFit-Backups";
+    private const string RestoreLine = @"& 'C:\Program Files\Deniz\Setup\restore-backup.ps1' -BackupFile '<folder>\deniz-YYYYMMDD-HHmm.dump'";
+    private const string FolderExample = @"E:\Deniz-Backups";
 
     private BackupStatusDto? status;
     private IReadOnlyList<BackupFileDto> files = [];

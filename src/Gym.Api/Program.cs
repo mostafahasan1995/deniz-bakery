@@ -13,14 +13,14 @@ using Microsoft.Extensions.Hosting.WindowsServices;
 // Configuration (appsettings.json, then environment variables such as ConnectionStrings__Gym):
 //   ConnectionStrings:Gym        PostgreSQL connection string (never commit one with a password)
 //   Database:MigrateOnStartup    apply migrations at start (default true)
-//   Storage:DataPath             photos and the token key (default %ProgramData%\TitanFit)
+//   Storage:DataPath             photos and the token key (default %ProgramData%\Deniz)
 //   Jwt:Key                      optional signing key (32+ bytes); by default one is generated in Storage:DataPath/keys
 //   Jwt:LifetimeHours            login lifetime (default 12)
 //   Backup:ScheduleEnabled       the daily database backup (default true); the admin's backup settings are in
 //                                Storage:DataPath/backup-settings.json. Backup:PgDumpPath overrides where pg_dump is.
 //   Updates:ScheduleEnabled      the daily look for a new release (default true); the gym's choices are in
 //                                Storage:DataPath/update-settings.json
-// The server installer writes the machine values (connection string, data path) to %ProgramData%\TitanFit\server.json.
+// The server installer writes the machine values (connection string, data path) to %ProgramData%\Deniz\server.json.
 var builder = WebApplication.CreateBuilder(new WebApplicationOptions
 {
     Args = args,
@@ -28,7 +28,7 @@ var builder = WebApplication.CreateBuilder(new WebApplicationOptions
 });
 
 builder.Configuration.AddServerSettingsFile(args);
-builder.Services.AddWindowsService(options => options.ServiceName = "TitanFitServer");
+builder.Services.AddWindowsService(options => options.ServiceName = "DenizServer");
 builder.Services.Configure<StorageOptions>(builder.Configuration.GetSection(StorageOptions.SectionName));
 builder.Services.AddGymInfrastructure(services => services.GetRequiredService<IConfiguration>().GetConnectionString("Gym"));
 builder.Services.Configure<BackupOptions>(builder.Configuration.GetSection(BackupOptions.SectionName));
@@ -51,7 +51,7 @@ builder.Services.AddSingleton<UpdateHold>();
 builder.Services.AddSingleton<UpdateCenter>();
 builder.Services.AddHostedService<UpdateScheduler>();
 
-// H2: the server's stable id and the LAN discovery answer on UDP 5081.
+// H2: the server's stable id and the LAN discovery answer on UDP 5091.
 builder.Services.AddSingleton<ServerIdentity>();
 builder.Services.AddSingleton<DiscoveryResponder>();
 builder.Services.AddHostedService(services => services.GetRequiredService<DiscoveryResponder>());
@@ -62,7 +62,7 @@ app.UseExceptionHandler();
 if (app.Environment.IsDevelopment())
 {
     app.MapOpenApi().AllowAnonymous();
-    app.UseSwaggerUI(options => options.SwaggerEndpoint("/openapi/v1.json", "TitanFit API"));
+    app.UseSwaggerUI(options => options.SwaggerEndpoint("/openapi/v1.json", "Deniz API"));
 }
 
 // First of all: while a new version is tried, only /health answers.

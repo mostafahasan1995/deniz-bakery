@@ -109,9 +109,9 @@ public sealed class DocumentsLogicTests
     [Fact]
     public void The_preview_fills_the_gym_from_the_settings_and_the_rest_from_the_examples()
     {
-        var settings = new DocumentSettingsDto("TitanFit", "نادي تايتن فت الرياضي", "دمشق – المزة", "011 611 2233", "خالد الأحمد", null);
+        var settings = new DocumentSettingsDto("Deniz", "مخبز دينيز", "دمشق – المزة", "011 611 2233", "خالد الأحمد", null);
         var ar = DocumentPreview.Values(settings, Today, DocumentLanguage.Ar);
-        Assert.Equal("نادي تايتن فت الرياضي", ar[DocumentPlaceholders.GymLegalName]);
+        Assert.Equal("مخبز دينيز", ar[DocumentPlaceholders.GymLegalName]);
         Assert.Equal("06/12/2026", ar[DocumentPlaceholders.Today]);
         Assert.Null(ar[DocumentPlaceholders.GymRegistrationNo]); // a gym detail not set prints as a line to fill
         Assert.Equal("سارة منصور", ar[DocumentPlaceholders.StaffName]);
@@ -175,7 +175,7 @@ public sealed class DocumentsLogicTests
     [Fact]
     public void The_header_keeps_phone_numbers_in_order_in_Arabic_and_the_signature_lines_say_how()
     {
-        var header = new PrintHeaderDto("TitanFit", "نادي تايتن فت", "دمشق", "011 611 2233", "12345", true, "الإصدار 3");
+        var header = new PrintHeaderDto("Deniz", "مخبز دينيز", "دمشق", "011 611 2233", "12345", true, "الإصدار 3");
         var ar = DocumentPreview.HeaderMeta(header, DocumentLanguage.Ar);
         Assert.Contains(BidiText.Lrm.ToString(), ar, StringComparison.Ordinal);
         Assert.Equal("دمشق · هاتف 011 611 2233 · سجل تجاري 12345", Plain(ar));
@@ -383,8 +383,8 @@ public sealed class DocumentsLogicTests
         Assert.NotNull(DocumentSettingsForm.NoticeDays("366").Error);
         Assert.NotNull(DocumentSettingsForm.NoticeDays("-1").Error);
 
-        var dto = DocumentSettingsForm.Build(" TitanFit ", "", " Damascus ", null, "Khaled", "  ", 20);
-        Assert.Equal(new DocumentSettingsDto("TitanFit", "", "Damascus", "", "Khaled", "", 20), dto);
+        var dto = DocumentSettingsForm.Build(" Deniz ", "", " Damascus ", null, "Khaled", "  ", 20);
+        Assert.Equal(new DocumentSettingsDto("Deniz", "", "Damascus", "", "Khaled", "", 20), dto);
         Assert.Null(DocumentSettingsForm.Build(" ", null, null, null, null, null, 30).GymName); // the gym name is kept
     }
 

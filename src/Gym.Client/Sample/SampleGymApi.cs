@@ -18,7 +18,7 @@ namespace Gym.Client.Sample;
 /// </summary>
 public sealed partial class SampleGymApi : IGymApi
 {
-    public const string SamplePassword = "titanfit";
+    public const string SamplePassword = "deniz";
 
     private readonly List<PlanDto> plans = [];
     private readonly List<StaffDto> staff = [];
@@ -58,7 +58,7 @@ public sealed partial class SampleGymApi : IGymApi
 
     public string? AccessToken { get; set; }
 
-    public Uri? BaseAddress { get; } = new("http://sample.titanfit.local/");
+    public Uri? BaseAddress { get; } = new("http://sample.deniz.local/");
 
     public event EventHandler? SessionExpired;
 

@@ -46,5 +46,5 @@ internal static class ReportChoice
             : new SlipTable(report.Tables[0].Columns.Select(c => c.Header).ToList(), report.Tables[0].Rows.Select(r => (IReadOnlyList<string>)r.Select(c => c.Display).ToList()).ToList()),
         report.Totals.Select(t => new SlipRow(t.Label, t.Display)).ToList(),
         [],
-        "TITANFIT " + report.FileKey);
+        "Deniz " + report.FileKey);
 }

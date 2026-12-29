@@ -102,7 +102,7 @@ public sealed class DataResetTests
     [Fact]
     public void The_result_says_what_went_in_both_languages()
     {
-        var result = new ResetDataResultDto(new DateTime(2026, 12, 9, 8, 30, 0, DateTimeKind.Utc), "titanfit-20261209-1030.dump", 24, 31, 1200, 45, 3512);
+        var result = new ResetDataResultDto(new DateTime(2026, 12, 9, 8, 30, 0, DateTimeKind.Utc), "deniz-20261209-1030.dump", 24, 31, 1200, 45, 3512);
 
         var en = ResetDataView.Summary(result, AppLanguage.English);
         Assert.Contains("24 members, 31 payments, 1,200 check-ins and 45 sales deleted (3,512 records in all)", en, StringComparison.Ordinal);
@@ -142,7 +142,7 @@ public sealed class DataResetTests
         Assert.Equal(ResetDataCodes.BackupFailed, failed.Code);
 
         var done = await sample.ResetDataAsync(new ResetDataRequest(SampleGymApi.SamplePassword));
-        Assert.StartsWith("titanfit-", done.BackupFileName, StringComparison.Ordinal);
+        Assert.StartsWith("deniz-", done.BackupFileName, StringComparison.Ordinal);
         Assert.Contains(await sample.GetBackupsAsync(), b => b.Name == done.BackupFileName);
         Assert.True(done.Members > 0 && done.RowsDeleted >= done.Members + done.Payments + done.CheckIns + done.Sales);
 

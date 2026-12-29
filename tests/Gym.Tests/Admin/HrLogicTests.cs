@@ -346,7 +346,7 @@ public sealed class HrLogicTests
         var png = StaffCardQr.CreatePng(code);
 
         Assert.Equal(new byte[] { 0x89, 0x50, 0x4E, 0x47 }, png.Take(4).ToArray());
-        Assert.Equal("TITANFIT-staff-12.png", StaffCardQr.FileName(12));
+        Assert.Equal("Deniz-staff-12.png", StaffCardQr.FileName(12));
         var decoded = RunOnSta(() =>
         {
             using var stream = new MemoryStream(png);

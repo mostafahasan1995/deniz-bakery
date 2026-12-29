@@ -7,9 +7,9 @@ namespace Gym.Api.Discovery;
 
 /// <summary>
 /// Answers the stations' LAN discovery (H2, docs/PLAN.md "Dynamic staff, lists and network (H2)"): a UDP datagram
-/// <c>TITANFIT-DISCOVER 1</c> on port 5081 (setting <c>Discovery:Port</c>; <c>Discovery:Enabled</c> false turns it off)
+/// <c>DENIZ-DISCOVER 1</c> on port 5091 (setting <c>Discovery:Port</c>; <c>Discovery:Enabled</c> false turns it off)
 /// gets the server id, PC name, gym name, HTTP port, LAN IPv4 addresses and version back, to the sender. A port already
-/// in use is logged and never stops the server. The Server setup opens UDP 5081 for the local subnet.
+/// in use is logged and never stops the server. The Server setup opens UDP 5091 for the local subnet.
 /// </summary>
 internal sealed class DiscoveryResponder(IConfiguration configuration, ServerIdentity identity, IServiceScopeFactory scopes, ILogger<DiscoveryResponder> logger)
     : BackgroundService
@@ -100,7 +100,7 @@ internal sealed class DiscoveryResponder(IConfiguration configuration, ServerIde
         return Task.FromResult(new DiscoveryReply(identity.ServerId, Environment.MachineName, gymName, HttpPort(configuration), LanAddresses(), AppVersion.Current));
     }
 
-    /// <summary>The HTTP port: <c>Discovery:HttpPort</c>, else the first port in <c>Urls</c>, else 5080.</summary>
+    /// <summary>The HTTP port: <c>Discovery:HttpPort</c>, else the first port in <c>Urls</c>, else 5090.</summary>
     internal static int HttpPort(IConfiguration configuration)
     {
         if (configuration.GetValue<int?>($"{Section}:HttpPort") is { } configured && configured > 0)
@@ -117,7 +117,7 @@ internal sealed class DiscoveryResponder(IConfiguration configuration, ServerIde
             }
         }
 
-        return 5080;
+        return 5090;
     }
 
     /// <summary>The PC's IPv4 addresses on the networks that are up (not loopback).</summary>

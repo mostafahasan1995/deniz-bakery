@@ -130,7 +130,7 @@ internal sealed class RateReminderView : UserControl
         AutomationProperties.SetName(closeButton, RateReminderText.Close.For(language));
         closeButton.VerticalAlignment = VerticalAlignment.Top;
 
-        // Header: logo, TITANFIT, the title and the close button.
+        // Header: logo, Deniz, the title and the close button.
         var logo = new Border { Width = 40, Height = 40, CornerRadius = new CornerRadius(11), BorderThickness = new Thickness(1) };
         logo.SetResourceReference(Border.BackgroundProperty, "Brush.LogoTile");
         logo.SetResourceReference(Border.BorderBrushProperty, "Brush.Line");

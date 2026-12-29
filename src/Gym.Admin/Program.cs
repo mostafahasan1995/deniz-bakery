@@ -18,7 +18,7 @@ internal static class Program
             return RateReminderHost.Run(app, args);
         }
 
-        // The staff attendance kiosk on the server PC, without a login (Start menu "TitanFit Attendance").
+        // The staff attendance kiosk on the server PC, without a login (Start menu "Deniz Attendance").
         return AttendanceKioskHost.IsRequested(args) ? AttendanceKioskHost.Run(app, args) : AppHost.Run(app, args, AdminApp.Definition);
     }
 }

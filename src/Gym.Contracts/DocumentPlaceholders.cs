@@ -100,8 +100,8 @@ public static class DocumentPlaceholders
     /// <summary>Every placeholder in the order the editor lists them.</summary>
     public static IReadOnlyList<PlaceholderInfo> All { get; } =
     [
-        new(GymName, GroupGym, "Gym name", "اسم النادي", "TitanFit", "TitanFit"),
-        new(GymLegalName, GroupGym, "Legal (company) name, else the gym name", "الاسم القانوني (أو اسم النادي)", "Titan Fit Sports Club", "نادي تايتن فت الرياضي"),
+        new(GymName, GroupGym, "Gym name", "اسم النادي", "دينيز", "دينيز"),
+        new(GymLegalName, GroupGym, "Legal (company) name, else the gym name", "الاسم القانوني (أو اسم النادي)", "Deniz Bakery", "مخبز دينيز"),
         new(GymAddress, GroupGym, "Gym address", "عنوان النادي", "Damascus, Mazzeh", "دمشق، المزة"),
         new(GymPhone, GroupGym, "Gym phone", "هاتف النادي", "011 000 0000", "011 000 0000"),
         new(GymManager, GroupGym, "Manager who signs for the gym", "المدير الموقّع عن النادي", "Khaled Al-Ahmad", "خالد الأحمد"),

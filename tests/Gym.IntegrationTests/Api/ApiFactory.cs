@@ -42,7 +42,7 @@ public sealed class ApiFactory : WebApplicationFactory<Program>, IAsyncLifetime
     /// <summary>The data folder (<c>Storage:DataPath</c>): photos, keys, backup settings.</summary>
     public string DataPath => dataPath;
 
-    public static string NewDataPath() => Path.Combine(Path.GetTempPath(), "titanfit-it-" + Guid.NewGuid().ToString("N"));
+    public static string NewDataPath() => Path.Combine(Path.GetTempPath(), "deniz-it-" + Guid.NewGuid().ToString("N"));
 
     /// <summary>pg_dump for the backup tests; must match the server's major version (CI: postgresql-client-17).</summary>
     public const string PgDumpVariable = "GYM_TEST_PG_DUMP";

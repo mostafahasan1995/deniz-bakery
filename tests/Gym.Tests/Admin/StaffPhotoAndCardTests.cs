@@ -31,7 +31,7 @@ public sealed class StaffPhotoAndCardTests
         Assert.Equal(204.1, english.Height, 1);
         Assert.False(english.RightToLeft);
         Assert.True(arabic.RightToLeft);
-        Assert.Equal(("TITANFIT", "Staff attendance card", "Maya Khoury", "Head trainer", "TFS-ABC"), (english.Brand, english.Title, english.Name, english.Position, english.Code));
+        Assert.Equal(("دينيز", "Staff attendance card", "Maya Khoury", "Head trainer", "TFS-ABC"), (english.Brand, english.Title, english.Name, english.Position, english.Code));
         Assert.Equal(("بطاقة دوام الموظف", "خالد الأحمد"), (arabic.Title, arabic.Name));
         Assert.Equal(StaffHrText.CardFooter.En, english.Footer);
         Assert.Equal(StaffHrText.CardFooter.Ar, arabic.Footer);

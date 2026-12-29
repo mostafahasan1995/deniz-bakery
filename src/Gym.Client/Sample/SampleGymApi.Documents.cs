@@ -19,7 +19,7 @@ public sealed partial class SampleGymApi
     private readonly List<AcceptanceRow> documentAcceptances = [];
     private readonly List<ContractRow> contracts = [];
     private DocumentSettingsDto documentSettings = new(
-        GymSettings.DefaultGymName, "نادي تايتن فت الرياضي", "دمشق – المزة، أوتوستراد المزة", "011 611 2233", "خالد الأحمد", "12345", ContractRules.DefaultNoticeDays);
+        GymSettings.DefaultGymName, "مخبز دينيز", "دمشق – المزة، أوتوستراد المزة", "011 611 2233", "خالد الأحمد", "12345", ContractRules.DefaultNoticeDays);
 
     private int NoticeDays => documentSettings.ContractNoticeDays ?? ContractRules.DefaultNoticeDays;
 

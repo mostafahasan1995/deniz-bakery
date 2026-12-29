@@ -184,7 +184,7 @@ internal sealed class StaffCardView : UserControl
         try
         {
             var page = BuildPrintPage(dialog.PrintableAreaWidth, dialog.PrintableAreaHeight);
-            dialog.PrintVisual(page, "TITANFIT " + layout.Name);
+            dialog.PrintVisual(page, "Deniz " + layout.Name);
         }
 #pragma warning disable CA1031 // Any printer problem is shown to the staff instead of closing the app.
         catch (Exception ex)
@@ -224,7 +224,7 @@ internal static class StaffCardVisual
         ArgumentNullException.ThrowIfNull(layout);
         var direction = layout.RightToLeft ? FlowDirection.RightToLeft : FlowDirection.LeftToRight;
 
-        // The band: TITANFIT and the card's title, with a thin accent line under it.
+        // The band: Deniz and the card's title, with a thin accent line under it.
         var brand = new TextBlock
         {
             Text = layout.Brand,

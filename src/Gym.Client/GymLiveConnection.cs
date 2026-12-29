@@ -19,7 +19,7 @@ public sealed class GymLiveConnection : ILiveConnection
     private CancellationTokenSource? keepConnected;
     private LiveStatus status = LiveStatus.Offline;
 
-    /// <param name="serverAddress">The server, e.g. <c>http://admin-pc:5080/</c>.</param>
+    /// <param name="serverAddress">The server, e.g. <c>http://admin-pc:5090/</c>.</param>
     /// <param name="accessTokenProvider">Returns the current login token (e.g. <c>() =&gt; Task.FromResult(api.AccessToken)</c>).</param>
     /// <param name="configure">Optional transport settings (tests use this to reach an in-memory server).</param>
     public GymLiveConnection(Uri serverAddress, Func<Task<string?>> accessTokenProvider, Action<HttpConnectionOptions>? configure = null)

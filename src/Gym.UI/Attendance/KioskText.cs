@@ -33,8 +33,8 @@ public static class KioskText
     // v0.8: what the ZKTeco reader says when an enrolment does not work.
 
     public static LocalText ReaderBusy { get; } = new(
-        "The fingerprint reader is in use by another TITANFIT window (the attendance kiosk). Close it and try again.",
-        "قارئ البصمة مستخدم في نافذة أخرى من TITANFIT (جهاز الحضور). أغلقها ثم حاول مرة أخرى.");
+        "The fingerprint reader is in use by another Deniz window (the attendance kiosk). Close it and try again.",
+        "قارئ البصمة مستخدم في نافذة أخرى من دينيز (جهاز الحضور). أغلقها ثم حاول مرة أخرى.");
 
     public static LocalText EnrollDifferentFinger { get; } = new(
         "The presses were not of the same finger. Start again and press the same finger 3 times.",
@@ -150,12 +150,12 @@ public static class KioskText
     public static LocalText ServerDown { get; } = new("The server is not answering", "الخادم لا يستجيب");
 
     public static LocalText ServerDownNote { get; } = new(
-        "Nothing was recorded. Check that the TitanFit server is running on this PC, then try again.",
-        "لم يُسجَّل شيء. تأكد من أن خادم TitanFit يعمل على هذا الجهاز، ثم حاول مرة أخرى.");
+        "Nothing was recorded. Check that the Deniz server is running on this PC, then try again.",
+        "لم يُسجَّل شيء. تأكد من أن خادم دينيز يعمل على هذا الجهاز، ثم حاول مرة أخرى.");
 
     public static LocalText ServerDownBanner { get; } = new(
-        "Punches cannot be recorded until the server answers. Check that the TitanFit server is running on this PC.",
-        "لا يمكن تسجيل الدخول والخروج حتى يستجيب الخادم. تأكد من أن خادم TitanFit يعمل على هذا الجهاز.");
+        "Punches cannot be recorded until the server answers. Check that the Deniz server is running on this PC.",
+        "لا يمكن تسجيل الدخول والخروج حتى يستجيب الخادم. تأكد من أن خادم دينيز يعمل على هذا الجهاز.");
 
     public static LocalText Failed { get; } = new("Not recorded", "لم يُسجَّل");
 

@@ -12,7 +12,7 @@ namespace Gym.Station;
 /// The station's own database: a SQLCipher-encrypted SQLite file with the server's tables of this app (built from the same
 /// EF model as the server's PostgreSQL database, <see cref="GymDbContext"/> with a station <see cref="ModelScope"/>) and the
 /// station's bookkeeping tables (<c>local_*</c>: the outbox, the "needs attention" list, the provisional changes, the
-/// offline logins, the photo cache, the sync state). One file per app: <c>%ProgramData%\TitanFit\local\reception.db</c>,
+/// offline logins, the photo cache, the sync state). One file per app: <c>%ProgramData%\Deniz\local\reception.db</c>,
 /// <c>cafeteria.db</c>. See docs/PLAN.md, "Local-first storage and sync".
 /// </summary>
 public sealed class StationStore : IDisposable

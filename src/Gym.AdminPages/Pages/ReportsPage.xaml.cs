@@ -388,7 +388,7 @@ public partial class ReportsPage : PageView
         flow.PageHeight = dialog.PrintableAreaHeight;
         flow.ColumnWidth = dialog.PrintableAreaWidth;
         flow.PagePadding = new Thickness(48);
-        dialog.PrintDocument(((IDocumentPaginatorSource)flow).DocumentPaginator, "TITANFIT " + report.Title);
+        dialog.PrintDocument(((IDocumentPaginatorSource)flow).DocumentPaginator, "Deniz " + report.Title);
     }
 
     /// <summary>The report on paper: title, period, totals and the tables, black on white, in the UI language.</summary>
@@ -403,7 +403,7 @@ public partial class ReportsPage : PageView
             FlowDirection = language.ToFlowDirection(),
             Language = language.ToXmlLanguage(),
         };
-        flow.Blocks.Add(new Paragraph(new Run("TITANFIT · " + report.Title)) { FontSize = 20, FontWeight = FontWeights.Bold, Margin = new Thickness(0, 0, 0, 2) });
+        flow.Blocks.Add(new Paragraph(new Run("دينيز · " + report.Title)) { FontSize = 20, FontWeight = FontWeights.Bold, Margin = new Thickness(0, 0, 0, 2) });
         flow.Blocks.Add(new Paragraph(new Run(report.Range)) { FontSize = 13, Margin = new Thickness(0, 0, 0, 14) });
         flow.Blocks.Add(PrintTable(
             [ReportsText.Totals.For(language), ""],

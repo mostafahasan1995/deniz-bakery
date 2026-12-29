@@ -3,7 +3,7 @@ using Gym.Infrastructure.Storage;
 namespace Gym.Api;
 
 /// <summary>
-/// The machine settings written by the server installer: <c>%ProgramData%\TitanFit\server.json</c> with the
+/// The machine settings written by the server installer: <c>%ProgramData%\Deniz\server.json</c> with the
 /// connection string (generated database password) and the data path. Only SYSTEM and Administrators can read it.
 /// </summary>
 internal static class ServerSettingsFile

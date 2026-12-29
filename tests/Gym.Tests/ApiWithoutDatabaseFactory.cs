@@ -7,7 +7,7 @@ namespace Gym.Tests;
 /// <summary>Hosts the API in memory (Development) without a database: no migration at start.</summary>
 public sealed class ApiWithoutDatabaseFactory : WebApplicationFactory<Program>
 {
-    private readonly string dataPath = Path.Combine(Path.GetTempPath(), "titanfit-tests-" + Guid.NewGuid().ToString("N"));
+    private readonly string dataPath = Path.Combine(Path.GetTempPath(), "deniz-tests-" + Guid.NewGuid().ToString("N"));
 
     /// <summary>More settings (e.g. the LAN discovery on), set before the first request.</summary>
     public IReadOnlyDictionary<string, string?>? Settings { get; init; }

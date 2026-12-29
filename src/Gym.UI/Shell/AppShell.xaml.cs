@@ -11,7 +11,7 @@ using Gym.UI.Updates;
 namespace Gym.UI.Shell;
 
 /// <summary>
-/// The shared TITANFIT window layout after login. The app's <see cref="AppDefinition.Pages"/> fill the sidebar;
+/// The shared Deniz window layout after login. The app's <see cref="AppDefinition.Pages"/> fill the sidebar;
 /// each page view is built once per login (so a cart or a form keeps its state when you switch pages).
 /// </summary>
 public partial class AppShell : UserControl

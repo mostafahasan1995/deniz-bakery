@@ -21,8 +21,8 @@ public sealed record SelfTestCheck(string Name, Func<string> Run);
 /// <c>FAIL  name: error</c>) and a summary, and exits with 0 when every check passed, 1 otherwise. It opens no window
 /// and touches no camera, scanner, printer, server or settings file.
 /// The install smoke test runs it on the installed exes. On a gym PC, in a command prompt:
-/// <c>start /wait "" "C:\Program Files\TitanFit\Reception\Gym.Reception.exe" --self-test</c> (the lines appear in
-/// that window), or in PowerShell: <c>&amp; 'C:\Program Files\TitanFit\Reception\Gym.Reception.exe' --self-test | Out-Host</c>.
+/// <c>start /wait "" "C:\Program Files\Deniz\Reception\Gym.Reception.exe" --self-test</c> (the lines appear in
+/// that window), or in PowerShell: <c>&amp; 'C:\Program Files\Deniz\Reception\Gym.Reception.exe' --self-test | Out-Host</c>.
 /// </summary>
 public static partial class SelfTest
 {
@@ -48,7 +48,7 @@ public static partial class SelfTest
         checks.AddRange(definition.SelfTestChecks);
         checks.Add(new("Visual C++ runtime in use", LoadedVcRuntime));
         var version = Assembly.GetEntryAssembly()?.GetName().Version?.ToString(3) ?? "?";
-        return Run($"TITANFIT {definition.Id} {version}", checks, Console.Out);
+        return Run($"Deniz {definition.Id} {version}", checks, Console.Out);
     }
 
     /// <summary>Runs the checks in order, one line each, then the summary. 0 = all passed, 1 = at least one failed.</summary>
@@ -133,7 +133,7 @@ public static partial class SelfTest
     {
         var text = new TextBlock
         {
-            Text = "TITANFIT \u0646\u0627\u062F\u064A 0123",
+            Text = "Deniz \u0646\u0627\u062F\u064A 0123",
             FontFamily = Application.Current?.TryFindResource("Font.Body") as FontFamily ?? new FontFamily("Segoe UI"),
             FontSize = 28,
             Foreground = Brushes.Black,

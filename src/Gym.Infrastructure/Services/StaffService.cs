@@ -9,7 +9,7 @@ namespace Gym.Infrastructure.Services;
 /// </summary>
 public sealed class StaffService(GymDbContext db, GymClock clock, IPasswordHasher<StaffMember> hasher)
 {
-    private const long SetupLockKey = 0x7469_7461_6E66_6974; // "titanfit"
+    private const long SetupLockKey = 0x7469_7461_6E66_6974; // "deniz"
     private static readonly StaffMember TimingDummy = new();
     private static readonly string TimingDummyHash = new PasswordHasher<StaffMember>().HashPassword(TimingDummy, "timing-dummy");
 

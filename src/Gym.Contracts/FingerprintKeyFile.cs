@@ -7,14 +7,14 @@ namespace Gym.Contracts;
 
 /// <summary>
 /// The fingerprint templates key as a portable file (H2, owner 2026-12-05: the key is kept in more than one place). Every
-/// backup writes one next to its dump (<c>titanfit-YYYYMMDD-HHmm.key</c>); the restore picks it up on any PC; the Admin
+/// backup writes one next to its dump (<c>deniz-YYYYMMDD-HHmm.key</c>); the restore picks it up on any PC; the Admin
 /// app exports it for extra copies (e.g. a USB stick) and imports it back. The file is not protected: whoever has it can
 /// read the templates in the backups, like whoever has the backup drive. JSON:
-/// <c>{ "format": "titanfit-fingerprint-key", "version": 1, "keyId", "createdAt", "key" (base64, 32 bytes) }</c>.
+/// <c>{ "format": "deniz-fingerprint-key", "version": 1, "keyId", "createdAt", "key" (base64, 32 bytes) }</c>.
 /// </summary>
 public static class FingerprintKeyFile
 {
-    public const string Format = "titanfit-fingerprint-key";
+    public const string Format = "deniz-fingerprint-key";
     public const int Version = 1;
     public const int KeyBytes = 32;
     public const string Extension = ".key";
@@ -29,8 +29,8 @@ public static class FingerprintKeyFile
         return Convert.ToHexString(SHA256.HashData(key), 0, 8);
     }
 
-    /// <summary>The name of an exported key file: <c>titanfit-fingerprints-&lt;keyId&gt;.key</c>.</summary>
-    public static string ExportName(string keyId) => $"titanfit-fingerprints-{keyId}{Extension}";
+    /// <summary>The name of an exported key file: <c>deniz-fingerprints-&lt;keyId&gt;.key</c>.</summary>
+    public static string ExportName(string keyId) => $"deniz-fingerprints-{keyId}{Extension}";
 
     public static byte[] Write(byte[] key, DateTime createdAt)
     {

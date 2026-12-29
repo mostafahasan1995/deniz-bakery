@@ -10,7 +10,7 @@ namespace Gym.Contracts;
 public sealed record ResetDataRequest(string Password);
 
 /// <summary>
-/// What a reset did: when, the backup taken just before it (<c>titanfit-YYYYMMDD-HHmm.dump</c> in the backup folder),
+/// What a reset did: when, the backup taken just before it (<c>deniz-YYYYMMDD-HHmm.dump</c> in the backup folder),
 /// and how many rows went (members, payments of memberships and private training, check-ins, cafeteria sales, and every
 /// row deleted in all).
 /// </summary>

@@ -15,7 +15,7 @@ namespace Gym.Admin.Kiosk;
 /// fingerprint reader sits at the admin desk and nobody is signed in. No login: it uses the kiosk endpoints that answer
 /// this PC only (<c>KioskPunchAsync</c>, <c>GetKioskTodayAsync</c>, <c>GetKioskFingerprintsAsync</c>; 403
 /// <c>local_only</c> from any other PC, shown as a clear message, like a server that does not answer). The Server setup
-/// adds the Start menu shortcut "TitanFit Attendance". One per Windows session; the language and the theme are the PC's
+/// adds the Start menu shortcut "Deniz Attendance". One per Windows session; the language and the theme are the PC's
 /// (station.json; the EN / عربي and theme switches save them). Full screen with the button, Esc leaves it.
 /// <para>
 /// <c>Gym.Admin.exe --attendance-kiosk --check</c>: no window; asks the kiosk endpoints once and prints the result
@@ -49,7 +49,7 @@ internal static class AttendanceKioskHost
             return Check(settings);
         }
 
-        using var single = new Mutex(initiallyOwned: true, @"Local\TitanFit.AttendanceKiosk", out var first);
+        using var single = new Mutex(initiallyOwned: true, @"Local\Deniz.AttendanceKiosk", out var first);
         if (!first)
         {
             return 0; // already open in this Windows session

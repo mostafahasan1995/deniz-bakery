@@ -6,8 +6,8 @@ namespace Gym.Tests;
 /// <summary>The installer's server.json: read on top of appsettings.json, still overridden by env vars and args.</summary>
 public sealed class ServerSettingsFileTests : IDisposable
 {
-    private readonly string folder = Path.Combine(Path.GetTempPath(), "titanfit-settings-" + Guid.NewGuid().ToString("N"));
-    private readonly string envName = "TITANFIT_TEST_" + Guid.NewGuid().ToString("N") + "__Value";
+    private readonly string folder = Path.Combine(Path.GetTempPath(), "deniz-settings-" + Guid.NewGuid().ToString("N"));
+    private readonly string envName = "DENIZ_TEST_" + Guid.NewGuid().ToString("N") + "__Value";
 
     public ServerSettingsFileTests() => Directory.CreateDirectory(folder);
 
@@ -36,14 +36,14 @@ public sealed class ServerSettingsFileTests : IDisposable
     public void File_overrides_appsettings()
     {
         File.WriteAllText(FilePath, """
-            { "ConnectionStrings": { "Gym": "Host=localhost;Port=5433" }, "Storage": { "DataPath": "C:\\Data" } }
+            { "ConnectionStrings": { "Gym": "Host=localhost;Port=5434" }, "Storage": { "DataPath": "C:\\Data" } }
             """);
         var configuration = new ConfigurationManager();
         configuration.AddInMemoryCollection(new Dictionary<string, string?> { ["ConnectionStrings:Gym"] = "" });
 
         configuration.AddServerSettingsFile([], FilePath);
 
-        Assert.Equal("Host=localhost;Port=5433", configuration.GetConnectionString("Gym"));
+        Assert.Equal("Host=localhost;Port=5434", configuration.GetConnectionString("Gym"));
         Assert.Equal(@"C:\Data", configuration["Storage:DataPath"]);
     }
 

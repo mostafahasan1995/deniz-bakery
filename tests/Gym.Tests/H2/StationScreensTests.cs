@@ -36,30 +36,30 @@ public sealed class StationScreensTests
     {
         var found = new[]
         {
-            Server(TestServer, "OFFICE-LAPTOP", "Titan Fit · test", "192.168.1.23"),
-            Server(GymServer, "TITANFIT-SERVER", "Titan Fit", "192.168.1.10"),
-            Server(GymServer, "TITANFIT-SERVER", "Titan Fit", "10.0.0.4"),
+            Server(TestServer, "OFFICE-LAPTOP", "Deniz · test", "192.168.1.23"),
+            Server(GymServer, "DENIZ-SERVER", "Deniz", "192.168.1.10"),
+            Server(GymServer, "DENIZ-SERVER", "Deniz", "10.0.0.4"),
         };
 
-        var choices = ServerChoices.From(found, GymServer, new Uri("http://10.0.0.4:5080/"));
+        var choices = ServerChoices.From(found, GymServer, new Uri("http://10.0.0.4:5090/"));
 
         Assert.Equal(2, choices.Count);
         var gym = choices[0];
         Assert.Equal(GymServer, gym.ServerId);
         Assert.True(gym.IsCurrent);
-        Assert.Equal("TITANFIT-SERVER", gym.Machine);
+        Assert.Equal("DENIZ-SERVER", gym.Machine);
         Assert.Equal("0.7.0", gym.Version);
-        Assert.Equal(new Uri("http://10.0.0.4:5080/"), gym.Url);
-        Assert.Equal("10.0.0.4:5080 · 192.168.1.10:5080", gym.AddressText);
+        Assert.Equal(new Uri("http://10.0.0.4:5090/"), gym.Url);
+        Assert.Equal("10.0.0.4:5090 · 192.168.1.10:5090", gym.AddressText);
         Assert.False(choices[1].IsCurrent);
     }
 
     [Fact]
     public void Without_a_known_id_the_server_at_the_saved_address_is_the_current_one()
     {
-        var found = new[] { Server(GymServer, "TITANFIT-SERVER", "Titan Fit", "192.168.1.10"), Server(TestServer, "OFFICE-LAPTOP", "Office", "192.168.1.23") };
+        var found = new[] { Server(GymServer, "DENIZ-SERVER", "Deniz", "192.168.1.10"), Server(TestServer, "OFFICE-LAPTOP", "Office", "192.168.1.23") };
 
-        var choices = ServerChoices.From(found, null, new Uri("http://192.168.1.23:5080/"));
+        var choices = ServerChoices.From(found, null, new Uri("http://192.168.1.23:5090/"));
 
         Assert.Equal(TestServer, choices[0].ServerId);
         Assert.True(choices[0].IsCurrent);
@@ -69,11 +69,11 @@ public sealed class StationScreensTests
     [Fact]
     public void Choosing_a_server_saves_its_address_and_id()
     {
-        var choice = ServerChoices.From([Server(GymServer, "TITANFIT-SERVER", "Titan Fit", "192.168.1.10")], null, null)[0];
+        var choice = ServerChoices.From([Server(GymServer, "DENIZ-SERVER", "Deniz", "192.168.1.10")], null, null)[0];
 
-        var settings = ServerChoices.Apply(new StationSettings { ServerUrl = "http://old-pc:5080", StationName = "Reception 2" }, choice);
+        var settings = ServerChoices.Apply(new StationSettings { ServerUrl = "http://old-pc:5090", StationName = "Reception 2" }, choice);
 
-        Assert.Equal("http://192.168.1.10:5080", settings.ServerUrl);
+        Assert.Equal("http://192.168.1.10:5090", settings.ServerUrl);
         Assert.Equal(GymServer, settings.ServerId);
         Assert.Equal("Reception 2", settings.StationName);
     }
@@ -93,7 +93,7 @@ public sealed class StationScreensTests
         var choices = ServerChoices.From(SampleNetwork.Default, null, null);
 
         Assert.Equal(2, choices.Count);
-        Assert.Contains(choices, c => c.Machine == "TITANFIT-SERVER" && c.AddressText == "192.168.1.10:5080");
+        Assert.Contains(choices, c => c.Machine == "DENIZ-SERVER" && c.AddressText == "192.168.1.10:5090");
     }
 
     // Sync chip
@@ -429,7 +429,7 @@ public sealed class StationScreensTests
     }
 
     private static DiscoveredServer Server(Guid id, string machine, string gym, string ip) =>
-        new(new DiscoveryReply(id, machine, gym, 5080, [ip], "0.7.0"), IPAddress.Parse(ip));
+        new(new DiscoveryReply(id, machine, gym, 5090, [ip], "0.7.0"), IPAddress.Parse(ip));
 
     private static CheckInResultDto Deleted() => new(
         1, CheckInResult.MemberDeleted, false, Noon, "Reception 1", CheckInMethod.QrCode, Guid.NewGuid(), 231, "#00231", "Yazan Al-Halabi",
