@@ -43,6 +43,11 @@ public sealed class AttendanceService(GymDbContext db, GymClock clock)
             var code = StaffCardCode.Normalize(request.Code);
             staffId = await db.StaffCards.AsNoTracking().Where(c => c.CardCode == code).Select(c => (int?)c.Id).FirstOrDefaultAsync(ct);
         }
+        else if (request.StaffId is { } picked)
+        {
+            method = PunchMethod.Manual; // picked by name on the Admin app's sign-in page
+            staffId = picked;
+        }
         else
         {
             throw new DomainException("validation", "Scan a staff card, an ID card or a finger.");

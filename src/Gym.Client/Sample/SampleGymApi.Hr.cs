@@ -582,6 +582,11 @@ public sealed partial class SampleGymApi
             var nationalNo = request.NationalNo.Trim();
             e = employees.Values.FirstOrDefault(x => x.NationalNo == nationalNo);
         }
+        else if (request.StaffId is { } picked && string.IsNullOrWhiteSpace(request.Code))
+        {
+            method = PunchMethod.Manual;
+            e = employees.GetValueOrDefault(picked);
+        }
         else
         {
             method = PunchMethod.QrCard;

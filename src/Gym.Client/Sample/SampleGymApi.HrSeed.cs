@@ -271,6 +271,11 @@ public sealed partial class SampleGymApi
                     continue;
                 }
 
+                if (shop && day == Today && shift.Start.Hour >= 15)
+                {
+                    continue; // the evening shift has not come yet
+                }
+
                 var inAt = AtTime(day, shift.Start);
                 if (late.Contains(key))
                 {

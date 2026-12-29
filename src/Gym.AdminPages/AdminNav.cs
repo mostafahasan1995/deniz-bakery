@@ -78,7 +78,7 @@ internal static class AdminNav
     [
         new(Home, ["dashboard"]),
         new(Members, ["members", UnpaidVisitsPage.Id, "plans"]),
-        new(Staff, ["staff", "positions", "schedule", "attendance", "overtime", "leave", AdminDocuments.ContractsId]),
+        new(Staff, ["staff", "positions", "schedule", StaffSignInPage.Id, "attendance", "overtime", "leave", AdminDocuments.ContractsId]),
         new(Finance, ["payroll", "pay-adjustments", "pay-rules", "penalties", "expenses", "profit"]),
         new(Accounting, AdminAccounting.Order),
         new(Cafeteria, ["cafeteria-items"]),

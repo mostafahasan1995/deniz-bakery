@@ -22,6 +22,7 @@ internal static class AdminAccess
         ["staff"] = [PermissionNames.Staff, PermissionNames.StaffDelete],
         ["positions"] = [PermissionNames.Positions, PermissionNames.FinancePay],
         ["schedule"] = [PermissionNames.Schedule],
+        [Pages.StaffSignInPage.Id] = [PermissionNames.StaffAttendance],
         ["attendance"] = [PermissionNames.Attendance],
         ["overtime"] = [PermissionNames.Overtime],
         ["leave"] = [PermissionNames.Leave],

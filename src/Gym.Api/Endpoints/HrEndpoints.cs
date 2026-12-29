@@ -135,7 +135,7 @@ internal static class HrEndpoints
         attendance.MapPost("/kiosk/punch", async (PunchRequest request, HttpContext http, AttendanceService service, LiveUpdates live, CancellationToken ct) =>
         {
             EnsureLocal(http);
-            var result = await service.PunchAsync(request, ct);
+            var result = await service.PunchAsync(request with { StaffId = null }, ct); // without a login only a card, an ID card or a finger
             await AnnounceAsync(result, live);
             return result;
         }).AllowAnonymous();

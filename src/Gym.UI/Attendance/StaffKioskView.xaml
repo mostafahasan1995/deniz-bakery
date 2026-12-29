@@ -55,7 +55,7 @@
                 <TextBlock x:Name="DateLine" Style="{DynamicResource Text.Caption}" FontSize="15" Margin="12,0,0,0" VerticalAlignment="Center"
                            ui:Responsive.CollapseWhenNarrow="True" />
             </StackPanel>
-            <Border x:Name="ReaderChip" CornerRadius="999" Padding="12,6" VerticalAlignment="Center" BorderThickness="1"
+            <Border x:Name="ReaderChip" CornerRadius="14" Padding="12,6" VerticalAlignment="Center" BorderThickness="1"
                     Background="{DynamicResource Brush.Panel2}" BorderBrush="{DynamicResource Brush.Line}">
                 <StackPanel Orientation="Horizontal">
                     <controls:Icon x:Name="ReaderIcon" Data="{x:Static att:KioskIcons.Fingerprint}" Size="18" VerticalAlignment="Center"
@@ -73,7 +73,7 @@
             <Grid.ColumnDefinitions>
                 <ColumnDefinition Width="*" />
                 <ColumnDefinition Width="16" />
-                <ColumnDefinition Width="0.6*" MinWidth="240" MaxWidth="400" />
+                <ColumnDefinition x:Name="SideColumn" Width="0.6*" MinWidth="240" MaxWidth="400" />
             </Grid.ColumnDefinitions>
 
             <!-- The result card (or the waiting state) -->
@@ -279,7 +279,11 @@
                 <ContentControl x:Name="CameraHost" Grid.Row="0" Focusable="False" Visibility="Collapsed"
                                 HorizontalContentAlignment="Stretch" VerticalContentAlignment="Stretch" />
 
-                <Border Grid.Row="2" Style="{DynamicResource Card}" Padding="14,14,14,10">
+                <!-- The Admin app's sign-in page puts its staff cards here, in place of the list. -->
+                <ContentControl x:Name="SideHost" Grid.Row="2" Focusable="False" Visibility="Collapsed"
+                                HorizontalContentAlignment="Stretch" VerticalContentAlignment="Stretch" />
+
+                <Border x:Name="PresentCard" Grid.Row="2" Style="{DynamicResource Card}" Padding="14,14,14,10">
                     <DockPanel>
                         <DockPanel DockPanel.Dock="Top" Margin="6,0,6,10">
                             <Ellipse DockPanel.Dock="Left" Width="10" Height="10" VerticalAlignment="Center" Margin="0,0,10,0"

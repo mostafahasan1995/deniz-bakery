@@ -129,6 +129,27 @@ public partial class StaffKioskView : UserControl
         }
     }
 
+    /// <summary>
+    /// The Admin app's sign-in page: the staff cards in place of the list of who is in now (which they show too). The column
+    /// gets as wide as the result card. Null: the list.
+    /// </summary>
+    public FrameworkElement? SideContent
+    {
+        get => SideHost.Content as FrameworkElement;
+        set
+        {
+            SideHost.Content = value;
+            var has = value is not null;
+            SideHost.Visibility = has ? Visibility.Visible : Visibility.Collapsed;
+            PresentCard.Visibility = has ? Visibility.Collapsed : Visibility.Visible;
+            SideColumn.MaxWidth = has ? double.PositiveInfinity : 400;
+            SideColumn.Width = new GridLength(has ? 1.1 : 0.6, GridUnitType.Star);
+        }
+    }
+
+    /// <summary>The card shows a new answer (a result or a problem): the host reads its own list again.</summary>
+    public event EventHandler? Answered;
+
     /// <summary>Controls in the header before the full screen button (the server PC kiosk: EN / عربي and the theme).</summary>
     public FrameworkElement? HeaderExtra
     {
@@ -269,6 +290,7 @@ public partial class StaffKioskView : UserControl
         ShownPhoto = null;
         Render();
         Announce(KioskCard.For(result, UiLanguage.Current).Sound);
+        Answered?.Invoke(this, EventArgs.Empty);
         PhotoLoading = ShowPhotoAsync(result);
     }
 
@@ -280,6 +302,7 @@ public partial class StaffKioskView : UserControl
         shownProblem = (problem, detail);
         Render();
         Announce(KioskCard.For(problem, detail, UiLanguage.Current).Sound);
+        Answered?.Invoke(this, EventArgs.Empty);
     }
 
     /// <summary>A punch from another desk (live event) or from this one: updates who is in now.</summary>
@@ -421,7 +444,8 @@ public partial class StaffKioskView : UserControl
 
     private void OnWindowPreviewTextInput(object sender, TextCompositionEventArgs e)
     {
-        if (IgnoresKeys() || string.IsNullOrEmpty(e.Text) || (typed.Length == 0 && string.IsNullOrWhiteSpace(e.Text)))
+        // A name or number typed in the host's own field (SideContent) is not a scan; a staff card is still read by its keys.
+        if (IgnoresKeys() || Keyboard.FocusedElement is TextBoxBase || string.IsNullOrEmpty(e.Text) || (typed.Length == 0 && string.IsNullOrWhiteSpace(e.Text)))
         {
             return;
         }

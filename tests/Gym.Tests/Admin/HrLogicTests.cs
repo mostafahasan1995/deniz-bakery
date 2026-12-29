@@ -315,7 +315,7 @@ public sealed class HrLogicTests
         var pages = AdminApp.Definition.Pages;
         var hr = pages.Select((p, i) => (p, i)).Where(x => x.p.Group == AdminNav.Staff).Select(x => x.i).ToList();
 
-        Assert.Equal(new[] { "staff", "positions", "schedule", "attendance", "overtime", "leave", AdminDocuments.ContractsId }, hr.Select(i => pages[i].Id));
+        Assert.Equal(new[] { "staff", "positions", "schedule", "staff-sign-in", "attendance", "overtime", "leave", AdminDocuments.ContractsId }, hr.Select(i => pages[i].Id));
         Assert.Equal(hr.Count, hr[^1] - hr[0] + 1); // one run, so the group header shows once
         Assert.Equal(pages.Count, pages.Select(p => p.Id).Distinct().Count());
         Assert.All(AdminHr.SmokeStates, s => Assert.Contains(pages, p => p.Id == s.PageId));

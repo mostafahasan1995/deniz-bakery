@@ -66,7 +66,7 @@ internal static class StationManagement
     public const string GroupId = "management";
 
     /// <summary>The Admin pages a station never shows (see the class summary).</summary>
-    public static IReadOnlyList<string> LeftOut { get; } = ["members", UnpaidVisitsPage.Id, ResetDataPage.Id];
+    public static IReadOnlyList<string> LeftOut { get; } = ["members", UnpaidVisitsPage.Id, StaffSignInPage.Id, ResetDataPage.Id]; // the Reception app has its own attendance page
 
     /// <summary>إدارة / Management.</summary>
     public static NavGroup Group { get; } = new(GroupId, NetworkText.Management, HrIcons.Briefcase);

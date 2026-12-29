@@ -24,7 +24,7 @@ public enum PunchMethod
     /// <summary>An enrolled fingerprint, matched on the PC.</summary>
     Fingerprint = 2,
 
-    /// <summary>Added by the manager (a correction with a note).</summary>
+    /// <summary>Added by the manager (a correction with a note), or picked by name on the Admin app's sign-in page.</summary>
     Manual = 3,
 }
 

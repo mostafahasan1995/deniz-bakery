@@ -1,0 +1,10 @@
+<!--
+    Sign in staff: the shared attendance kiosk (Gym.UI StaffKioskView: QR card, ID card, finger) with the staff cards beside
+    it, for the shop's one PC. The same server rules as the kiosk window.
+-->
+<shell:PageView x:Class="Gym.Admin.Pages.StaffSignInPage"
+                xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+                xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+                xmlns:shell="clr-namespace:Gym.UI.Shell;assembly=Gym.UI">
+    <ContentControl x:Name="KioskHost" Focusable="False" HorizontalContentAlignment="Stretch" VerticalContentAlignment="Stretch" />
+</shell:PageView>

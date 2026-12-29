@@ -1,5 +1,7 @@
+using Gym.Admin.Logic;
 using Gym.Admin.Pages;
 using Gym.UI;
+using Gym.UI.Attendance;
 using Gym.UI.Shell;
 
 namespace Gym.Admin;
@@ -16,6 +18,7 @@ internal static class AdminHr
         new("staff", UiIcons.Staff, AdminText.Staff, context => new StaffPage(context)),
         new("positions", HrIcons.Briefcase, HrText.Positions, context => new PositionsPage(context)),
         new("schedule", HrIcons.CalendarWeek, HrText.Schedule, context => new SchedulePage(context)),
+        new(StaffSignInPage.Id, UiIcons.Scan, StaffSignInText.Title, context => new StaffSignInPage(context)),
         new("attendance", HrIcons.Fingerprint, HrText.Attendance, context => new AttendancePage(context)),
         new("overtime", HrIcons.ClockPlus, HrText.Overtime, context => new OvertimePage(context)),
         new("leave", HrIcons.Umbrella, HrText.Leave, context => new LeavePage(context)),
@@ -38,6 +41,10 @@ internal static class AdminHr
         new("positions-shift-edit", "positions", view => Open(((PositionsPage)view).EditShiftForSmoke)),
         new("schedule-override", "schedule", view => ((SchedulePage)view).ShowOverrideForSmokeAsync(openDialog: false)),
         new("schedule-override-edit", "schedule", view => ((SchedulePage)view).ShowOverrideForSmokeAsync(openDialog: true)),
+        new("staff-sign-in-in", StaffSignInPage.Id, view => ((StaffSignInPage)view).ShowSampleAsync(KioskSampleState.In)),
+        new("staff-sign-in-out", StaffSignInPage.Id, view => ((StaffSignInPage)view).ShowSampleAsync(KioskSampleState.Out)),
+        new("staff-sign-in-name", StaffSignInPage.Id, view => ((StaffSignInPage)view).TypeForSmokeAsync("سارة")),
+        new("staff-sign-in-camera", StaffSignInPage.Id, view => ((StaffSignInPage)view).ShowCameraForSmokeAsync()),
         new("attendance-issues", "attendance", view => ((AttendancePage)view).ShowIssuesForSmokeAsync()),
         new("attendance-month", "attendance", view => ((AttendancePage)view).ShowMonthForSmokeAsync()),
         new("attendance-corrections", "attendance", view => ((AttendancePage)view).ShowCorrectionsForSmokeAsync()),

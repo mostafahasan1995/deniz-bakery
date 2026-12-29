@@ -67,6 +67,29 @@ public sealed class HrFlowTests(ApiFactory fx) : IClassFixture<ApiFactory>
     }
 
     [Fact]
+    public async Task A_person_picked_by_name_signs_in_with_the_same_rules_but_never_at_the_kiosk_without_a_login()
+    {
+        var admin = await fx.AdminAsync();
+        var (staffId, _) = await NewEmployeeAsync(admin, PositionCodes.Bar, "Tapped", nationalNo: "02020202077");
+        fx.Time.Set(At(11, 19, 7, 1));
+
+        var first = await admin.PunchAsync(new PunchRequest("Admin", StaffId: staffId));
+        fx.Time.Set(At(11, 19, 7, 2));
+        var again = await admin.PunchAsync(new PunchRequest("Admin", StaffId: staffId));
+        fx.Time.Set(At(11, 19, 15, 5));
+        var leaving = await admin.PunchAsync(new PunchRequest("Admin", StaffId: staffId));
+
+        Assert.Equal((PunchOutcome.Recorded, PunchDirection.In, PunchMethod.Manual, false), (first.Outcome, first.Punch!.Direction, first.Punch.Method, first.Punch.IsManual));
+        Assert.Equal((PunchOutcome.SamePunch, first.Punch.Id), (again.Outcome, again.Punch!.Id));
+        Assert.Equal((PunchOutcome.Recorded, PunchDirection.Out), (leaving.Outcome, leaving.Punch!.Direction));
+        Assert.Equal(PunchOutcome.UnknownCard, (await admin.PunchAsync(new PunchRequest("Admin", StaffId: 999_999))).Outcome);
+
+        var refused = await Assert.ThrowsAsync<GymApiException>(() => fx.Anonymous().KioskPunchAsync(new PunchRequest("Admin desk", StaffId: staffId)));
+        Assert.Equal("validation", refused.Code);
+        Assert.Equal(2, (await admin.GetPunchesAsync(new DateOnly(2026, 11, 19), new DateOnly(2026, 11, 19), staffId)).Count);
+    }
+
+    [Fact]
     public async Task The_kiosks_today_list_has_every_punch_of_the_day()
     {
         var admin = await fx.AdminAsync();

@@ -5,10 +5,11 @@ namespace Gym.Contracts;
 
 /// <summary>
 /// A scan at the staff attendance kiosk: give one of the staff card <see cref="Code"/> (<see cref="StaffCardCode"/>),
-/// the <see cref="NationalNo"/> read from the ID card, or the <see cref="FingerprintId"/> the PC matched. A punch
+/// the <see cref="NationalNo"/> read from the ID card, the <see cref="FingerprintId"/> the PC matched, or the <see cref="StaffId"/> picked by
+/// name on the Admin app's sign-in page (signed in only; the login-free kiosk ignores it). A punch
 /// toggles in / out; a second scan within <see cref="HrDefaults.SamePunchWindow"/> is the same punch.
 /// </summary>
-public sealed record PunchRequest(string Station, string? Code = null, string? NationalNo = null, long? FingerprintId = null);
+public sealed record PunchRequest(string Station, string? Code = null, string? NationalNo = null, long? FingerprintId = null, int? StaffId = null);
 
 /// <summary>
 /// One punch. <see cref="Direction"/> is computed (the day's punches alternate in, out). A manual punch (or a moved one)
