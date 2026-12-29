@@ -101,6 +101,10 @@ public sealed partial class SampleGymApi
                 productCosts[product.Id] = Convert(cost, product.PriceCurrency);
             }
 
+            product.WholesalePrice = product.WholesalePrice is { } whole ? Convert(whole, product.PriceCurrency) : null;
+            product.Options = product.Options
+                .Select(o => o with { Price = Convert(o.Price, product.PriceCurrency), WholesalePrice = o.WholesalePrice is { } wholesale ? Convert(wholesale, product.PriceCurrency) : null })
+                .ToList();
             product.PriceCurrency = to;
             productsConverted++;
         }

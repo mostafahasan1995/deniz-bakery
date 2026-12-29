@@ -382,13 +382,14 @@ public sealed partial class SampleGymApi
                 throw Bad("supplier_required", "Choose the supplier.");
             case VoucherPurpose.StaffAdvance when staffId is null:
                 throw Bad("staff_required", "Choose the staff member.");
-            case VoucherPurpose.DebtPayment when staffId is null && personId is null:
+            case VoucherPurpose.DebtPayment or VoucherPurpose.CreditPayback when staffId is null && personId is null:
                 throw Bad("debtor_required", "Choose who pays.");
             case VoucherPurpose.Expense when request.ExpenseCategoryId is null:
                 throw Bad("expense_category_required", "Choose the expense category.");
         }
 
-        var settles = request.Purpose is VoucherPurpose.SupplierPayment or VoucherPurpose.SupplierRefund or VoucherPurpose.StaffAdvance or VoucherPurpose.DebtPayment;
+        var settles = request.Purpose is VoucherPurpose.SupplierPayment or VoucherPurpose.SupplierRefund or VoucherPurpose.StaffAdvance or VoucherPurpose.DebtPayment
+            or VoucherPurpose.CreditPayback;
         var debtCurrency = bill?.Currency ?? sale?.Currency ?? request.SettleCurrency ?? request.Currency;
         var rate = RateOn(day) ?? NewestRate()?.SypPerUsd;
         var settled = settles ? Settled(amount, request.Currency, debtCurrency, rate) : 0;
@@ -427,11 +428,11 @@ public sealed partial class SampleGymApi
         Link(
             Move(box.Id, day, at, type, request.Currency, kind == VoucherKind.Receipt ? amount : -amount, voucher.Reason ?? voucher.PartyName, by),
             m => m with { VoucherId = voucher.Id, Number = voucher.Number, ExpenseId = expenseId });
-        if (request.Purpose is VoucherPurpose.StaffAdvance or VoucherPurpose.DebtPayment)
+        if (request.Purpose is VoucherPurpose.StaffAdvance or VoucherPurpose.DebtPayment or VoucherPurpose.CreditPayback)
         {
             var advance = request.Purpose == VoucherPurpose.StaffAdvance;
             debts.Add(new DebtRow(staffId, personId, new AccountEntryDto(
-                day, at, advance ? AccountEntryKind.Advance : AccountEntryKind.Payment, debtCurrency, advance ? settled : -settled, 0, voucher.Id, voucher.Number, voucher.Reason),
+                day, at, advance ? AccountEntryKind.Advance : AccountEntryKind.Payment, debtCurrency, request.Purpose == VoucherPurpose.DebtPayment ? -settled : settled, 0, voucher.Id, voucher.Number, voucher.Reason),
                 VoucherId: voucher.Id));
         }
 
@@ -477,7 +478,8 @@ public sealed partial class SampleGymApi
     /// <summary>A sale on account: the amount due is what the person owes.</summary>
     private void RecordDebt(ReceiptDto sale) =>
         debts.Add(new DebtRow(sale.DebtorStaffId, sale.DebtorPersonId, new AccountEntryDto(
-            LocalDay(sale.At), sale.At, AccountEntryKind.SaleOnAccount, sale.Currency, sale.PaidAmount, 0, sale.Id, sale.Number, string.Join(", ", sale.Lines.Select(l => l.NameAr)))));
+            LocalDay(sale.At), sale.At, AccountEntryKind.SaleOnAccount, sale.Currency, sale.PaidAmount, 0, sale.Id, sale.Number,
+            ItemsEn: CashLogRules.Items(sale.Lines.Select(l => (l.NameEn, l.NameAr, l.Quantity))).En, ItemsAr: CashLogRules.Items(sale.Lines.Select(l => (l.NameEn, l.NameAr, l.Quantity))).Ar)));
 
     /// <summary>Both currencies as one amount in the input currency.</summary>
     private decimal WorthOf(CurrencyAmounts amounts) =>
