@@ -44,7 +44,7 @@
                     <Setter Property="Padding" Value="40,36" />
                     <Style.Triggers>
                         <Trigger Property="ui:Responsive.IsShort" Value="True">
-                            <Setter Property="Padding" Value="36,20" />
+                            <Setter Property="Padding" Value="36,16" />
                         </Trigger>
                     </Style.Triggers>
                 </Style>
@@ -61,8 +61,8 @@
                                 <Setter Property="Padding" Value="14,10" />
                                 <Style.Triggers>
                                     <Trigger Property="ui:Responsive.IsShort" Value="True">
-                                        <Setter Property="Width" Value="80" />
-                                        <Setter Property="Height" Value="62" />
+                                        <Setter Property="Width" Value="70" />
+                                        <Setter Property="Height" Value="54" />
                                         <Setter Property="Padding" Value="6,4" />
                                     </Trigger>
                                 </Style.Triggers>
@@ -79,7 +79,7 @@
                                 <Setter Property="Margin" Value="0,22,0,0" />
                                 <Style.Triggers>
                                     <Trigger Property="ui:Responsive.IsShort" Value="True">
-                                        <Setter Property="Margin" Value="0,8,0,0" />
+                                        <Setter Property="Margin" Value="0,2,0,0" />
                                     </Trigger>
                                 </Style.Triggers>
                             </Style>

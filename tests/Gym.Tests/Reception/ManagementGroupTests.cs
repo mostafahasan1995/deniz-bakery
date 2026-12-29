@@ -35,7 +35,7 @@ public sealed class ManagementGroupTests
         Assert.All(pages.Take(OwnPages.Length), p => Assert.Null(p.Group));
 
         var management = pages.Skip(OwnPages.Length).ToList();
-        var admin = AdminPages.All.Where(p => p.Id is not ("members" or "unpaid-visits" or "reset-data")).ToList();
+        var admin = AdminPages.All.Where(p => p.Id is not ("members" or "unpaid-visits" or "staff-sign-in" or "reset-data")).ToList();
         Assert.Equal(admin.Select(p => p.Id), management.Select(p => p.Id));
         Assert.Equal(admin.Select(p => p.Label.En), management.Select(p => p.Label.En));
         Assert.Equal(admin.Select(p => p.Label.Ar), management.Select(p => p.Label.Ar));
@@ -116,7 +116,7 @@ public sealed class ManagementGroupTests
 
         Assert.Contains(page, visible);
         Assert.Equal(AdminPages.All.Where(p => AdminAccess.CanOpen(p.Id, Receptionist(permission)) && AdminAccess.PagePermissions.ContainsKey(p.Id)
-                                                   && p.Id is not ("members" or "unpaid-visits")).Select(p => p.Id),
+                                                   && p.Id is not ("members" or "unpaid-visits" or "staff-sign-in")).Select(p => p.Id),
             visible);
     }
 
@@ -134,14 +134,14 @@ public sealed class ManagementGroupTests
         foreach (var name in PermissionCatalog.Names)
         {
             var visible = StationManagement.Visible(PermissionRules.Effective(null, [name], []));
-            if (adminPageNames.Contains(name) && name != PermissionNames.MembersView)
+            if (adminPageNames.Contains(name) && name is not (PermissionNames.MembersView or PermissionNames.StaffAttendance))
             {
                 Assert.NotEmpty(visible);
             }
             else
             {
-                // The app permissions, the Reception and Cafeteria app permissions: their own apps (members.view: the
-                // Reception app's own Members page).
+                // The app permissions, the Reception and Cafeteria app permissions: their own apps (members.view and
+                // staff.attendance: the Reception app's own pages).
                 Assert.Empty(visible);
             }
         }

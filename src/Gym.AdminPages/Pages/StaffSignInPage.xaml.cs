@@ -134,6 +134,7 @@ public partial class StaffSignInPage : PageView
 
         cameraOpen = true;
         kiosk.CameraContent = camera;
+        cards.Compact = true;
         if (Context.IsSample)
         {
             camera.ShowSample();
@@ -157,6 +158,7 @@ public partial class StaffSignInPage : PageView
 
         cameraOpen = false;
         kiosk.CameraContent = null;
+        cards.Compact = false;
         if (!Context.IsSample)
         {
             CameraFeed.Shared.QrCodeFound -= kiosk.OnCameraCode;

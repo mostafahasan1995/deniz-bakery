@@ -54,7 +54,7 @@ public sealed class StaffSignInTests
         Assert.Equal((await api.GetEmployeesAsync(includeInactive: false)).Count, cards.Count);
         Assert.Equal(cards.Select(c => c.State).Order(), cards.Select(c => c.State));
         Assert.Contains(cards, c => c.State == StaffSignInState.In);
-        Assert.All(cards.Where(c => c.State == StaffSignInState.NotYet), c => Assert.Equal("Not yet · 15:00–23:00", c.Detail));
+        Assert.All(cards.Where(c => c.State == StaffSignInState.NotYet), c => Assert.Equal("Not yet · from 15:00", c.Detail));
         Assert.Contains(cards, c => c.State == StaffSignInState.NotYet);
     }
 

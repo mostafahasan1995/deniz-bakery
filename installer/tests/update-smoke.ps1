@@ -466,14 +466,13 @@ try {
 foreach (`$path in '$serverUpdates\job.json', '$serverUpdates\hold', '$serverUpdates\packages\x.txt', '$appDir\Setup\product.json', '$appDir\Updater\Gym.Updater.exe', '$dataRoot\update-settings.json') {
   try { [IO.File]::OpenWrite(`$path).Dispose(); "WRITTEN `$path" } catch { "denied" }
 }
-try { New-Item -ItemType Directory '$dataRoot\update-answers\folder' -ErrorAction Stop | Out-Null; 'WRITTEN folder' } catch { 'denied' }
 schtasks.exe /Create /F /RU SYSTEM /SC ONSTART /TN '$($product.name) Update (Server)' /TR notepad.exe 2>&1 | Out-Null
 "schtasks `$LASTEXITCODE"
 "admin: `$(([Security.Principal.WindowsPrincipal][Security.Principal.WindowsIdentity]::GetCurrent()).IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)) user `$([Security.Principal.WindowsIdentity]::GetCurrent().Name)"
 "@
     Write-Host ($out -split "`n" | ForEach-Object { "    | $($_.Trim())`n" })
     Assert-True ($out -match "admin: False user \S+\\$standardUser") 'the script ran as a standard user'
-    Assert-True ($out -notmatch 'WRITTEN' -and [regex]::Matches($out, 'denied').Count -eq 7) 'every write into the updater''s files is denied'
+    Assert-True ($out -notmatch 'WRITTEN' -and [regex]::Matches($out, 'denied').Count -eq 6) 'every write into the updater''s files is denied'
     Assert-True ($out -match 'schtasks [1-9]' -and -not (Test-UpdateTask 'Server')) 'no SYSTEM task can be made'
 
     # 4. ---------------------------------------------------------------------------------------------------------------
@@ -595,8 +594,9 @@ schtasks.exe /Create /F /RU SYSTEM /SC ONSTART /TN '$($product.name) Update (Ser
 foreach (`$path in '$stationUpdates\job.json', '$stationUpdates\run\x.exe') {
   try { [IO.File]::OpenWrite(`$path).Dispose(); "WRITTEN `$path" } catch { "denied" }
 }
+try { New-Item -ItemType Directory '$dataRoot\update-answers\folder' -ErrorAction Stop | Out-Null; 'WRITTEN folder' } catch { 'denied' }
 "@
-    Assert-True ((Test-Path $stationUpdates) -and $out -notmatch 'WRITTEN' -and [regex]::Matches($out, 'denied').Count -eq 2) 'a standard user cannot write into the station updater''s folder either'
+    Assert-True ((Test-Path $stationUpdates) -and $out -notmatch 'WRITTEN' -and [regex]::Matches($out, 'denied').Count -eq 3) 'a standard user cannot write into the station updater''s folders either'
     Start-Service $product.server.service
     Wait-Until { (Get-RunningVersion) -eq $good } 120 'the server runs again'
     $window = Enter-Cafeteria (Start-Process $cafeteriaExe -PassThru) $adminUser $password 'Water'

@@ -498,21 +498,21 @@
                                         </DataTemplate>
                                     </DataGridTemplateColumn.CellTemplate>
                                 </DataGridTemplateColumn>
-                                <DataGridTemplateColumn Header="{ui:Loc {x:Static pages:DashboardText.Holder}}" Width="1.6*" MinWidth="100">
+                                <DataGridTemplateColumn Header="{ui:Loc {x:Static pages:DashboardText.Holder}}" Width="1.5*" MinWidth="100">
                                     <DataGridTemplateColumn.CellTemplate>
                                         <DataTemplate>
                                             <TextBlock Text="{Binding Holder}" Style="{DynamicResource Text.Body}" FontSize="14" Foreground="{DynamicResource Brush.TextTertiary}" />
                                         </DataTemplate>
                                     </DataGridTemplateColumn.CellTemplate>
                                 </DataGridTemplateColumn>
-                                <DataGridTemplateColumn Header="{ui:Loc {x:Static pages:DashboardText.Dollars}}" Width="1.3*" MinWidth="92">
+                                <DataGridTemplateColumn Header="{ui:Loc {x:Static pages:DashboardText.Dollars}}" Width="1.35*" MinWidth="92">
                                     <DataGridTemplateColumn.CellTemplate>
                                         <DataTemplate>
                                             <TextBlock Text="{Binding Usd}" Style="{DynamicResource Text.Strong}" FontSize="14" />
                                         </DataTemplate>
                                     </DataGridTemplateColumn.CellTemplate>
                                 </DataGridTemplateColumn>
-                                <DataGridTemplateColumn Header="{ui:Loc {x:Static pages:DashboardText.Pounds}}" Width="1.6*" MinWidth="124">
+                                <DataGridTemplateColumn Header="{ui:Loc {x:Static pages:DashboardText.Pounds}}" Width="1.85*" MinWidth="124">
                                     <DataGridTemplateColumn.CellTemplate>
                                         <DataTemplate>
                                             <TextBlock Text="{Binding Syp}" Style="{DynamicResource Text.Strong}" FontSize="14" />

@@ -75,7 +75,7 @@ public sealed partial class SampleGymApi
         // The new staff (no logins), after the 9 of the older sample.
         staff.AddRange(
         [
-            new(10, "نادر سليمان", "0944000010", StaffType.ClubTrainer, true, null, null, false, created, null),
+            new(10, "نادر سليمان", "0944000010", shop ? StaffType.Other : StaffType.ClubTrainer, true, null, null, false, created, null),
             new(11, "ليلى عثمان", "0944000011", StaffType.Other, true, null, null, false, created, null),
             new(12, "محمود الحسين", "0944000012", StaffType.Other, true, null, null, false, created, null),
             new(13, "سمير الخطيب", "0944000013", StaffType.Other, true, null, null, false, created, null),

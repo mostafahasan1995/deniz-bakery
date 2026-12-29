@@ -25,6 +25,12 @@ public partial class StaffSignInCards : UserControl
     /// <summary>The station name sent with each punch.</summary>
     public Func<string> Station { get; set; } = () => "Admin";
 
+    /// <summary>Under the open camera: only the field and the cards, so that cards still fit on a small screen.</summary>
+    public bool Compact
+    {
+        set => TitleRow.Visibility = HintText.Visibility = value ? Visibility.Collapsed : Visibility.Visible;
+    }
+
     public void Load(IReadOnlyList<AttendanceDayDto> today)
     {
         days = today;

@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Windows;
 using Gym.Contracts;
 using Gym.Domain;
@@ -77,7 +78,7 @@ public static class StaffSignInLogic
     {
         StaffSignInState.In => KioskText.Since.Format(language, DateText.Time(day.Punches.OrderBy(p => p.At).Last().At)),
         StaffSignInState.Left => StaffSignInText.LeftAt.Format(language, DateText.Time(day.Punches.OrderBy(p => p.At).Last().At)),
-        StaffSignInState.NotYet when day is { ShiftStart: { } start, ShiftEnd: { } end } => StaffSignInText.NotYetShift.Format(language, KioskFormat.ShiftRange(start, end)),
+        StaffSignInState.NotYet when day.ShiftStart is { } start => StaffSignInText.NotYetShift.Format(language, start.ToString("HH:mm", CultureInfo.InvariantCulture)),
         _ => (day.Leave is not null || day.LeaveTypeId is not null ? StaffSignInText.OnLeave : StaffSignInText.DayOff).For(language),
     };
 }
@@ -96,7 +97,7 @@ public static class StaffSignInText
 
     public static LocalText NotYet { get; } = new("Not signed in yet {0}", "لم يسجّل بعد {0}");
 
-    public static LocalText NotYetShift { get; } = new("Not yet · {0}", "لم يسجّل بعد · {0}");
+    public static LocalText NotYetShift { get; } = new("Not yet · from {0}", "لم يسجّل بعد · من {0}");
 
     public static LocalText LeftAt { get; } = new("Left at {0}", "خرج {0}");
 
