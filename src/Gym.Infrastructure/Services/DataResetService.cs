@@ -42,6 +42,7 @@ public static class DataResetPlan
         // A1, the money and goods records: refunds, debts, cash movements (every box holds 0 again), transfers, the collections
         // of the boxes (A2), expenses and
         // the vouchers they point to, purchase bills, stock documents, the people who bought on account, closed months.
+        new("cake_orders"),
         new("refund_lines"),
         new("refunds"),
         new("debt_movements"),
@@ -106,7 +107,7 @@ public static class DataResetPlan
     public static IReadOnlyList<string> Kept { get; } =
     [
         "staff", "staff_cards", "staff_pay", "staff_permissions", "staff_field_values", "positions", "position_terms",
-        "position_permissions", "work_shifts", "plans", "products", "product_categories", "settings", "exchange_rates",
+        "position_permissions", "work_shifts", "plans", "products", "product_options", "product_categories", "settings", "exchange_rates",
         "currency_changes", "pay_item_types", "pay_rules", "leave_types", "payment_methods", "custom_field_definitions",
         "expense_categories", "document_templates", "document_template_versions", "staff_contracts", "audit_log",
         "sync_meta", "sections", "cash_boxes", "warehouses", "suppliers", "product_costs",

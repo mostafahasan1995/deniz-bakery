@@ -249,7 +249,7 @@ public sealed record SectionProfitReportDto(
 }
 
 /// <summary>One refunded item line: how many, its value (in the refund's currency), and whether the goods were thrown away.</summary>
-public sealed record RefundLineDto(int ProductId, string NameEn, string NameAr, int Quantity, decimal Amount, bool Waste);
+public sealed record RefundLineDto(int ProductId, string NameEn, string NameAr, int Quantity, decimal Amount, bool Waste, long? LineId = null);
 
 /// <summary>
 /// Money given back for a sale or a subscription. <see cref="CashBoxId"/> null and <see cref="OnAccount"/>: the sale was on
@@ -276,7 +276,8 @@ public sealed record RefundDto(
     string? MemberName = null,
     DateOnly? EndedOn = null);
 
-public sealed record RefundSaleLineRequest(int ProductId, int Quantity, bool Waste = false);
+/// <summary><see cref="LineId"/>: the line of the sale (<see cref="ReceiptLineDto.LineId"/>); null: the first lines of the item.</summary>
+public sealed record RefundSaleLineRequest(int ProductId, int Quantity, bool Waste = false, long? LineId = null);
 
 /// <summary>
 /// Refunds a sale: the given lines, or everything not refunded yet when <see cref="Lines"/> is null. The money leaves

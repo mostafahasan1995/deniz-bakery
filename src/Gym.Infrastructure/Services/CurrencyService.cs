@@ -68,10 +68,17 @@ public sealed class CurrencyService(GymDbContext db, GymClock clock)
             plan.PriceCurrency = to;
         }
 
-        var products = await db.Products.Where(p => p.PriceCurrency != to).ToListAsync(ct);
+        var products = await db.Products.Include(p => p.Options).Where(p => p.PriceCurrency != to).ToListAsync(ct);
         foreach (var product in products)
         {
             product.Price = CurrencyRules.ConvertPrice(product.Price, product.PriceCurrency, to, rate, step);
+            product.WholesalePrice = product.WholesalePrice is { } whole ? CurrencyRules.ConvertPrice(whole, product.PriceCurrency, to, rate, step) : null;
+            foreach (var option in product.Options)
+            {
+                option.Price = CurrencyRules.ConvertPrice(option.Price, product.PriceCurrency, to, rate, step);
+                option.WholesalePrice = option.WholesalePrice is { } wholesale ? CurrencyRules.ConvertPrice(wholesale, product.PriceCurrency, to, rate, step) : null;
+            }
+
             product.PriceCurrency = to;
             product.UpdatedAt = now;
         }

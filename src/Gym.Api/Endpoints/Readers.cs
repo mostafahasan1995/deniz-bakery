@@ -16,8 +16,8 @@ internal static class Readers
         PermissionNames.FinanceAdjustments, PermissionNames.Permissions, PermissionNames.Documents, PermissionNames.DocumentsContracts,
         PermissionNames.Dashboard,
 
-        // A1: a staff advance, who holds a box, who gave and received goods.
-        PermissionNames.AccountingVouchers, PermissionNames.AccountingSetup, PermissionNames.AccountingWarehouses,
+        // A1: who holds a box, who gave and received goods. Vouchers take the names from /accounting/colleagues (Deniz: cashiers have them).
+        PermissionNames.AccountingSetup, PermissionNames.AccountingWarehouses,
     ];
 
     /// <summary>The positions list: the Admin app and the pages that show positions (positions, staff, penalties, pay rules, dashboard).</summary>

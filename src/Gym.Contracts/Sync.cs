@@ -128,8 +128,13 @@ public sealed record SyncChangedEvent(long At);
 /// </summary>
 public sealed record PinnedPrice(decimal Price, Currency Currency);
 
-/// <summary>The price of one item of a sale made on a station (see <see cref="PinnedPrice"/>).</summary>
-public sealed record SaleLinePrice(int ProductId, decimal UnitPrice, Currency Currency);
+/// <summary>
+/// The price of one item of a sale made on a station (see <see cref="PinnedPrice"/>). <see cref="Line"/>: the line of the request
+/// it is of (null: every line of the item), with the goods of one count and the text as they were sold: a way of selling may
+/// have changed before the sale reaches the server.
+/// </summary>
+public sealed record SaleLinePrice(
+    int ProductId, decimal UnitPrice, Currency Currency, int? Line = null, decimal? PackQuantity = null, string? OptionName = null);
 
 /// <summary>New member made on a station: the member id and QR code come from the station (the QR works at once).</summary>
 public sealed record MemberCreateOp(Guid MemberId, string QrCode, CreateMemberRequest Member, PinnedPrice? Price = null);

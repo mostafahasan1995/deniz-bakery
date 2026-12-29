@@ -26,6 +26,7 @@ public static class DependencyInjection
             sp.GetRequiredService<IOptions<StorageOptions>>().Value.KeysPath, sp.GetService<ILogger<FingerprintCipher>>()));
 
         services.AddScoped<DatabaseInitializer>();
+        services.AddScoped<CakeOrderService>();
         services.AddScoped<SettingsService>();
         services.AddScoped<ExchangeRateService>();
         services.AddScoped<CurrencyService>();

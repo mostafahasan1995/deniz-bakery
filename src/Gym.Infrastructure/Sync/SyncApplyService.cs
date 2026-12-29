@@ -341,12 +341,16 @@ public sealed class SyncApplyService(GymDbContext db, GymClock clock, PhotoStore
                 await AlertClosedMonthAsync(c, null, ct);
                 var stock = new StockService(db, c.Clock);
                 var receipt = await new SalesService(db, c.Clock, stock, Rates(c.Clock))
-                    .CreateAsync(sale.Sale, c.StaffId, new SaleOptions(c.Op.Offline, sale.LocalNumber, c.Op.Offline ? sale.Prices : null), ct);
+                    .CreateAsync(sale.Sale, c.StaffId, new SaleOptions(
+                        true, sale.LocalNumber, c.Op.Offline ? sale.Prices : null,
+                        c.Op.Offline || await new PermissionService(db, clock).AllowsAsync(c.StaffId, PermissionNames.CafeteriaPrice, ct)), ct);
                 var ids = receipt.Lines.Select(l => l.ProductId).Distinct().ToList();
                 await StockCountService.KeepCountsAsync(db, ct);
+                await AlertNegativeStockAsync(
+                    c, stock, ids, receipt.WarehouseId ?? AccountingIds.CafeteriaWarehouse, ct,
+                    c.Op.Offline ? null : receipt.Lines.GroupBy(l => l.ProductId).ToDictionary(g => g.Key, g => g.Sum(l => l.Quantity * l.PackQuantity)));
                 if (c.Op.Offline)
                 {
-                    await AlertNegativeStockAsync(c, stock, ids, receipt.WarehouseId ?? AccountingIds.CafeteriaWarehouse, ct);
                     await AlertSaleAfterShiftCloseAsync(c, receipt, ct);
                 }
 
@@ -518,10 +522,16 @@ public sealed class SyncApplyService(GymDbContext db, GymClock clock, PhotoStore
     /// <summary>A name inside an alert's <c>key=value;</c> detail.</summary>
     private static string Plain(string name) => name.Replace(';', ',').Replace('=', '-');
 
-    private async Task AlertNegativeStockAsync(OpContext c, StockService stock, IReadOnlyCollection<int> productIds, int warehouseId, CancellationToken ct)
+    /// <summary>
+    /// One alert per item that is below zero now. <paramref name="sold"/> (online): only for the sale that brought it there, so a
+    /// day of selling goods that were not entered yet is one alert per item.
+    /// </summary>
+    private async Task AlertNegativeStockAsync(
+        OpContext c, StockService stock, IReadOnlyCollection<int> productIds, int warehouseId, CancellationToken ct, IReadOnlyDictionary<int, decimal>? sold = null)
     {
         var levels = await stock.CurrentStockAsync(productIds, warehouseId, ct);
-        foreach (var (productId, quantity) in levels.Where(l => l.Value < 0))
+        var entered = await stock.EnteredAsync(productIds, ct); // before its first quantity an item has nothing to be short of
+        foreach (var (productId, quantity) in levels.Where(l => l.Value < 0 && entered.Contains(l.Key) && (sold is null || l.Value + sold.GetValueOrDefault(l.Key) >= 0)))
         {
             var alert = Alert(c, AlertKinds.NegativeStock, null);
             alert.ProductId = productId;

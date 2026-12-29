@@ -20,6 +20,8 @@ internal static class DatabaseStartup
         }
 
         await using var scope = app.Services.CreateAsyncScope();
-        await scope.ServiceProvider.GetRequiredService<DatabaseInitializer>().InitializeAsync();
+        var initializer = scope.ServiceProvider.GetRequiredService<DatabaseInitializer>();
+        initializer.WithBakery = app.Configuration.GetValue("Database:BakeryItems", true);
+        await initializer.InitializeAsync();
     }
 }

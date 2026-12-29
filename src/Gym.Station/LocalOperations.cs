@@ -102,7 +102,7 @@ internal static class LocalOperations
             {
                 var sale = Read<SaleCreateOp>(payload);
                 return await new SalesService(db, clock, new StockService(db, clock), rates)
-                    .CreateAsync(sale.Sale, entry.StaffId, new SaleOptions(entry.Offline, sale.LocalNumber, entry.Offline ? sale.Prices : null), ct);
+                    .CreateAsync(sale.Sale, entry.StaffId, new SaleOptions(true, sale.LocalNumber, entry.Offline ? sale.Prices : null), ct);
             }
 
             case SyncOpKinds.StockIn:

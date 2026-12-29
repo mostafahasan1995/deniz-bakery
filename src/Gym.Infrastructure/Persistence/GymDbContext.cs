@@ -73,6 +73,11 @@ public sealed partial class GymDbContext : DbContext
 
     public DbSet<SaleLine> SaleLines => Set<SaleLine>();
 
+    public DbSet<ProductOption> ProductOptions => Set<ProductOption>();
+
+    /// <summary>Server only.</summary>
+    public DbSet<CakeOrder> CakeOrders => Set<CakeOrder>();
+
     public DbSet<Shift> Shifts => Set<Shift>();
 
     public DbSet<GymSettings> Settings => Set<GymSettings>();

@@ -307,7 +307,7 @@ public sealed class ShiftService(GymDbContext db, GymClock clock, SettingsServic
             .ToListAsync(ct);
         var lines = !hasSales ? [] : await db.SaleLines.AsNoTracking()
             .Where(l => l.Sale!.ShiftId == id && (l.Sale.Shift!.ExpectedUsd == null || l.Sale.At <= l.Sale.Shift.ClosedAt))
-            .Select(l => new ShiftSaleLine(l.Id, l.SaleId, l.ProductId, l.Product!.NameEn, l.Product.NameAr, l.Quantity, l.LineTotal))
+            .Select(l => new ShiftSaleLine(l.Id, l.SaleId, l.ProductId, l.Product!.NameEn, l.Product.NameAr, l.Quantity * l.PackQuantity, l.LineTotal, l.Product.Unit))
             .ToListAsync(ct);
         var row = await db.Shifts.AsNoTracking().SingleAsync(s => s.Id == id, ct);
         var (openedAt, closedAt, end) = (row.OpenedAt, row.ClosedAt, row.ClosedAt ?? now);
@@ -337,7 +337,7 @@ public sealed class ShiftService(GymDbContext db, GymClock clock, SettingsServic
                 return own.Zip(PurchaseMath.LineValues(own.Select(l => l.LineTotal).ToList(), values[g.Key].Value, money.Target), (line, value) => (Line: line, Value: value));
             })
             .GroupBy(l => l.Line.ProductId)
-            .Select(g => new ProductSalesDto(g.Key, g.First().Line.NameEn, g.First().Line.NameAr, g.Sum(l => l.Line.Quantity), g.Sum(l => l.Value)))
+            .Select(g => new ProductSalesDto(g.Key, g.First().Line.NameEn, g.First().Line.NameAr, QuantityRules.Trim(g.Sum(l => l.Line.Goods)), g.Sum(l => l.Value), g.First().Line.Unit))
             .OrderByDescending(p => p.Total).ThenBy(p => p.NameEn)
             .ToList();
 
@@ -417,7 +417,7 @@ public sealed class ShiftService(GymDbContext db, GymClock clock, SettingsServic
         long Id, DateTime At, decimal Total, Currency PriceCurrency, Currency Currency, decimal PaidAmount, decimal? ExchangeRate, int? CashBoxId, bool OnAccount,
         int? PaymentMethodId);
 
-    private sealed record ShiftSaleLine(long Id, long SaleId, int ProductId, string NameEn, string NameAr, int Quantity, decimal LineTotal);
+    private sealed record ShiftSaleLine(long Id, long SaleId, int ProductId, string NameEn, string NameAr, decimal Goods, decimal LineTotal, ProductUnit Unit);
 
     private sealed record ShiftMovement(CashMovementType Type, Currency Currency, decimal Amount, decimal? Rate, DateTime At, long? SaleId, bool Reverses);
 

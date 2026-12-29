@@ -66,6 +66,11 @@ public sealed class DebtService(GymDbContext db, GymClock clock)
                 : throw PersonNotFound(personId!.Value);
         var rows = await db.DebtMovements.AsNoTracking().Where(d => d.StaffId == staffId && d.PersonId == personId).OrderBy(d => d.Id).ToListAsync(ct);
         var payrolls = rows.Where(d => d.PayrollRunId is not null).ToDictionary(d => d.Id, d => d.PayrollRunId);
+        var saleIds = rows.Where(d => d.Kind == AccountEntryKind.SaleOnAccount && d.SaleId is not null).Select(d => d.SaleId!.Value).Distinct().ToList();
+        var items = (await SalesService.SoldLinesAsync(db.SaleLines.Where(l => saleIds.Contains(l.SaleId)), ct))
+            .GroupBy(l => l.SaleId)
+            .ToDictionary(g => g.Key, g => CashLogRules.Items(g.Select(l => (l.Line.NameEn, l.Line.NameAr, l.Line.Quantity))));
+        (string? En, string? Ar) ItemsOf(DebtMovement d) => d.Kind == AccountEntryKind.SaleOnAccount && d.SaleId is { } id ? items.GetValueOrDefault(id) : default;
         var (opening, closing, entries) = AccountStatementRules.Build(
             rows.Select(d => new AccountEntryDto(
                 d.Date, d.At, d.Kind, d.Currency, d.Amount, 0,
@@ -76,7 +81,7 @@ public sealed class DebtService(GymDbContext db, GymClock clock)
                     AccountEntryKind.PayrollDeduction or AccountEntryKind.PayrollCarriedOver => d.PayrollRunId ?? payrolls.GetValueOrDefault(d.ReversesId ?? 0),
                     _ => d.VoucherId,
                 },
-                d.Number, d.Note)),
+                d.Number, d.Note, ItemsOf(d).En, ItemsOf(d).Ar)),
             from, to);
         var debtor = new DebtorDto(
             staffId, personId, name, phone, CurrencyAmounts.Sum(rows.Select(d => (d.Currency, d.Amount))), rows.Count == 0 ? null : rows.Max(d => d.At));
@@ -182,9 +187,10 @@ public sealed class DebtService(GymDbContext db, GymClock clock)
         person.Phone = Guard.Optional(PhoneNumber.Normalize(request.Phone), "Phone", Person.PhoneMaxLength);
         person.Note = Guard.Optional(request.Note, "Note", Person.NoteMaxLength);
         person.IsActive = request.IsActive;
+        person.IsTrader = request.IsTrader ?? person.IsTrader;
     }
 
-    private static PersonDto ToDto(Person p) => new(p.Id, p.Name, p.Phone, p.Note, p.IsActive);
+    private static PersonDto ToDto(Person p) => new(p.Id, p.Name, p.Phone, p.Note, p.IsActive, p.IsTrader);
 
     internal static NotFoundException PersonNotFound(int id) => new("person_not_found", $"Person {id} does not exist.");
 }

@@ -216,6 +216,9 @@ public class Person
     public string? Note { get; set; }
 
     public bool IsActive { get; set; } = true;
+
+    /// <summary>A trader: the wholesale prices apply to what he buys.</summary>
+    public bool IsTrader { get; set; }
 }
 
 /// <summary>
@@ -319,6 +322,9 @@ public class RefundLine
     public int ProductId { get; set; }
 
     public Product? Product { get; set; }
+
+    /// <summary>The line of the sale (null: a refund from before the ways of selling, by item).</summary>
+    public long? SaleLineId { get; set; }
 
     public int Quantity { get; set; }
 

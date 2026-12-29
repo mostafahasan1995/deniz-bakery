@@ -567,9 +567,8 @@ public sealed partial class LocalFirstGymApi : ILocalFirstApi, IAsyncDisposable
         }
 
         var items = request.Lines?.Sum(l => l.Quantity) ?? 0;
-        var ids = request.Lines?.Select(l => l.ProductId).Distinct().ToList() ?? [];
-        var prices = await ReadAsync(
-            db => db.Products.AsNoTracking().Where(p => ids.Contains(p.Id)).Select(p => new SaleLinePrice(p.Id, p.Price, p.PriceCurrency)).ToListAsync(ct), ct);
+        var mayChangePrice = (await LocalAccessAsync(Me.Id, ct)).Allows(PermissionNames.CafeteriaPrice);
+        var prices = await ReadAsync((db, clock) => Sales(db, clock).PricesAsync(request, mayChangePrice, ct), ct);
         var result = await WriteAsync(
             SyncOpKinds.SaleCreate, new SaleCreateOp(request, localNumber, prices),
             string.Create(System.Globalization.CultureInfo.InvariantCulture, $"{localNumber} · {items}"), ct: ct);

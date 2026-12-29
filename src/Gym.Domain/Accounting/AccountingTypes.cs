@@ -53,6 +53,9 @@ public enum VoucherPurpose
     /// <summary>The old "other payment": the same as <see cref="ManagementWithdrawal"/> and shown so; not offered any more.</summary>
     OtherPayment = 4,
 
+    /// <summary>A person's or a staff member's credit paid back to him (a deposit given back): no cost, his account goes up.</summary>
+    CreditPayback = 5,
+
     // Receipts
     DebtPayment = 10,
     SupplierRefund = 11,
