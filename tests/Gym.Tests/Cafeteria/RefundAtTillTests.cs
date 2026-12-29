@@ -91,12 +91,13 @@ public sealed class RefundAtTillTests
     [Fact]
     public async Task The_money_leaves_the_shifts_box_and_shows_in_the_shift()
     {
-        var api = new SampleGymApi(DateOnly.FromDateTime(DateTime.Now));
+        // The sample's shift opens at 08:00: before that hour it is still the shift of the day before.
+        var today = DateOnly.FromDateTime(DateTime.Now.AddHours(-9));
+        var api = new SampleGymApi(today);
         await CafeteriaApp.Definition.SampleSetup!(api);
         await api.LoginAsync(SampleGymApi.UsernameFor(StaffRole.Cashier), SampleGymApi.SamplePassword);
         var shift = (await api.GetCurrentShiftAsync())!;
         var before = await api.GetShiftSummaryAsync(shift.Id);
-        var today = DateOnly.FromDateTime(DateTime.Now);
         var sale = await api.GetSaleAsync((await api.GetSalesAsync(today.AddDays(-7), today)).First(s => !s.IsOnAccount).Id);
         var line = SaleRefunds.Lines(sale, await api.GetSaleRefundsAsync(sale.Id)).First(l => l.Left > 0);
 
