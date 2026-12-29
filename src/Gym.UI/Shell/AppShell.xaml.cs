@@ -50,6 +50,7 @@ public partial class AppShell : UserControl
                 FitTitle();
             }
         };
+        PageHost.SizeChanged += (_, _) => Dispatcher.InvokeAsync(MeasurePageAgain, System.Windows.Threading.DispatcherPriority.Loaded);
         navItems = app.Pages.Select((p, i) => new NavItem(i, p.Icon, p.Group?.Icon)).ToList();
         UpdateNavAccess();
         NavList.ItemsSource = navItems;
@@ -618,10 +619,20 @@ public partial class AppShell : UserControl
         {
             // Luxe motion: the page fades and rises into place (300 ms; nothing with reduced motion).
             Motion.Rise(view, 0, 10, 300);
+        }
+    }
 
-            // The page area is as large as the visible part, which itself depends on the scroll bar: going from a page that fits to
-            // a higher one could leave the bar out. Once the new page is laid out, the scroller looks again.
-            _ = Dispatcher.InvokeAsync(PageScroller.InvalidateMeasure, System.Windows.Threading.DispatcherPriority.Loaded);
+    /// <summary>
+    /// The page area follows the visible size, which itself depends on the scroll bar. In that circle the scroller can miss that
+    /// the page became larger: it keeps the old extent, shows no bar and cuts the page off. Its presenter then measures again
+    /// (measuring only the scroller does not reach the presenter).
+    /// </summary>
+    private void MeasurePageAgain()
+    {
+        if ((PageHost.ActualHeight > PageScroller.ExtentHeight + 0.5 || PageHost.ActualWidth > PageScroller.ExtentWidth + 0.5)
+            && VisualTreeHelper.GetParent(PageHost) is UIElement presenter)
+        {
+            presenter.InvalidateMeasure();
         }
     }
 
