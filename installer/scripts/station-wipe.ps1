@@ -1,9 +1,9 @@
 <#
-    Deletes this PC's station data: "Also delete all gym data" in the Station setup's uninstall dialog, or /WIPEDATA
-    (owner 2026-12-02). Run by the TitanFit Station uninstaller (Windows PowerShell 5.1, elevated) before it removes
+    Deletes this PC's station data: "Also delete all shop data" in the Station setup's uninstall dialog, or /WIPEDATA
+    (owner 2026-12-02). Run by the Deniz Station uninstaller (Windows PowerShell 5.1, elevated) before it removes
     the apps; never by a plain uninstall.
 
-      Deleted: %ProgramData%\TitanFit\local: the encrypted Reception / Cafeteria databases (this PC's copy of the gym
+      Deleted: %ProgramData%\Deniz\local: the encrypted Reception / Cafeteria databases (this PC's copy of the gym
                data, its offline logins and the outbox of changes not sent to the server yet) and their DPAPI key;
                the Station setup's log (logs\vc_redist-x64.log).
       Kept:    station.json (server address, camera, printer, language, theme), so a new Station setup needs no
@@ -20,10 +20,11 @@ param()
 
 $ErrorActionPreference = 'Stop'
 
-$DataRoot = Join-Path ([Environment]::GetFolderPath('CommonApplicationData')) 'TitanFit'
+$DataRoot = Join-Path ([Environment]::GetFolderPath('CommonApplicationData')) 'Deniz'
 $LocalDir = Join-Path $DataRoot 'local'
 $LogDir = Join-Path $DataRoot 'logs'
 $StationLogs = @('vc_redist-x64.log')
+$AppDir = Split-Path -Parent $PSScriptRoot   # {app}: only our own apps are closed, never another product's
 $Apps = @('Gym.Reception.exe', 'Gym.Cafeteria.exe')
 
 function Write-Line([string]$Message) {
@@ -50,13 +51,13 @@ function Remove-PathWithRetry([string]$Path) {
 try {
     Write-Line "=== Wipe: deleting this station's gym data in $DataRoot (station.json is kept) ==="
 
-    $running = @(Get-CimInstance Win32_Process -ErrorAction SilentlyContinue | Where-Object { $Apps -contains $_.Name })
+    $running = @(Get-CimInstance Win32_Process -ErrorAction SilentlyContinue | Where-Object { $Apps -contains $_.Name -and "$($_.ExecutablePath)" -like "$AppDir\*" })
     foreach ($process in $running) {
         Write-Line "Closing $($process.Name) (process $($process.ProcessId)): its database is deleted."
         Invoke-CimMethod -InputObject $process -MethodName Terminate -ErrorAction SilentlyContinue | Out-Null
     }
     $deadline = (Get-Date).AddSeconds(20)
-    while ((@(Get-CimInstance Win32_Process -ErrorAction SilentlyContinue | Where-Object { $Apps -contains $_.Name }).Count -gt 0) -and
+    while ((@(Get-CimInstance Win32_Process -ErrorAction SilentlyContinue | Where-Object { $Apps -contains $_.Name -and "$($_.ExecutablePath)" -like "$AppDir\*" }).Count -gt 0) -and
         (Get-Date) -lt $deadline) { Start-Sleep -Milliseconds 500 }
 
     $deleted = @()

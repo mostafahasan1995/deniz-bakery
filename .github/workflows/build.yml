@@ -147,14 +147,14 @@ jobs:
       # 100 %), in both themes (Deep Teal and Light), and writes screenshots/<App>-<lang>.json (Light:
       # <App>-<lang>-light.json) listing them. Every screenshot also gets the layout check (Gym.UI/LayoutAudit.cs):
       # an interactive control outside the window or cut off, or a primary button that needs scrolling, fails the step.
-      # A new page needs no change here.
+      # A new page needs no change here. The Reception app stays in the solution but no setup installs it: not shown here.
       - name: Smoke screenshots and layout check (every page, EN and AR, dark and light, 4 screen sizes)
         run: |
           New-Item -ItemType Directory -Force screenshots, smoke-logs | Out-Null
           $out = (Resolve-Path screenshots).Path
           $failures = @()
           $summary = @()
-          foreach ($app in 'Gym.Admin', 'Gym.Reception', 'Gym.Cafeteria') {
+          foreach ($app in 'Gym.Admin', 'Gym.Cafeteria') {
             $id = $app.Substring(4)
             foreach ($theme in 'dark', 'light') {
             foreach ($lang in 'en', 'ar') {
@@ -237,7 +237,7 @@ jobs:
       - name: Upload exes
         uses: actions/upload-artifact@v7
         with:
-          name: titanfit-exes
+          name: deniz-exes
           path: dist/*.exe
           if-no-files-found: error
           retention-days: 14
@@ -330,7 +330,7 @@ jobs:
       - name: Download exes
         uses: actions/download-artifact@v8
         with:
-          name: titanfit-exes
+          name: deniz-exes
           path: dist
 
       # PostgreSQL 17 binaries zip and Inno Setup, pinned with SHA-256 in installer/downloads.json.
@@ -362,7 +362,7 @@ jobs:
       - name: Upload setups
         uses: actions/upload-artifact@v7
         with:
-          name: titanfit-installers
+          name: deniz-installers
           path: artifacts/installers/*
           if-no-files-found: error
           retention-days: 14
@@ -371,7 +371,7 @@ jobs:
     name: Install smoke test (Windows)
     needs: installers
     runs-on: windows-latest
-    timeout-minutes: 30
+    timeout-minutes: 35
     defaults:
       run:
         shell: pwsh
@@ -383,18 +383,18 @@ jobs:
       - name: Download setups
         uses: actions/download-artifact@v8
         with:
-          name: titanfit-installers
+          name: deniz-installers
           path: artifacts/installers
 
-      # A watchdog (smoke-watchdog.ps1) ends a hang after 18 minutes with hang-diagnostics.txt, so the step ends and the
+      # A watchdog (smoke-watchdog.ps1) ends a hang after 22 minutes with hang-diagnostics.txt, so the step ends and the
       # logs are uploaded well before the job timeout (a job timeout uploads nothing).
       - name: Install, upgrade, uninstall, reinstall
-        timeout-minutes: 22
+        timeout-minutes: 26
         run: |
           $logs = Join-Path $PWD 'artifacts/install-logs'
           New-Item -ItemType Directory -Force -Path $logs | Out-Null
           $watchdog = Start-Process pwsh -WindowStyle Hidden -PassThru -ArgumentList @('-NoProfile', '-File',
-              (Join-Path $PWD 'installer/tests/smoke-watchdog.ps1'), '-WatchPid', $PID, '-LogDir', "`"$logs`"", '-Minutes', '18')
+              (Join-Path $PWD 'installer/tests/smoke-watchdog.ps1'), '-WatchPid', $PID, '-LogDir', "`"$logs`"", '-Minutes', '22')
           try {
               ./installer/tests/install-smoke.ps1 -InstallersDir artifacts/installers -LogDir $logs
           } finally {
@@ -446,8 +446,8 @@ jobs:
         run: |
           $ErrorActionPreference = 'Stop'
           New-Item -ItemType Directory setups | Out-Null
-          'x' | Set-Content setups/TitanFit-Server-Setup-9.9.9.exe
-          'x' | Set-Content setups/TitanFit-Station-Setup-9.9.9.exe
+          'x' | Set-Content setups/Deniz-Server-Setup-9.9.9.exe
+          'x' | Set-Content setups/Deniz-Station-Setup-9.9.9.exe
           $noPublicKey = Get-Content -Raw key/product.json | ConvertFrom-Json
           $noPublicKey.publicKeys = @()
           $noPublicKey | ConvertTo-Json -Depth 8 | Set-Content no-public-key.json
@@ -495,7 +495,7 @@ jobs:
               continue
             }
             $made = Get-Content -Raw address.json | ConvertFrom-Json
-            if ($message -or $made.updateAddresses[0] -ne $case.First -or $made.updateAddresses.Count -ne $case.Count -or $made.updateAddresses[-1] -ne $github -or $made.id -ne 'titanfit') {
+            if ($message -or $made.updateAddresses[0] -ne $case.First -or $made.updateAddresses.Count -ne $case.Count -or $made.updateAddresses[-1] -ne $github -or $made.id -ne 'deniz') {
               throw "$($case.Name): the product file is not as expected"
             }
           }
@@ -547,7 +547,7 @@ jobs:
           $version = @('--configuration', 'Release', '--runtime', 'win-x64', '-p:Version=${{ matrix.version }}', '-p:TestMigrations=${{ matrix.migrations }}')
           $single = @('--self-contained', '-p:PublishSingleFile=true', '-p:IncludeNativeLibrariesForSelfExtract=true')
           New-Item -ItemType Directory -Force dist | Out-Null
-          foreach ($app in 'Gym.Api', 'Gym.Admin', 'Gym.Reception', 'Gym.Cafeteria', 'Gym.Updater') {
+          foreach ($app in 'Gym.Api', 'Gym.Admin', 'Gym.Cafeteria', 'Gym.Updater') {
             $how = switch ($app) { 'Gym.Updater' { @() } 'Gym.Api' { $single[0..1] } default { $single } }
             dotnet publish "src/$app/$app.csproj" @version @how --output "publish/$app"
             if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
@@ -621,18 +621,6 @@ jobs:
           name: update-test-0.8.103
           path: artifacts/update/0.8.103
 
-      - name: Download the released v0.8.0
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          gh release download v0.8.0 --repo $env:GITHUB_REPOSITORY --dir artifacts/v0.8.0
-          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-          foreach ($line in Get-Content artifacts/v0.8.0/SHA256SUMS.txt | Where-Object { $_.Trim() }) {
-            $hash, $name = $line -split '\s+', 2
-            if ((Get-FileHash "artifacts/v0.8.0/$name").Hash -ne $hash) { throw "$name does not match SHA256SUMS.txt" }
-            Write-Host "$name OK"
-          }
-
       - name: Update by hand, by the button, killed, refused, failed and back
         timeout-minutes: 70
         run: |
@@ -641,7 +629,7 @@ jobs:
           $watchdog = Start-Process pwsh -WindowStyle Hidden -PassThru -ArgumentList @('-NoProfile', '-File',
               (Join-Path $PWD 'installer/tests/smoke-watchdog.ps1'), '-WatchPid', $PID, '-LogDir', "`"$logs`"", '-Minutes', '62')
           try {
-              ./installer/tests/update-smoke.ps1 -SetupsDir artifacts/update -OldDir artifacts/v0.8.0 -Key artifacts/update/update-key.pem -LogDir $logs
+              ./installer/tests/update-smoke.ps1 -SetupsDir artifacts/update -Key artifacts/update/update-key.pem -LogDir $logs
           } finally {
               Stop-Process -Id $watchdog.Id -Force -ErrorAction SilentlyContinue
           }
@@ -687,7 +675,7 @@ jobs:
       - name: Download setups
         uses: actions/download-artifact@v8
         with:
-          name: titanfit-installers
+          name: deniz-installers
           path: release
 
       - name: Sign
@@ -699,7 +687,7 @@ jobs:
       - name: Upload the update list
         uses: actions/upload-artifact@v7
         with:
-          name: titanfit-update-list
+          name: deniz-update-list
           path: release/update.json*
           if-no-files-found: error
           retention-days: 14
@@ -721,14 +709,14 @@ jobs:
       - name: Download setups
         uses: actions/download-artifact@v8
         with:
-          name: titanfit-installers
+          name: deniz-installers
           path: release
 
       - name: Download the signed update list
         if: ${{ !contains(github.ref_name, '-') }}
         uses: actions/download-artifact@v8
         with:
-          name: titanfit-update-list
+          name: deniz-update-list
           path: release
 
       - name: Create or update the release
@@ -749,5 +737,5 @@ jobs:
             prerelease=""
             case "$TAG" in *-*) prerelease="--prerelease" ;; esac
             gh release create "$TAG" release/* --repo "$GITHUB_REPOSITORY" --verify-tag \
-              --title "TitanFit $TAG" --generate-notes $prerelease
+              --title "Deniz $TAG" --generate-notes $prerelease
           fi

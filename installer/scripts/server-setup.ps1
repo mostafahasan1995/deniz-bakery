@@ -1,30 +1,30 @@
 <#
-    TitanFit server setup tasks. Run by TitanFit-Server-Setup.exe (Windows PowerShell 5.1, elevated).
+    Deniz server setup tasks. Run by Deniz-Server-Setup.exe (Windows PowerShell 5.1, elevated).
 
-      -Action stop       Stops the TitanFit services before the files are replaced (upgrade).
-      -Action install    First install: creates the PostgreSQL 17 cluster (port 5433, localhost only), the
-                         "titanfit" role and database with random passwords, and server.json.
-                         Every run: registers both services, the firewall rules (TCP 5080, UDP 5081 discovery), the
+      -Action stop       Stops the Deniz services before the files are replaced (upgrade).
+      -Action install    First install: creates the PostgreSQL 17 cluster (port 5434, localhost only), the
+                         "deniz" role and database with random passwords, and server.json.
+                         Every run: registers both services, the firewall rules (TCP 5090, UDP 5091 discovery), the
                          server id in server.json (once), starts them and waits for /health.
                          An existing database and server.json are kept as they are.
                          -NoStart: everything but starting the server (the updater puts an old version back and restores
                          the database before the server may run; docs/PLAN.md "One-press update").
-      -Action uninstall  Removes the services and the firewall rule. KEEPS %ProgramData%\TitanFit (database, photos,
+      -Action uninstall  Removes the services and the firewall rule. KEEPS %ProgramData%\Deniz (database, photos,
                          settings): by default an uninstall never deletes gym data.
       -Action uninstall -WipeData
-                         "Also delete all gym data" (owner 2026-12-02; the uninstall dialog, or /WIPEDATA): once both
-                         services are gone, also deletes everything the server owns in %ProgramData%\TitanFit: pgdata,
+                         "Also delete all shop data" (owner 2026-12-02; the uninstall dialog, or /WIPEDATA): once both
+                         services are gone, also deletes everything the server owns in %ProgramData%\Deniz: pgdata,
                          photos, keys, server.json, database-admin.json, backup-settings.json, backup-state.json,
                          update-settings.json and
                          the server's logs (server-setup, backup, restore, rate-reminder-*). KEEPS the backups folder,
-                         a backup folder chosen elsewhere, and what the Station setup owns on a PC with both
-                         (station.json, local\, its log). The next Server setup is then a first install.
+                         a backup folder chosen elsewhere, station.json, and what the Station setup owns on a PC
+                         with both (local\, its log); without it the Cashier's local\ is deleted too. The next Server setup is then a first install.
     Every action also stops a running exchange rate reminder (Gym.Admin.exe --rate-reminder) so its file can be
-    replaced or removed; install without -AdminApp removes its logon start (HKLM Run value TitanFitRateReminder).
+    replaced or removed; install without -AdminApp removes its logon start (HKLM Run value DenizRateReminder).
 
     Exit code 0 = done, 1 = failed (uninstall: a service could not be removed; with -WipeData nothing was deleted then),
     3 = uninstalled, but some of the data could not be deleted (listed). The log is
-    %ProgramData%\TitanFit\logs\server-setup.log (deleted too by -WipeData; its lines are also on the output, which the
+    %ProgramData%\Deniz\logs\server-setup.log (deleted too by -WipeData; its lines are also on the output, which the
     setup copies into its own log). No password is ever written to the log or passed on a command line.
 #>
 [CmdletBinding()]
@@ -33,11 +33,14 @@ param(
     [ValidateSet('stop', 'install', 'uninstall')]
     [string]$Action,
 
-    # Install folder (Program Files\TitanFit). Default: the parent of this script's folder ({app}\Setup).
+    # Install folder (Program Files\Deniz). Default: the parent of this script's folder ({app}\Setup).
     [string]$AppDir = '',
 
-    # Also write station.json (http://localhost:5080) for the Admin app on this PC, if there is none yet.
+    # Also write station.json (http://localhost:5090) for the Admin app on this PC, if there is none yet.
     [switch]$AdminApp,
+
+    # The same for the Cashier app on this PC (Gym.Cafeteria.exe), with its folder for the encrypted database (local\).
+    [switch]$CashierApp,
 
     # With -Action install: do not start the server (see above).
     [switch]$NoStart,
@@ -55,25 +58,26 @@ if (-not [Environment]::Is64BitProcess -and [Environment]::Is64BitOperatingSyste
     $forward = @('-NoLogo', '-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass', '-File', $PSCommandPath,
         '-Action', $Action, '-AppDir', $AppDir)
     if ($AdminApp) { $forward += '-AdminApp' }
+    if ($CashierApp) { $forward += '-CashierApp' }
     if ($NoStart) { $forward += '-NoStart' }
     if ($WipeData) { $forward += '-WipeData' }
     & $native @forward
     exit $LASTEXITCODE
 }
 
-$ApiService = 'TitanFitServer'
-$ApiDisplayName = 'TitanFit Server'
-$DbService = 'TitanFitDatabase'
-$DbDisplayName = 'TitanFit Database (PostgreSQL 17)'
-$ApiPort = 5080
-$DbPort = 5433
+$ApiService = 'DenizServer'
+$ApiDisplayName = 'Deniz Server'
+$DbService = 'DenizDatabase'
+$DbDisplayName = 'Deniz Database (PostgreSQL 17)'
+$ApiPort = 5090
+$DbPort = 5434
 $PgMajor = '17'
-$FirewallRule = 'TitanFit-Server-TCP-5080'
-$DiscoveryPort = 5081
-$DiscoveryRule = 'TitanFit-Server-UDP-5081'   # H2: LAN discovery (the stations find the server by its id)
+$FirewallRule = 'Deniz-Server-TCP-5090'
+$DiscoveryPort = 5091
+$DiscoveryRule = 'Deniz-Server-UDP-5091'   # H2: LAN discovery (the stations find the server by its id)
 $EventSource = 'Gym.Api'   # the server's warnings and errors go to the Application event log under this source
 
-$DataRoot = Join-Path ([Environment]::GetFolderPath('CommonApplicationData')) 'TitanFit'
+$DataRoot = Join-Path ([Environment]::GetFolderPath('CommonApplicationData')) 'Deniz'
 $PgData = Join-Path $DataRoot 'pgdata'
 $ServerConfig = Join-Path $DataRoot 'server.json'
 $DbAdminConfig = Join-Path $DataRoot 'database-admin.json'
@@ -197,7 +201,7 @@ function Write-RecentServiceEvents {
     try {
         $since = (Get-Date).AddMinutes(-10)
         $events = Get-WinEvent -FilterHashtable @{ LogName = 'Application'; StartTime = $since } -ErrorAction SilentlyContinue |
-            Where-Object { $_.ProviderName -match 'PostgreSQL|pg_ctl|TitanFit|Gym\.Api|\.NET Runtime|Application Error' } |
+            Where-Object { $_.ProviderName -match 'PostgreSQL|pg_ctl|Deniz|Gym\.Api|\.NET Runtime|Application Error' } |
             Select-Object -First 15
         foreach ($e in @($events)) { Write-Log ("  event {0} {1}: {2}" -f $e.TimeCreated, $e.ProviderName, ($e.Message -replace '\s+', ' ')) }
         $events = Get-WinEvent -FilterHashtable @{ LogName = 'System'; ProviderName = 'Service Control Manager'; StartTime = $since } -ErrorAction SilentlyContinue |
@@ -265,7 +269,7 @@ function Initialize-Cluster {
         "*${SidSystem}:(OI)(CI)F", "*${SidAdmins}:(OI)(CI)F", "*${SidNetworkService}:(OI)(CI)F", "*${me}:(OI)(CI)F")
 
     $superPassword = New-Secret 32
-    $passwordFile = Join-Path ([System.IO.Path]::GetTempPath()) ('titanfit-' + [guid]::NewGuid().ToString('N') + '.tmp')
+    $passwordFile = Join-Path ([System.IO.Path]::GetTempPath()) ('deniz-' + [guid]::NewGuid().ToString('N') + '.tmp')
     try {
         [System.IO.File]::WriteAllText($passwordFile, $superPassword, $Utf8NoBom)
         # UTF-8 with the built-in C.UTF-8 locale: stable sorting that does not depend on the Windows version.
@@ -278,7 +282,7 @@ function Initialize-Cluster {
 
     $settings = @(
         '',
-        '# --- TitanFit (written by the server setup; later lines win) ---',
+        '# --- Deniz (written by the server setup; later lines win) ---',
         "listen_addresses = 'localhost'",
         "port = $DbPort",
         'logging_collector = on',
@@ -291,7 +295,7 @@ function Initialize-Cluster {
     Add-Content -LiteralPath (Join-Path $PgData 'postgresql.conf') -Value $settings -Encoding ASCII
 
     $admin = [ordered]@{
-        note     = 'PostgreSQL superuser of the TitanFit database server. Keep this file; it is needed for repairs and upgrades.'
+        note     = 'PostgreSQL superuser of the Deniz database server. Keep this file; it is needed for repairs and upgrades.'
         host     = 'localhost'
         port     = $DbPort
         username = 'postgres'
@@ -312,7 +316,7 @@ function Register-DatabaseService {
         Write-Log "Service $DbService already exists."
     }
     Set-Service -Name $DbService -DisplayName $DbDisplayName -StartupType Automatic `
-        -Description "PostgreSQL $PgMajor for TitanFit (localhost:$DbPort only). Data: $PgData"
+        -Description "PostgreSQL $PgMajor for Deniz (localhost:$DbPort only). Data: $PgData"
     Invoke-Native sc.exe @('failure', $DbService, 'reset=', '86400', 'actions=', 'restart/5000/restart/15000/restart/60000') -Quiet
 }
 
@@ -337,7 +341,7 @@ function Invoke-Psql([string]$Password, [string]$Sql, [switch]$Quiet) {
     }
 }
 
-# Makes sure the "titanfit" role and database exist and server.json holds a working connection string.
+# Makes sure the "deniz" role and database exist and server.json holds a working connection string.
 function Initialize-AppDatabase([string]$NewSuperPassword) {
     $existing = Read-JsonFile $ServerConfig
     $hasConnection = $false
@@ -356,19 +360,19 @@ function Initialize-AppDatabase([string]$NewSuperPassword) {
         throw "The database exists but $ServerConfig and $DbAdminConfig are missing, so the setup cannot log in to it. Restore one of them from a backup."
     }
 
-    Write-Log 'Creating the titanfit role and database (if missing).'
+    Write-Log 'Creating the deniz role and database (if missing).'
     Invoke-Psql $superPassword @'
 DO $$ BEGIN
-  IF NOT EXISTS (SELECT FROM pg_roles WHERE rolname = 'titanfit') THEN CREATE ROLE titanfit LOGIN; END IF;
+  IF NOT EXISTS (SELECT FROM pg_roles WHERE rolname = 'deniz') THEN CREATE ROLE deniz LOGIN; END IF;
 END $$;
-SELECT 'CREATE DATABASE titanfit OWNER titanfit' WHERE NOT EXISTS (SELECT FROM pg_database WHERE datname = 'titanfit')\gexec
+SELECT 'CREATE DATABASE deniz OWNER deniz' WHERE NOT EXISTS (SELECT FROM pg_database WHERE datname = 'deniz')\gexec
 '@
     $appPassword = New-Secret 32
-    Write-Log 'Setting a new random password for the titanfit role.'
-    Invoke-Psql $superPassword "ALTER ROLE titanfit WITH LOGIN PASSWORD '$appPassword';" -Quiet
+    Write-Log 'Setting a new random password for the deniz role.'
+    Invoke-Psql $superPassword "ALTER ROLE deniz WITH LOGIN PASSWORD '$appPassword';" -Quiet
 
     $config = [ordered]@{
-        ConnectionStrings = [ordered]@{ Gym = "Host=localhost;Port=$DbPort;Database=titanfit;Username=titanfit;Password=$appPassword" }
+        ConnectionStrings = [ordered]@{ Gym = "Host=localhost;Port=$DbPort;Database=deniz;Username=deniz;Password=$appPassword" }
         Database          = [ordered]@{ MigrateOnStartup = $true }
         Storage           = [ordered]@{ DataPath = $DataRoot }
     }
@@ -412,7 +416,7 @@ function Register-EventSource {
 
 function Register-ApiService {
     $binPath = '"' + $ApiExe + '"'
-    $description = "TITANFIT gym server: API and live updates on port $ApiPort. Settings: $ServerConfig"
+    $description = "Deniz shop server: API and live updates on port $ApiPort. Settings: $ServerConfig"
     $service = Get-ServiceOrNull $ApiService
     if ($null -eq $service) {
         Write-Log "Registering service $ApiService"
@@ -430,13 +434,13 @@ function Register-ApiService {
 
 function Set-FirewallRule {
     Remove-NetFirewallRule -Name $FirewallRule -ErrorAction SilentlyContinue
-    New-NetFirewallRule -Name $FirewallRule -DisplayName "TitanFit Server (TCP $ApiPort, local network)" -Group 'TitanFit' `
-        -Description 'Lets the TitanFit stations on the same local network reach the server.' `
+    New-NetFirewallRule -Name $FirewallRule -DisplayName "Deniz Server (TCP $ApiPort, local network)" -Group 'Deniz' `
+        -Description 'Lets the Deniz stations on the same local network reach the server.' `
         -Direction Inbound -Action Allow -Protocol TCP -LocalPort $ApiPort -RemoteAddress LocalSubnet -Profile Domain, Private | Out-Null
     Write-Log "Firewall rule ${FirewallRule}: inbound TCP $ApiPort, local subnet only, Private and Domain networks."
     Remove-NetFirewallRule -Name $DiscoveryRule -ErrorAction SilentlyContinue
-    New-NetFirewallRule -Name $DiscoveryRule -DisplayName "TitanFit Server discovery (UDP $DiscoveryPort, local network)" -Group 'TitanFit' `
-        -Description 'Lets the TitanFit stations on the same local network find the server.' `
+    New-NetFirewallRule -Name $DiscoveryRule -DisplayName "Deniz Server discovery (UDP $DiscoveryPort, local network)" -Group 'Deniz' `
+        -Description 'Lets the Deniz stations on the same local network find the server.' `
         -Direction Inbound -Action Allow -Protocol UDP -LocalPort $DiscoveryPort -RemoteAddress LocalSubnet -Profile Domain, Private | Out-Null
     Write-Log "Firewall rule ${DiscoveryRule}: inbound UDP $DiscoveryPort, local subnet only, Private and Domain networks."
 }
@@ -465,7 +469,7 @@ function Wait-ForHealth {
 }
 
 $ReminderRunKey = 'HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Run'
-$ReminderRunValue = 'TitanFitRateReminder'
+$ReminderRunValue = 'DenizRateReminder'
 
 # The daily exchange rate reminder runs in each logged-on user's session: stop it before its exe is replaced or removed.
 function Stop-RateReminders {
@@ -484,9 +488,9 @@ function Remove-RateReminderStart {
     }
 }
 
-function Write-AdminStationConfig {
+function Write-LocalStationConfig {
     $script = Join-Path $PSScriptRoot 'station-config.ps1'
-    & $script -ServerUrl "http://localhost:$ApiPort" -OnlyIfMissing
+    & $script -ServerUrl "http://localhost:$ApiPort" -OnlyIfMissing -LocalFolder:$CashierApp
     if ($LASTEXITCODE -ne 0) { throw "station-config.ps1 failed with exit code $LASTEXITCODE" }
 }
 
@@ -514,7 +518,8 @@ function Invoke-Install {
     Register-EventSource
     Register-ApiService
     Set-FirewallRule
-    if ($AdminApp) { Write-AdminStationConfig } else { Remove-RateReminderStart }
+    if ($AdminApp -or $CashierApp) { Write-LocalStationConfig }
+    if (-not $AdminApp) { Remove-RateReminderStart }
     if ($NoStart) {
         Write-Log 'The server is not started (-NoStart): the updater does it.'
     } else {
@@ -548,12 +553,12 @@ function Test-PathInside([string]$Inner, [string]$Outer) {
     return $a.StartsWith($b, [StringComparison]::OrdinalIgnoreCase)
 }
 
-# "Also delete all gym data": everything the server owns in the data folder, once its services are gone. Kept: the
+# "Also delete all shop data": everything the server owns in the data folder, once its services are gone. Kept: the
 # backups folder, a backup folder chosen on the Backups page (never touched, even when it lies inside a folder that is
-# deleted), and the Station setup's files on a PC with both (station.json, local\, logs\vc_redist-x64.log).
+# deleted), station.json, and the Station setup's files on a PC with both (local\, logs\vc_redist-x64.log).
 # Returns $true when everything was deleted.
 function Remove-ServerData {
-    Write-Log "=== Wipe: deleting the gym data of this server in $DataRoot (the backups are kept) ==="
+    Write-Log "=== Wipe: deleting the shop data of this server in $DataRoot (the backups are kept) ==="
     $chosenBackupFolder = $null
     $backupSettings = Read-JsonFile (Join-Path $DataRoot 'backup-settings.json')
     if ($null -ne $backupSettings -and $backupSettings.folder) {
@@ -582,6 +587,17 @@ function Remove-ServerData {
     $notDeleted = @()
     $targets = @('pgdata', 'photos', 'keys', 'server.json', 'database-admin.json', 'backup-settings.json', 'backup-state.json',
         'update-settings.json', 'update-settings.damaged.json')
+    # One PC: without the Station setup here (it brings station-wipe.ps1) the Cashier came with this setup, and its copy
+    # of the shop data (local\) goes too. The Cashier is closed first: it has that database open.
+    if (-not (Test-Path -LiteralPath (Join-Path $PSScriptRoot 'station-wipe.ps1'))) {
+        $cashierExe = Join-Path $AppDir 'Cafeteria\Gym.Cafeteria.exe'
+        foreach ($process in @(Get-CimInstance Win32_Process -Filter "Name = 'Gym.Cafeteria.exe'" -ErrorAction SilentlyContinue |
+                    Where-Object { $_.ExecutablePath -eq $cashierExe })) {
+            Write-Log "Closing the Cashier (process $($process.ProcessId)): its copy of the data is deleted."
+            Invoke-CimMethod -InputObject $process -MethodName Terminate -ErrorAction SilentlyContinue | Out-Null
+        }
+        $targets += 'local'
+    }
     foreach ($name in $targets) {
         $path = Join-Path $DataRoot $name
         if (-not (Test-Path -LiteralPath $path)) { continue }
@@ -623,7 +639,7 @@ function Remove-ServerData {
 
 function Invoke-Uninstall {
     if ($WipeData) {
-        Write-Log '=== Uninstall: removing the services and the firewall rule; then the gym data is deleted (backups kept) ==='
+        Write-Log '=== Uninstall: removing the services and the firewall rule; then the shop data is deleted (backups kept) ==='
     } else {
         Write-Log '=== Uninstall: removing the services and the firewall rule; the data in this folder is kept ==='
     }
@@ -658,7 +674,7 @@ function Invoke-Uninstall {
     $deadline = (Get-Date).AddSeconds(30)
     while (((Get-ServiceOrNull $ApiService) -or (Get-ServiceOrNull $DbService)) -and (Get-Date) -lt $deadline) { Start-Sleep -Seconds 1 }
     if ((Get-ServiceOrNull $ApiService) -or (Get-ServiceOrNull $DbService)) {
-        Write-Log "ERROR: a TitanFit service is still there, so the gym data was NOT deleted. Kept: $DataRoot"
+        Write-Log "ERROR: a Deniz service is still there, so the shop data was NOT deleted. Kept: $DataRoot"
         exit 1
     }
     $wiped = Remove-ServerData
@@ -669,7 +685,7 @@ function Invoke-Uninstall {
 try {
     switch ($Action) {
         'stop' {
-            Write-Log '=== Stopping the TitanFit services before the update ==='
+            Write-Log '=== Stopping the Deniz services before the update ==='
             Stop-RateReminders
             Stop-ServiceIfRunning $ApiService
             Stop-ServiceIfRunning $DbService

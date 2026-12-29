@@ -1,5 +1,5 @@
 <#
-    Builds TitanFit-Server-Setup-<version>.exe and TitanFit-Station-Setup-<version>.exe.
+    Builds Deniz-Server-Setup-<version>.exe and Deniz-Station-Setup-<version>.exe.
     Runs in CI on windows-latest (pwsh), from the repository root:
 
       ./installer/build-installers.ps1 -ExesDir dist -OutDir artifacts/installers [-Tag v0.2.0]
@@ -9,7 +9,7 @@
       checked by SHA-256. Downloads are kept in -DownloadDir (cached by the workflow).
     - The PostgreSQL payload keeps bin, lib and share (no pgAdmin, StackBuilder, docs or headers) and gets the
       Visual C++ runtime DLLs from the runner's Visual Studio redist folder (app-local), so no VC++ install is needed.
-    - The Station setup bundles Microsoft's vc_redist.x64.exe (for OpenCV, the Reception camera), downloaded from the
+    - The Station setup bundles Microsoft's vc_redist.x64.exe (for OpenCV, the camera), downloaded from the
       permalink in downloads.json into -VCRedistDir (cached by the workflow). Microsoft publishes no stable hash for it,
       so it is accepted only with a valid Authenticode signature by Microsoft Corporation and an x64 14.x version.
     - installer/product.json (docs/PLAN.md "One-press update") is what the updater knows about the product; -ProductFile
@@ -189,9 +189,9 @@ Write-Step 'Payload'
 $payload = Join-Path $WorkDir 'payload'
 if (Test-Path $payload) { Remove-Item $payload -Recurse -Force }
 New-Item -ItemType Directory -Path $payload | Out-Null
-foreach ($app in 'Gym.Api', 'Gym.Admin', 'Gym.Reception', 'Gym.Cafeteria', 'Gym.Updater') {
+foreach ($app in 'Gym.Api', 'Gym.Admin', 'Gym.Cafeteria', 'Gym.Updater') {
     $exe = Join-Path $ExesDir "$app.exe"
-    if (-not (Test-Path $exe)) { throw "Missing $exe (from the titanfit-exes artifact)" }
+    if (-not (Test-Path $exe)) { throw "Missing $exe (from the deniz-exes artifact)" }
     Copy-Item $exe $payload
 }
 Copy-Item $payloadProduct (Join-Path $payload 'product.json')
@@ -225,7 +225,7 @@ if ($LASTEXITCODE -ne 0) { throw 'postgres.exe --version failed' }
 $pgFiles = Get-ChildItem $pg -Recurse -File
 Write-Host ("PostgreSQL payload: {0:N0} files, {1:N1} MB" -f $pgFiles.Count, (($pgFiles | Measure-Object Length -Sum).Sum / 1MB))
 
-Write-Step 'Visual C++ v14 x64 redistributable (Station setup: OpenCV for the Reception camera)'
+Write-Step 'Visual C++ v14 x64 redistributable (Station setup: OpenCV for the camera)'
 $vcRedist = Get-SignedVCRedist $pins.vcredist
 Copy-Item $vcRedist.Path (Join-Path $payload 'vc_redist.x64.exe')
 

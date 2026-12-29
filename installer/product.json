@@ -1,26 +1,26 @@
 {
-  "id": "titanfit",
-  "name": "TitanFit",
-  "appFolder": "TitanFit",
-  "dataFolder": "TitanFit",
+  "id": "deniz",
+  "name": "Deniz",
+  "appFolder": "Deniz",
+  "dataFolder": "Deniz",
   "server": {
-    "appId": "{F9725C28-3C15-4C8C-99BA-B5D5F7DE8F2C}",
-    "setupName": "TitanFit-Server-Setup",
-    "service": "TitanFitServer",
-    "databaseService": "TitanFitDatabase",
-    "database": "titanfit",
-    "databaseOwner": "titanfit",
-    "healthUrl": "http://localhost:5080/health",
-    "apps": [ "Admin\\Gym.Admin.exe" ]
+    "appId": "{FF60EE6B-3BE8-45E5-AAA9-AE4ED123CC1B}",
+    "setupName": "Deniz-Server-Setup",
+    "service": "DenizServer",
+    "databaseService": "DenizDatabase",
+    "database": "deniz",
+    "databaseOwner": "deniz",
+    "healthUrl": "http://localhost:5090/health",
+    "apps": [ "Admin\\Gym.Admin.exe", "Cafeteria\\Gym.Cafeteria.exe" ]
   },
   "station": {
-    "appId": "{5891D355-E549-4044-8A8D-82BD75ADCEEA}",
-    "setupName": "TitanFit-Station-Setup",
-    "service": "TitanFitUpdater",
-    "apps": [ "Reception\\Gym.Reception.exe", "Cafeteria\\Gym.Cafeteria.exe", "Admin\\Gym.Admin.exe" ]
+    "appId": "{12C4C131-731A-44D3-83CB-9901A61E5025}",
+    "setupName": "Deniz-Station-Setup",
+    "service": "DenizUpdater",
+    "apps": [ "Cafeteria\\Gym.Cafeteria.exe", "Admin\\Gym.Admin.exe" ]
   },
   "updateAddresses": [
-    "https://github.com/mostafahasan1995/titanfit-gym/releases/latest/download/"
+    "https://github.com/mostafahasan1995/deniz-bakery/releases/latest/download/"
   ],
-  "publicKeys": [ "MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAEdg88w/RWJb6U6L9saJqCsBRmPb+iflquNwS+xwOygQ0wIGt9QycG9JUJj0ae4rU1vuN++qWnuiTqSj8Oi/KhTQ==" ]
+  "publicKeys": []
 }

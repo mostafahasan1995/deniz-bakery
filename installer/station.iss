@@ -1,13 +1,13 @@
-﻿; TitanFit Station setup (reception and cafeteria PCs): the Reception and/or Cafeteria app (and the Admin app if wanted),
-; shortcuts, and %ProgramData%\TitanFit\station.json with the server address. Built in CI by installer/build-installers.ps1.
-; Silent: TitanFit-Station-Setup-x.y.z.exe /VERYSILENT /SUPPRESSMSGBOXES /NORESTART /COMPONENTS="reception,cafeteria"
-;         /SERVERURL=http://SERVER-PC:5080 [/LOG=file]
+﻿; Deniz Station setup (a second till): the Cashier (Gym.Cafeteria.exe) and/or the Admin app, beside the server PC,
+; shortcuts, and %ProgramData%\Deniz\station.json with the server address. Built in CI by installer/build-installers.ps1.
+; Silent: Deniz-Station-Setup-x.y.z.exe /VERYSILENT /SUPPRESSMSGBOXES /NORESTART /COMPONENTS="cafeteria"
+;         /SERVERURL=http://SERVER-PC:5090 [/LOG=file]
 ; Exit code 1 = invalid /SERVERURL, 7 = no app chosen, 21 = station.json could not be written,
-; 22 = the Visual C++ runtime for the Reception camera could not be installed (the apps are installed),
+; 22 = the Visual C++ runtime for the camera could not be installed (the apps are installed),
 ; 23 = the updater service could not be registered (the apps are installed, but this PC would not update by itself).
-; With the Reception app it installs the bundled Visual C++ v14 x64 runtime (vc_redist.x64.exe /install /quiet /norestart)
+; With the Admin app it installs the bundled Visual C++ v14 x64 runtime (vc_redist.x64.exe /install /quiet /norestart)
 ; when it is missing or older, for OpenCV (the camera). The setup log says what it did ("VC++ runtime x64: ...").
-; Uninstall: the dialog (common.iss) offers "Also delete all gym data", unchecked. Silent: unins00N.exe /VERYSILENT
+; Uninstall: the dialog (common.iss) offers "Also delete all shop data", unchecked. Silent: unins00N.exe /VERYSILENT
 ;   [/WIPEDATA]: without /WIPEDATA the station data is kept; with it station-wipe.ps1 deletes local\ and the station's log
 ;   (station.json is kept).
 
@@ -18,10 +18,10 @@
   #define FileVersion "0.0.0.0"
 #endif
 #ifndef PayloadDir
-  #error Define PayloadDir: the folder with Gym.Reception.exe, Gym.Cafeteria.exe and Gym.Admin.exe
+  #error Define PayloadDir: the folder with Gym.Cafeteria.exe and Gym.Admin.exe
 #endif
 #ifndef BrandDir
-  #error Define BrandDir: the folder with the wizard images and titanfit.ico
+  #error Define BrandDir: the folder with the wizard images and deniz.ico
 #endif
 #ifndef SetupCompression
   #define SetupCompression "lzma2/max"
@@ -31,34 +31,34 @@
 #endif
 
 [Setup]
-AppId={{5891D355-E549-4044-8A8D-82BD75ADCEEA}
-AppName=TitanFit Station
+AppId={{12C4C131-731A-44D3-83CB-9901A61E5025}
+AppName=Deniz Station
 AppVersion={#AppVersion}
-AppVerName=TitanFit Station {#AppVersion}
-AppPublisher=TITANFIT
-AppCopyright=Copyright (C) TITANFIT
+AppVerName=Deniz Station {#AppVersion}
+AppPublisher=Deniz
+AppCopyright=Copyright (C) Deniz
 VersionInfoVersion={#FileVersion}
-VersionInfoProductName=TitanFit Gym
+VersionInfoProductName=Deniz Bakery
 VersionInfoProductTextVersion={#AppVersion}
-VersionInfoDescription=TitanFit Station Setup
-DefaultDirName={autopf}\TitanFit
+VersionInfoDescription=Deniz Station Setup
+DefaultDirName={autopf}\Deniz
 DisableDirPage=yes
-DefaultGroupName=TitanFit
+DefaultGroupName=Deniz
 DisableProgramGroupPage=yes
 PrivilegesRequired=admin
 ArchitecturesAllowed=x64compatible
 ArchitecturesInstallIn64BitMode=x64compatible
 MinVersion=10.0
-OutputBaseFilename=TitanFit-Station-Setup-{#AppVersion}
+OutputBaseFilename=Deniz-Station-Setup-{#AppVersion}
 Compression={#SetupCompression}
 SolidCompression=yes
 LZMAUseSeparateProcess=yes
 WizardStyle=modern dark
 WizardImageFile={#BrandDir}\wizard-202x386.png,{#BrandDir}\wizard-269x515.png,{#BrandDir}\wizard-336x643.png,{#BrandDir}\wizard-430x824.png
 WizardSmallImageFile={#BrandDir}\small-58.png,{#BrandDir}\small-77.png,{#BrandDir}\small-97.png,{#BrandDir}\small-124.png,{#BrandDir}\small-159.png
-SetupIconFile={#BrandDir}\titanfit.ico
-UninstallDisplayIcon={app}\Setup\titanfit.ico
-UninstallDisplayName=TitanFit Station
+SetupIconFile={#BrandDir}\deniz.ico
+UninstallDisplayIcon={app}\Setup\deniz.ico
+UninstallDisplayName=Deniz Station
 SetupLogging=yes
 ShowLanguageDialog=yes
 ; Never let Restart Manager close programs: it closes every program that has one of our files open, also one that only
@@ -72,49 +72,47 @@ Name: "ar"; MessagesFile: "compiler:Languages\Arabic.isl"
 
 [CustomMessages]
 ; The uninstall dialog and its last message (common.iss; they replace Inno Setup's own question and message).
-; %1 = the data folder (C:\ProgramData\TitanFit), %2 = an error code or reason.
-en.UninstallTitle=Uninstall TitanFit Station
-ar.UninstallTitle=إزالة TitanFit Station
-en.UninstallIntro=Remove TitanFit Station from this PC?%n%nThe apps and their shortcuts are removed. The station's data stays on this PC for the next install: its copy of the gym data, with any changes not sent to the server yet (%1\local), and the station settings (%1\station.json).
-ar.UninstallIntro=هل تريد إزالة TitanFit Station من هذا الجهاز؟%n%nستُزال التطبيقات واختصاراتها. بيانات المحطة تبقى على هذا الجهاز للتثبيت القادم: نسختها من بيانات النادي مع أي تغييرات لم تُرسل إلى الخادم بعد (%1\local)، وإعدادات المحطة (%1\station.json).
-en.WipeOption=Also delete all gym data
-ar.WipeOption=حذف كل بيانات النادي أيضًا
-en.WipeNote=This PC's copy of the gym data, its offline logins, the changes not sent to the server yet, and its logs. The station settings (server address, camera, printer, language, theme) are kept.
-ar.WipeNote=نسخة هذا الجهاز من بيانات النادي، وحسابات الدخول دون اتصال، والتغييرات التي لم تُرسل إلى الخادم بعد، وسجلاته. إعدادات المحطة (عنوان الخادم والكاميرا والطابعة واللغة والمظهر) تبقى.
-en.WipeWarning=Delete the gym data on this PC?%n%nThis deletes, on this PC only:%n• its encrypted copy of the gym data and its key%n• the offline logins%n• the changes not sent to the server yet: work done offline that is still waiting is lost%n• the station logs%n%nKept: the station settings (server address, camera, printer, language, theme). The server's data is not touched: after a new Station setup, this PC loads everything from the server again.%n%nThis cannot be undone. Delete the gym data on this PC and uninstall?
-ar.WipeWarning=هل تريد حذف بيانات النادي على هذا الجهاز؟%n%nسيُحذف، على هذا الجهاز فقط:%n• نسخته المشفّرة من بيانات النادي ومفتاحها%n• حسابات الدخول دون اتصال%n• التغييرات التي لم تُرسل إلى الخادم بعد: العمل الذي تم دون اتصال وما زال ينتظر سيضيع%n• سجلات المحطة%n%nيبقى: إعدادات المحطة (عنوان الخادم والكاميرا والطابعة واللغة والمظهر). بيانات الخادم لا تُمس: بعد إعداد محطة جديد يحمّل هذا الجهاز كل شيء من الخادم مرة أخرى.%n%nلا يمكن التراجع عن هذا. هل تريد حذف بيانات النادي على هذا الجهاز والإزالة؟
+; %1 = the data folder (C:\ProgramData\Deniz), %2 = an error code or reason.
+en.UninstallTitle=Uninstall Deniz Station
+ar.UninstallTitle=إزالة محطة دينيز
+en.UninstallIntro=Remove Deniz Station from this PC?%n%nThe apps and their shortcuts are removed. The station's data stays on this PC for the next install: its copy of the shop data, with any changes not sent to the server yet (%1\local), and the station settings (%1\station.json).
+ar.UninstallIntro=هل تريد إزالة محطة دينيز من هذا الجهاز؟%n%nستُزال التطبيقات واختصاراتها. بيانات المحطة تبقى على هذا الجهاز للتثبيت القادم: نسختها من بيانات المحل مع أي تغييرات لم تُرسل إلى الخادم بعد (%1\local)، وإعدادات المحطة (%1\station.json).
+en.WipeOption=Also delete all shop data
+ar.WipeOption=حذف كل بيانات المحل أيضًا
+en.WipeNote=This PC's copy of the shop data, its offline logins, the changes not sent to the server yet, and its logs. The station settings (server address, camera, printer, language, theme) are kept.
+ar.WipeNote=نسخة هذا الجهاز من بيانات المحل، وحسابات الدخول دون اتصال، والتغييرات التي لم تُرسل إلى الخادم بعد، وسجلاته. إعدادات المحطة (عنوان الخادم والكاميرا والطابعة واللغة والمظهر) تبقى.
+en.WipeWarning=Delete the shop data on this PC?%n%nThis deletes, on this PC only:%n• its encrypted copy of the shop data and its key%n• the offline logins%n• the changes not sent to the server yet: work done offline that is still waiting is lost%n• the station logs%n%nKept: the station settings (server address, camera, printer, language, theme). The server's data is not touched: after a new Station setup, this PC loads everything from the server again.%n%nThis cannot be undone. Delete the shop data on this PC and uninstall?
+ar.WipeWarning=هل تريد حذف بيانات المحل على هذا الجهاز؟%n%nسيُحذف، على هذا الجهاز فقط:%n• نسخته المشفّرة من بيانات المحل ومفتاحها%n• حسابات الدخول دون اتصال%n• التغييرات التي لم تُرسل إلى الخادم بعد: العمل الذي تم دون اتصال وما زال ينتظر سيضيع%n• سجلات المحطة%n%nيبقى: إعدادات المحطة (عنوان الخادم والكاميرا والطابعة واللغة والمظهر). بيانات الخادم لا تُمس: بعد إعداد محطة جديد يحمّل هذا الجهاز كل شيء من الخادم مرة أخرى.%n%nلا يمكن التراجع عن هذا. هل تريد حذف بيانات المحل على هذا الجهاز والإزالة؟
 en.UninstallButton=Uninstall
 ar.UninstallButton=إزالة
 en.UninstallCancel=Cancel
 ar.UninstallCancel=إلغاء
-en.UninstallKept=TitanFit Station was removed. The station's data and settings were kept in %1.
-ar.UninstallKept=تمت إزالة TitanFit Station. بيانات المحطة وإعداداتها بقيت محفوظة في %1.
-en.UninstallWiped=TitanFit Station was removed and the gym data on this PC was deleted. The station settings were kept in %1\station.json.
-ar.UninstallWiped=تمت إزالة TitanFit Station وحُذفت بيانات النادي على هذا الجهاز. إعدادات المحطة بقيت في %1\station.json.
-en.UninstallWipeFailed=TitanFit Station was removed, but not all of the gym data on this PC could be deleted (error %2).%n%nDelete the folder %1\local by hand.
-ar.UninstallWipeFailed=تمت إزالة TitanFit Station، لكن تعذر حذف كل بيانات النادي على هذا الجهاز (الخطأ %2).%n%nاحذف المجلد %1\local يدويًا.
+en.UninstallKept=Deniz Station was removed. The station's data and settings were kept in %1.
+ar.UninstallKept=تمت إزالة محطة دينيز. بيانات المحطة وإعداداتها بقيت محفوظة في %1.
+en.UninstallWiped=Deniz Station was removed and the shop data on this PC was deleted. The station settings were kept in %1\station.json.
+ar.UninstallWiped=تمت إزالة محطة دينيز وحُذفت بيانات المحل على هذا الجهاز. إعدادات المحطة بقيت في %1\station.json.
+en.UninstallWipeFailed=Deniz Station was removed, but not all of the shop data on this PC could be deleted (error %2).%n%nDelete the folder %1\local by hand.
+ar.UninstallWipeFailed=تمت إزالة محطة دينيز، لكن تعذر حذف كل بيانات المحل على هذا الجهاز (الخطأ %2).%n%nاحذف المجلد %1\local يدويًا.
 en.UninstallRestartFailed=The uninstall could not be started: %2%n%nNothing was removed.
 ar.UninstallRestartFailed=تعذر بدء الإزالة: %2%n%nلم يُحذف أي شيء.
 en.TypeCustom=Choose the apps for this PC
 ar.TypeCustom=اختر التطبيقات لهذا الجهاز
-en.CompReception=Reception (members, photos, check-in)
-ar.CompReception=الاستقبال (الأعضاء والصور وتسجيل الدخول)
-en.CompCafeteria=Cafeteria (cashier and stock)
-ar.CompCafeteria=الكافتيريا (الكاشير والمخزون)
+en.CompCafeteria=Cashier (sales and stock)
+ar.CompCafeteria=الكاشير (المبيعات والمخزون)
 en.CompAdmin=Admin app
 ar.CompAdmin=تطبيق الإدارة
-en.NoComponent=Choose at least one app: Reception, Cafeteria or Admin.
-ar.NoComponent=اختر تطبيقًا واحدًا على الأقل: الاستقبال أو الكافتيريا أو الإدارة.
+en.NoComponent=Choose at least one app: Cashier or Admin.
+ar.NoComponent=اختر تطبيقًا واحدًا على الأقل: الكاشير أو الإدارة.
 en.ServerTitle=Server address
 ar.ServerTitle=عنوان الخادم
-en.ServerDescription=Where is the TitanFit Server?
-ar.ServerDescription=أين يوجد خادم TitanFit؟
-en.ServerIntro=Enter the address shown at the end of the Server setup on the admin PC: http:// + the admin PC's name or IP address + :5080.
-ar.ServerIntro=أدخل العنوان الظاهر في نهاية إعداد الخادم على جهاز الإدارة: http:// ثم اسم جهاز الإدارة أو عنوان IP الخاص به ثم :5080.
-en.ServerLabel=Server address (for example http://SERVER-PC:5080):
-ar.ServerLabel=عنوان الخادم (مثل http://SERVER-PC:5080):
-en.InvalidServerUrl=The server address "%1" is not valid.%n%nUse the form http://SERVER-PC:5080: http or https, the PC name or IP address, an optional port, no path.
-ar.InvalidServerUrl=عنوان الخادم "%1" غير صالح.%n%nاستخدم الشكل http://SERVER-PC:5080: http أو https، ثم اسم الجهاز أو عنوان IP، ثم منفذ اختياري، بدون مسار.
+en.ServerDescription=Where is the Deniz Server?
+ar.ServerDescription=أين يوجد خادم دينيز؟
+en.ServerIntro=Enter the address shown at the end of the Server setup on the admin PC: http:// + the admin PC's name or IP address + :5090.
+ar.ServerIntro=أدخل العنوان الظاهر في نهاية إعداد الخادم على جهاز الإدارة: http:// ثم اسم جهاز الإدارة أو عنوان IP الخاص به ثم :5090.
+en.ServerLabel=Server address (for example http://SERVER-PC:5090):
+ar.ServerLabel=عنوان الخادم (مثل http://SERVER-PC:5090):
+en.InvalidServerUrl=The server address "%1" is not valid.%n%nUse the form http://SERVER-PC:5090: http or https, the PC name or IP address, an optional port, no path.
+ar.InvalidServerUrl=عنوان الخادم "%1" غير صالح.%n%nاستخدم الشكل http://SERVER-PC:5090: http أو https، ثم اسم الجهاز أو عنوان IP، ثم منفذ اختياري، بدون مسار.
 en.ServerUnreachable=The server %1 does not answer right now.%n%nInstall anyway? The apps connect as soon as the server runs and this PC can reach it.
 ar.ServerUnreachable=الخادم %1 لا يستجيب الآن.%n%nهل تريد التثبيت على أي حال؟ تتصل التطبيقات عندما يعمل الخادم ويستطيع هذا الجهاز الوصول إليه.
 en.UpdaterFailed=The updater service could not be registered, so this PC will not update by itself. The apps work. Run this setup again.
@@ -123,12 +121,10 @@ en.ConfigFailed=The station settings %1 could not be written (error %2).
 ar.ConfigFailed=تعذرت كتابة إعدادات المحطة %1 (الخطأ %2).
 en.StatusVCRuntime=Installing the Microsoft Visual C++ runtime for the camera...
 ar.StatusVCRuntime=جارٍ تثبيت مكتبة Microsoft Visual C++ اللازمة للكاميرا...
-en.VCRuntimeFailed=The Microsoft Visual C++ runtime could not be installed (error %1). The apps are installed, but the camera of the Reception app may show "Camera not available" until it is installed.%n%nRun this setup again, or install vc_redist.x64.exe from Microsoft. Details: %2
-ar.VCRuntimeFailed=تعذر تثبيت مكتبة Microsoft Visual C++ (الخطأ %1). تم تثبيت التطبيقات، لكن كاميرا تطبيق الاستقبال قد تُظهر "الكاميرا غير متاحة" حتى يتم تثبيتها.%n%nشغّل هذا الإعداد مرة أخرى، أو ثبّت vc_redist.x64.exe من Microsoft. التفاصيل: %2
-en.LaunchReception=Open Reception
-ar.LaunchReception=فتح الاستقبال
-en.LaunchCafeteria=Open Cafeteria
-ar.LaunchCafeteria=فتح الكافتيريا
+en.VCRuntimeFailed=The Microsoft Visual C++ runtime could not be installed (error %1). The apps are installed, but the camera of the Admin app may show "Camera not available" until it is installed.%n%nRun this setup again, or install vc_redist.x64.exe from Microsoft. Details: %2
+ar.VCRuntimeFailed=تعذر تثبيت مكتبة Microsoft Visual C++ (الخطأ %1). تم تثبيت التطبيقات، لكن كاميرا تطبيق الإدارة قد تُظهر "الكاميرا غير متاحة" حتى يتم تثبيتها.%n%nشغّل هذا الإعداد مرة أخرى، أو ثبّت vc_redist.x64.exe من Microsoft. التفاصيل: %2
+en.LaunchCafeteria=Open the Cashier
+ar.LaunchCafeteria=فتح الكاشير
 en.LaunchAdmin=Open the Admin app
 ar.LaunchAdmin=فتح تطبيق الإدارة
 
@@ -136,23 +132,21 @@ ar.LaunchAdmin=فتح تطبيق الإدارة
 Name: "custom"; Description: "{cm:TypeCustom}"; Flags: iscustom
 
 [Components]
-Name: "reception"; Description: "{cm:CompReception}"
 Name: "cafeteria"; Description: "{cm:CompCafeteria}"
 Name: "admin"; Description: "{cm:CompAdmin}"
 
 [Dirs]
-; station.json and local\ live here; never removed by the uninstaller ("Also delete all gym data" or /WIPEDATA deletes
+; station.json and local\ live here; never removed by the uninstaller ("Also delete all shop data" or /WIPEDATA deletes
 ; local\ and the station's log with station-wipe.ps1; station.json is always kept).
-Name: "{commonappdata}\TitanFit"; Flags: uninsneveruninstall
+Name: "{commonappdata}\Deniz"; Flags: uninsneveruninstall
 
 [Files]
-Source: "{#PayloadDir}\Gym.Reception.exe"; DestDir: "{app}\Reception"; Components: reception; Flags: ignoreversion
-Source: "{#PayloadDir}\Gym.Cafeteria.exe"; DestDir: "{app}\Cafeteria"; Components: cafeteria; Flags: ignoreversion
 Source: "{#PayloadDir}\Gym.Admin.exe"; DestDir: "{app}\Admin"; Components: admin; Flags: ignoreversion sharedfile uninsnosharedfileprompt
+Source: "{#PayloadDir}\Gym.Cafeteria.exe"; DestDir: "{app}\Cafeteria"; Components: cafeteria; Flags: ignoreversion sharedfile uninsnosharedfileprompt
 Source: "scripts\station-config.ps1"; DestDir: "{app}\Setup"; Flags: ignoreversion sharedfile uninsnosharedfileprompt
 Source: "scripts\station-wipe.ps1"; DestDir: "{app}\Setup"; Flags: ignoreversion
 Source: "scripts\close-apps.ps1"; DestDir: "{app}\Setup"; Flags: ignoreversion sharedfile uninsnosharedfileprompt
-Source: "{#BrandDir}\titanfit.ico"; DestDir: "{app}\Setup"; Flags: ignoreversion sharedfile uninsnosharedfileprompt
+Source: "{#BrandDir}\deniz.ico"; DestDir: "{app}\Setup"; Flags: ignoreversion sharedfile uninsnosharedfileprompt
 Source: "scripts\updater-service.ps1"; DestDir: "{app}\Setup"; Flags: ignoreversion sharedfile uninsnosharedfileprompt
 Source: "{#PayloadDir}\product.json"; DestDir: "{app}\Setup"; Flags: ignoreversion sharedfile uninsnosharedfileprompt
 Source: "{#PayloadDir}\Gym.Updater.exe"; DestDir: "{app}\Updater"; Flags: ignoreversion sharedfile uninsnosharedfileprompt
@@ -168,23 +162,20 @@ Type: files; Name: "{app}\Updates\lock"
 Type: dirifempty; Name: "{app}\Updates"
 
 [Icons]
-Name: "{group}\TitanFit Reception"; Filename: "{app}\Reception\Gym.Reception.exe"; IconFilename: "{app}\Setup\titanfit.ico"; Components: reception
-Name: "{autodesktop}\TitanFit Reception"; Filename: "{app}\Reception\Gym.Reception.exe"; IconFilename: "{app}\Setup\titanfit.ico"; Components: reception
-Name: "{group}\TitanFit Cafeteria"; Filename: "{app}\Cafeteria\Gym.Cafeteria.exe"; IconFilename: "{app}\Setup\titanfit.ico"; Components: cafeteria
-Name: "{autodesktop}\TitanFit Cafeteria"; Filename: "{app}\Cafeteria\Gym.Cafeteria.exe"; IconFilename: "{app}\Setup\titanfit.ico"; Components: cafeteria
-Name: "{group}\TitanFit Admin"; Filename: "{app}\Admin\Gym.Admin.exe"; IconFilename: "{app}\Setup\titanfit.ico"; Components: admin
-Name: "{autodesktop}\TitanFit Admin"; Filename: "{app}\Admin\Gym.Admin.exe"; IconFilename: "{app}\Setup\titanfit.ico"; Components: admin
+Name: "{group}\دينيز - الكاشير"; Filename: "{app}\Cafeteria\Gym.Cafeteria.exe"; IconFilename: "{app}\Setup\deniz.ico"; Components: cafeteria
+Name: "{autodesktop}\دينيز - الكاشير"; Filename: "{app}\Cafeteria\Gym.Cafeteria.exe"; IconFilename: "{app}\Setup\deniz.ico"; Components: cafeteria
+Name: "{group}\دينيز - الإدارة"; Filename: "{app}\Admin\Gym.Admin.exe"; IconFilename: "{app}\Setup\deniz.ico"; Components: admin
+Name: "{autodesktop}\دينيز - الإدارة"; Filename: "{app}\Admin\Gym.Admin.exe"; IconFilename: "{app}\Setup\deniz.ico"; Components: admin
 
 [Run]
-Filename: "{app}\Reception\Gym.Reception.exe"; Description: "{cm:LaunchReception}"; Components: reception; Flags: postinstall nowait skipifsilent runasoriginaluser
-Filename: "{app}\Cafeteria\Gym.Cafeteria.exe"; Description: "{cm:LaunchCafeteria}"; Components: cafeteria; Flags: postinstall nowait skipifsilent runasoriginaluser unchecked
+Filename: "{app}\Cafeteria\Gym.Cafeteria.exe"; Description: "{cm:LaunchCafeteria}"; Components: cafeteria; Flags: postinstall nowait skipifsilent runasoriginaluser
 Filename: "{app}\Admin\Gym.Admin.exe"; Description: "{cm:LaunchAdmin}"; Components: admin; Flags: postinstall nowait skipifsilent runasoriginaluser unchecked
 
 [Code]
 #include "common.iss"
 
 const
-  DefaultServerUrl = 'http://SERVER-PC:5080';
+  DefaultServerUrl = 'http://SERVER-PC:5090';
   VCRuntimeKey = 'SOFTWARE\Microsoft\VisualStudio\14.0\VC\Runtimes\x64';
   VCRedistVersion = '{#VCRedistVersion}';
 
@@ -199,7 +190,7 @@ var
 
 function StationConfigPath: String;
 begin
-  Result := ExpandConstant('{commonappdata}\TitanFit\station.json');
+  Result := ExpandConstant('{commonappdata}\Deniz\station.json');
 end;
 
 { Trimmed, without trailing slashes. }
@@ -367,8 +358,6 @@ begin
   Files := '';
   if WizardIsComponentSelected('admin') then
     Files := Files + ',Admin\Gym.Admin.exe';
-  if WizardIsComponentSelected('reception') then
-    Files := Files + ',Reception\Gym.Reception.exe';
   if WizardIsComponentSelected('cafeteria') then
     Files := Files + ',Cafeteria\Gym.Cafeteria.exe';
   ExtractTemporaryFile('close-apps.ps1');
@@ -431,7 +420,7 @@ begin
     end;
 end;
 
-{ For the Reception camera: OpenCV builds of OpenCvSharp have needed the Visual C++ v14 x64 runtime (2015-2022 and later;
+{ For the camera of the Admin app: OpenCV builds of OpenCvSharp have needed the Visual C++ v14 x64 runtime (2015-2022 and later;
   the current one links it statically, CI lists its imports), so the setup makes sure it is there. Runs the bundled
   vc_redist.x64.exe when the runtime is missing or older than it. Exit codes 0, 1638 (a newer one is installed) and
   3010 (Windows must restart) are success. The uninstaller never removes it (other programs share it). }
@@ -441,9 +430,9 @@ var
   InstalledText, LogDir, LogFile: String;
   Code: Integer;
 begin
-  if not WizardIsComponentSelected('reception') then
+  if not WizardIsComponentSelected('admin') then
   begin
-    Log('VC++ runtime x64: not needed (the Reception app is not chosen), step skipped.');
+    Log('VC++ runtime x64: not needed (the Admin app is not chosen), step skipped.');
     exit;
   end;
   if not StrToVersion(VCRedistVersion, Bundled) then
@@ -464,7 +453,7 @@ begin
   WizardForm.StatusLabel.Caption := CustomMessage('StatusVCRuntime');
   WizardForm.FilenameLabel.Caption := '';
   ExtractTemporaryFile('vc_redist.x64.exe');
-  LogDir := ExpandConstant('{commonappdata}\TitanFit\logs');
+  LogDir := ExpandConstant('{commonappdata}\Deniz\logs');
   ForceDirectories(LogDir);
   LogFile := LogDir + '\vc_redist-x64.log';
   if not Exec(ExpandConstant('{tmp}\vc_redist.x64.exe'), '/install /quiet /norestart /log "' + LogFile + '"', '',
@@ -499,9 +488,9 @@ begin
   if CurStep <> ssPostInstall then
     exit;
   InstallVCRuntime;
-  { The Reception and Cafeteria apps keep their encrypted database in %ProgramData%\TitanFit\local (locked folder). }
+  { The Cashier keeps its encrypted database in %ProgramData%\Deniz\local (locked folder). }
   Params := '-ServerUrl "' + NormalizeServerUrl(ServerPage.Values[0]) + '"';
-  if WizardIsComponentSelected('reception') or WizardIsComponentSelected('cafeteria') then
+  if WizardIsComponentSelected('admin') or WizardIsComponentSelected('cafeteria') then
     Params := Params + ' -LocalFolder';
   Code := RunPowerShellScript(ExpandConstant('{app}\Setup\station-config.ps1'), Params);
   ConfigureRan := True;
@@ -540,23 +529,28 @@ begin
     Result := 23;
 end;
 
-{ Uninstall: the dialog with "Also delete all gym data" (unchecked), or the silent switches (common.iss). }
+{ Uninstall: the dialog with "Also delete all shop data" (unchecked), or the silent switches (common.iss). }
 function InitializeUninstall: Boolean;
 begin
   Result := StartUninstall;
 end;
 
-{ Uninstall: first our running apps whose files are removed are closed (close-apps.ps1; the Admin app only when no other
-  setup on this PC keeps it). With the data: station-wipe.ps1 then deletes local\ and the station's log before the apps
+{ Uninstall: first our running apps whose files are removed are closed (close-apps.ps1; only the apps the
+  Server setup on this PC does not keep). With the data: station-wipe.ps1 then deletes local\ and the station's log before the apps
   are removed. station.json and the Server setup's files are kept. }
 procedure CurUninstallStepChanged(CurUninstallStep: TUninstallStep);
+var
+  Files: String;
 begin
   if CurUninstallStep = usUninstall then
   begin
-    if UninstallRemovesAdminApp('{F9725C28-3C15-4C8C-99BA-B5D5F7DE8F2C}') then
-      CloseOwnApps('Reception\Gym.Reception.exe,Cafeteria\Gym.Cafeteria.exe,Admin\Gym.Admin.exe')
-    else
-      CloseOwnApps('Reception\Gym.Reception.exe,Cafeteria\Gym.Cafeteria.exe');
+    Files := '';
+    if UninstallRemovesApp('{FF60EE6B-3BE8-45E5-AAA9-AE4ED123CC1B}', 'admin') then
+      Files := Files + ',Admin\Gym.Admin.exe';
+    if UninstallRemovesApp('{FF60EE6B-3BE8-45E5-AAA9-AE4ED123CC1B}', 'cafeteria') then
+      Files := Files + ',Cafeteria\Gym.Cafeteria.exe';
+    if Files <> '' then
+      CloseOwnApps(Files);
     RunPowerShellScript(ExpandConstant('{app}\Setup\updater-service.ps1'), '-Action remove -Role station');
     if UninstallWipeData then
       UninstallWipeCode := RunPowerShellScript(ExpandConstant('{app}\Setup\station-wipe.ps1'), '');

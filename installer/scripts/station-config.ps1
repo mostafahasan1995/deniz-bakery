@@ -1,6 +1,6 @@
 <#
-    Writes %ProgramData%\TitanFit\station.json: { "serverUrl": "http://SERVER-PC:5080" }.
-    Run by the TitanFit setups (Windows PowerShell 5.1, elevated). Other fields already in the file are kept.
+    Writes %ProgramData%\Deniz\station.json: { "serverUrl": "http://SERVER-PC:5090" }.
+    Run by the Deniz setups (Windows PowerShell 5.1, elevated). Other fields already in the file are kept.
     The file stays readable by every user of the PC (the apps read it); it holds no secret. The users signed in at this
     PC (Interactive, who run the apps) may also change it: the apps save the Server settings dialog, theme, language,
     camera, printer and last username there. That is an entry on station.json only (owner Administrators); the folder
@@ -8,9 +8,9 @@
     new setup fixes a station.json from an older one; a leftover station.json.tmp (older apps saved through it) is removed.
 
       -ServerUrl      http(s)://host[:port], no path
-      -OnlyIfMissing  keep an existing station.json as it is, only its permissions are set (server setup, Admin app on
-                      the server PC)
-      -LocalFolder    also create %ProgramData%\TitanFit\local, the Reception / Cafeteria app's encrypted database folder,
+      -OnlyIfMissing  keep an existing station.json as it is, only its permissions are set (server setup: the
+                      Admin app and the Cashier on the server PC)
+      -LocalFolder    also create %ProgramData%\Deniz\local, the Cashier app's encrypted database folder,
                       locked like the server's data folders: no inherited permissions; SYSTEM and Administrators full
                       control, the users signed in at this PC (Interactive, who run the apps) modify; nobody else
                       (not Everyone, not network logons). An existing folder keeps its files and gets these permissions.
@@ -20,7 +20,7 @@
 [CmdletBinding()]
 param(
     [Parameter(Mandatory = $true)][string]$ServerUrl,
-    [string]$Path = (Join-Path ([Environment]::GetFolderPath('CommonApplicationData')) 'TitanFit\station.json'),
+    [string]$Path = (Join-Path ([Environment]::GetFolderPath('CommonApplicationData')) 'Deniz\station.json'),
     [switch]$OnlyIfMissing,
     [switch]$LocalFolder
 )
@@ -33,7 +33,7 @@ $valid = [Uri]::TryCreate($url, [UriKind]::Absolute, [ref]$uri) -and
     ($uri.Scheme -eq 'http' -or $uri.Scheme -eq 'https') -and $uri.Host -and
     $uri.AbsolutePath -eq '/' -and -not $uri.Query -and -not $uri.Fragment -and -not $uri.UserInfo
 if (-not $valid) {
-    Write-Host "Invalid server address: '$ServerUrl'. Expected http://SERVER-PC:5080"
+    Write-Host "Invalid server address: '$ServerUrl'. Expected http://SERVER-PC:5090"
     exit 2
 }
 
@@ -58,9 +58,25 @@ function Grant-StationFileAccess {
     Write-Host "The users signed in at this PC (Interactive) may change $Path"
 }
 
+# The encrypted database folder of the Cashier (see -LocalFolder).
+function Protect-LocalFolder {
+    $local = Join-Path (Split-Path -Parent $Path) 'local'
+    New-Item -ItemType Directory -Force -Path $local | Out-Null
+    # SYSTEM (S-1-5-18) and Administrators (S-1-5-32-544) full control, Interactive (S-1-5-4) modify; nothing inherited.
+    & icacls.exe $local /reset /T /C /Q | Out-Null
+    & icacls.exe $local /inheritance:r /grant:r '*S-1-5-18:(OI)(CI)F' '*S-1-5-32-544:(OI)(CI)F' '*S-1-5-4:(OI)(CI)M' /Q | Out-Null
+    if ($LASTEXITCODE -ne 0) {
+        Write-Host "Could not set the permissions of $local (icacls exit code $LASTEXITCODE)"
+        exit 3
+    }
+    & icacls.exe $local /setowner '*S-1-5-32-544' /T /C /Q | Out-Null
+    Write-Host "Locked $local (SYSTEM, Administrators, Interactive)"
+}
+
 if ($OnlyIfMissing -and (Test-Path -LiteralPath $Path)) {
     Write-Host "Kept the existing $Path"
     Grant-StationFileAccess
+    if ($LocalFolder) { Protect-LocalFolder }
     exit 0
 }
 
@@ -87,17 +103,5 @@ $json = New-Object PSObject -Property $settings | ConvertTo-Json -Depth 10
 Write-Host "Wrote $Path (serverUrl = $url)"
 Grant-StationFileAccess
 
-if ($LocalFolder) {
-    $local = Join-Path (Split-Path -Parent $Path) 'local'
-    New-Item -ItemType Directory -Force -Path $local | Out-Null
-    # SYSTEM (S-1-5-18) and Administrators (S-1-5-32-544) full control, Interactive (S-1-5-4) modify; nothing inherited.
-    & icacls.exe $local /reset /T /C /Q | Out-Null
-    & icacls.exe $local /inheritance:r /grant:r '*S-1-5-18:(OI)(CI)F' '*S-1-5-32-544:(OI)(CI)F' '*S-1-5-4:(OI)(CI)M' /Q | Out-Null
-    if ($LASTEXITCODE -ne 0) {
-        Write-Host "Could not set the permissions of $local (icacls exit code $LASTEXITCODE)"
-        exit 3
-    }
-    & icacls.exe $local /setowner '*S-1-5-32-544' /T /C /Q | Out-Null
-    Write-Host "Locked $local (SYSTEM, Administrators, Interactive)"
-}
+if ($LocalFolder) { Protect-LocalFolder }
 exit 0

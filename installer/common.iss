@@ -71,17 +71,17 @@ begin
   RunPowerShellScript(ExpandConstant('{tmp}\updater-service.ps1'), '-Action start');
 end;
 
-{ Uninstall: True unless the other TitanFit setup on this PC also installed the Admin app (Gym.Admin.exe is a shared file
-  of both setups: it stays, and so may its kiosk and reminder). OtherAppId: that setup's AppId. }
-function UninstallRemovesAdminApp(const OtherAppId: String): Boolean;
+{ Uninstall: True unless the other Deniz setup on this PC also installed the app of that component (Gym.Admin.exe and
+  Gym.Cafeteria.exe are shared files of both setups: they stay, and so may run). OtherAppId: that setup's AppId. }
+function UninstallRemovesApp(const OtherAppId, Component: String): Boolean;
 var
   Components: String;
 begin
   if not RegQueryStringValue(HKLM64, 'Software\Microsoft\Windows\CurrentVersion\Uninstall\' + OtherAppId + '_is1',
     'Inno Setup: Selected Components', Components) then
     Components := '';
-  Result := Pos(',admin,', ',' + Lowercase(Components) + ',') = 0;
-  Log(Format('The other TitanFit setup''s components on this PC: "%s"; the Admin app is closed: %d', [Components, Ord(Result)]));
+  Result := Pos(',' + Component + ',', ',' + Lowercase(Components) + ',') = 0;
+  Log(Format('The other Deniz setup''s components on this PC: "%s"; %s is closed: %d', [Components, Component, Ord(Result)]));
 end;
 
 { A JSON string literal. Everything outside printable ASCII is sent as \uXXXX, so the body is plain ASCII. }
@@ -157,7 +157,7 @@ end;
   message) and this run ends without removing anything.
   Silent (/SILENT, /VERYSILENT): no dialog; /WIPEDATA deletes the data, without it the data is kept.
 
-  Each setup defines these custom messages (%1 = the data folder, %ProgramData%\TitanFit): UninstallTitle,
+  Each setup defines these custom messages (%1 = the data folder, %ProgramData%\Deniz): UninstallTitle,
   UninstallIntro, WipeOption, WipeNote, WipeWarning, UninstallButton, UninstallCancel, UninstallKept, UninstallWiped,
   UninstallWipeFailed (%2 = the error code), UninstallRestartFailed (%2 = the reason). }
 
@@ -171,7 +171,7 @@ var
 
 function DataFolder: String;
 begin
-  Result := ExpandConstant('{commonappdata}\TitanFit');
+  Result := ExpandConstant('{commonappdata}\Deniz');
 end;
 
 function UninstallText(const Name: String): String;

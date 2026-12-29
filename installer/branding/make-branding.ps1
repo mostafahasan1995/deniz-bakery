@@ -1,6 +1,6 @@
 <#
     Renders the setup images from the brand assets in the repo (src/Gym.UI/Themes/Logo.xaml and the Cairo
-    font): the wizard images (PNG, Deep Teal), the small top-right images and titanfit.ico.
+    font): the wizard images (PNG, Deep Teal), the small top-right images and deniz.ico.
     Runs on Windows PowerShell 5.1 (WPF, STA) on the CI runner:
       powershell -NoProfile -File installer/branding/make-branding.ps1 -RepoDir . -OutDir artifacts/branding
 #>
@@ -59,10 +59,10 @@ function Add-Mark($Context, [double]$X, [double]$Y, [double]$Width, [double]$Hei
 # "TITAN" in white and "FIT" in brand cyan, centred at $CenterX, as wide as $MaxWidth at most.
 function Add-Wordmark($Context, [double]$CenterX, [double]$Top, [double]$MaxWidth) {
     $size = 100.0
-    $text = New-Object Windows.Media.FormattedText('TITANFIT', [Globalization.CultureInfo]::InvariantCulture,
+    $text = New-Object Windows.Media.FormattedText('Deniz', [Globalization.CultureInfo]::InvariantCulture,
         [Windows.FlowDirection]::LeftToRight, $typeface, $size, $white, 1.0)
     $size = $size * $MaxWidth / $text.WidthIncludingTrailingWhitespace
-    $text = New-Object Windows.Media.FormattedText('TITANFIT', [Globalization.CultureInfo]::InvariantCulture,
+    $text = New-Object Windows.Media.FormattedText('Deniz', [Globalization.CultureInfo]::InvariantCulture,
         [Windows.FlowDirection]::LeftToRight, $typeface, $size, $white, 1.0)
     $text.SetForegroundBrush($brand, 5, 3)
     $Context.DrawText($text, (New-Object Windows.Point(($CenterX - $text.WidthIncludingTrailingWhitespace / 2), $Top)))
@@ -114,7 +114,7 @@ function New-Tile([int]$Size, [string]$Name) {
 foreach ($size in @(@(202, 386), @(269, 515), @(336, 643), @(430, 824))) { New-WizardImage $size[0] $size[1] }
 foreach ($size in 58, 77, 97, 124, 159) { [void](New-Tile $size "small-$size.png") }
 
-# titanfit.ico: PNG-compressed entries (Windows Vista and later).
+# deniz.ico: PNG-compressed entries (Windows Vista and later).
 $iconSizes = 16, 24, 32, 48, 64, 256
 $images = @()
 foreach ($size in $iconSizes) { $images += , (New-Tile $size $null) }
@@ -131,6 +131,6 @@ for ($i = 0; $i -lt $iconSizes.Count; $i++) {
 }
 foreach ($image in $images) { $writer.Write([byte[]]$image) }
 $writer.Flush()
-[IO.File]::WriteAllBytes((Join-Path $OutDir 'titanfit.ico'), $icon.ToArray())
+[IO.File]::WriteAllBytes((Join-Path $OutDir 'deniz.ico'), $icon.ToArray())
 
 Get-ChildItem $OutDir | ForEach-Object { Write-Host ('{0,-24} {1,8:N0} bytes' -f $_.Name, $_.Length) }

@@ -1,38 +1,40 @@
 <#
-    Update test (docs/PLAN.md "One-press update") on a clean Windows runner (pwsh, elevated), Server and Station setup side
-    by side on one PC:
+    Update test (docs/PLAN.md "One-press update") on a clean Windows runner (pwsh, elevated): first everything on one PC with
+    the Server setup alone (server, Admin app and Cashier), then the Station setup beside it, like a second till:
 
-      ./installer/tests/update-smoke.ps1 -SetupsDir artifacts/update -OldDir artifacts/v0.8.0 -Key update-key.pem -LogDir artifacts/update-logs
+      ./installer/tests/update-smoke.ps1 -SetupsDir artifacts/update -Key update-key.pem -LogDir artifacts/update-logs
 
     -SetupsDir has the folders 0.8.101 (N), 0.8.102 (N+1, one more migration) and 0.8.103 (its migration damages the data and
-    then fails), signed here with a throwaway key; -OldDir the released v0.8.0 setups. The two update addresses of these
+    then fails), signed here with a throwaway key. The two update addresses of these
     builds are update-host.ps1, each with its own switch (switch.json): the first is like the owner's server, the second like
     GitHub.
 
-     1. v0.8.0 with data -> N by hand (both setups): data and settings kept, the updater is there, its folders are closed.
+     1. N with data, then its setup once more by hand: data and settings kept, the updater is there, its folders are closed.
      2. No address answers; only the second one, without a switch or with it off; the switch of the first one is missing, broken
         or off while the second one's is on (it is not asked). Then only the second one with its switch on: a wrong signature;
-        another product; a changed file; an older version; the same version. No button, a clear reason, the gym works on.
+        another product; a changed file; an older version; the same version. No button, a clear reason, the shop works on.
      3. A standard Windows user can neither write into the updater's folders nor make a task of it.
      4. N+1 breaks at the first address for good, the second one goes on where it stopped (ranges); the status shows the progress
         of both setups; then the button. The switch off takes it back and a start is refused; on gives it again.
-     5. The press comes from a standard Windows user with a receptionist's login; stations keep writing meanwhile. The
+     5. The press comes from a standard Windows user with a cashier's login; the server gets work meanwhile. The
         setup and the updater are killed in the middle; the task goes on: N+1 runs, nothing the server confirmed is lost.
-     5. also: before it the installed Cafeteria app (N) sells while the server is off; that sale waits on the PC.
-     6. The Station setup follows by itself from the server, with no update address alive.
+     5. also: before it the installed Cashier (N) sells while the server is off; that sale waits on the PC. The one setup
+        updates the Admin app and the Cashier too; the new Cashier sends the sale, once, and sells on.
+     6. The Station setup N is added by hand (a second till; the server is ahead of it). Its app sells while the server is
+        off. Then it follows by itself from the server, with no update address alive.
         a. It fails in the middle (another program holds one of the apps): the station goes back to N by itself, its data
            is unchanged, byte for byte, with the unsent sale in it.
-        b. The Cafeteria app of version N signs in at the updated server: the sale arrives there, once.
+        b. The Cashier of version N signs in at the updated server: the sale arrives there, once.
         c. The update is tried again with that app open: it waits for the app (two minutes), installs, the app opens again.
            The new version syncs and sells; the first sale is still there once.
      7. The next release comes from the second address while the first one is away. Its setup is changed on the disk after the
         check: refused by the elevated updater; nothing is changed.
-     8. The failing migration: the old version comes back by itself with the data as it was; no confirmed write is lost.
+     8. The failing migration: the old version comes back by itself with the data as it was; no confirmed write is lost. The
+        Admin app and the Cashier were open: both open again.
      9. The uninstallers remove the service, the tasks and the files.
 #>
 param(
     [Parameter(Mandatory = $true)][string]$SetupsDir,
-    [Parameter(Mandatory = $true)][string]$OldDir,
     [Parameter(Mandatory = $true)][string]$Key,
     [Parameter(Mandatory = $true)][string]$LogDir
 )
@@ -44,13 +46,12 @@ $PSNativeCommandUseErrorActionPreference = $false
 New-Item -ItemType Directory -Force -Path $LogDir | Out-Null
 $LogDir = (Resolve-Path $LogDir).Path
 $SetupsDir = (Resolve-Path $SetupsDir).Path
-$OldDir = (Resolve-Path $OldDir).Path
 $installerDir = Split-Path -Parent $PSScriptRoot
 $env:UPDATE_SIGNING_KEY = Get-Content -Raw $Key
 $n, $good, $bad = '0.8.101', '0.8.102', '0.8.103'
 $productFile = Join-Path $SetupsDir 'product.json'
 $product = Get-Content -Raw $productFile | ConvertFrom-Json
-$api = 'http://localhost:5080'
+$api = 'http://localhost:5090'
 $appDir = Join-Path $env:ProgramFiles $product.appFolder
 $dataRoot = Join-Path $env:ProgramData $product.dataFolder
 $serverUpdates = Join-Path $appDir 'Updates\server'
@@ -62,9 +63,9 @@ $ownRoot = Join-Path $env:RUNNER_TEMP 'own-host'   # the first address
 $ownLog = Join-Path $LogDir 'own-host.log'
 $ownPort = 8091
 $adminUser = 'update.admin'
-$receptionUser = 'update.reception'
+$cashierUser = 'update.cashier'
 $password = 'Update-' + [guid]::NewGuid().ToString('N').Substring(0, 12)
-$standardUser = 'gym-update-std'
+$standardUser = 'deniz-update-std'
 $standardPassword = 'Tf9!' + [guid]::NewGuid().ToString('N').Substring(0, 10)
 . (Join-Path $PSScriptRoot 'cafeteria-ui.ps1')
 $script:checks = 0
@@ -267,11 +268,11 @@ function Assert-NothingLost([string]$When) {
 }
 
 function Assert-Data([string]$When) {
-    Assert-True ((Invoke-Sql "SELECT count(*) FROM members WHERE first_name = 'Before'") -eq '3') "the three members of v0.8.0 are there ($When)"
+    Assert-True ((Invoke-Sql "SELECT count(*) FROM members WHERE first_name = 'Before'") -eq '3') "the first three members are there ($When)"
     Assert-True ((Invoke-Sql "SELECT count(*) FROM members WHERE first_name = 'DAMAGED'") -eq '0') "no member is damaged ($When)"
-    Assert-True ((Invoke-Sql "SELECT count(*) || ' ' || coalesce(sum(quantity), 0)::int FROM sale_lines") -eq $script:salesBefore) "the sale of v0.8.0 is there: $($script:salesBefore) ($When)"
+    Assert-True ((Invoke-Sql "SELECT count(*) || ' ' || coalesce(sum(quantity), 0)::int FROM sale_lines") -eq $script:salesBefore) "the sales are there: $($script:salesBefore) ($When)"
     $settings = Get-Json '/api/updates/settings' (Get-Token $adminUser)
-    Assert-True ($settings.time -like "$($script:updateTime)*") "the gym's update hour is kept: $($settings.time) ($When)"
+    Assert-True ($settings.time -like "$($script:updateTime)*") "the shop's update hour is kept: $($settings.time) ($When)"
     Assert-True ($settings.secondTime -like "$($script:secondTime)*") "and the second one: $($settings.secondTime) ($When)"
     Assert-True ((Get-FileHash (Join-Path $dataRoot 'server.json')).Hash -eq $script:serverJsonHash) "server.json is unchanged ($When)"
     Assert-True ((Get-FileHash $script:stationData).Hash -eq $script:stationDataHash) "the station's own data folder is untouched ($When)"
@@ -280,7 +281,7 @@ function Assert-Data([string]$When) {
 # --- The standard Windows user -------------------------------------------------------------------------------------
 # Runs a script as that user (its own process, no administrator rights); its output.
 function Invoke-AsStandardUser([string]$Script) {
-    $folder = Join-Path $env:PUBLIC 'gym-update-test'
+    $folder = Join-Path $env:PUBLIC 'deniz-update-test'
     New-Item -ItemType Directory -Force $folder | Out-Null
     & icacls.exe $folder /grant "${standardUser}:(OI)(CI)M" /Q | Out-Null
     $file = Join-Path $folder 'run.ps1'
@@ -318,11 +319,13 @@ function Read-Shared([string]$Path) {
 
 function Get-AppVersion([string]$App) { (Get-Item (Join-Path $appDir $App)).VersionInfo.FileVersion }
 
-function Get-CafeteriaProcess { Get-Process 'Gym.Cafeteria' -ErrorAction SilentlyContinue | Where-Object Path -eq $cafeteriaExe | Select-Object -First 1 }
+function Get-AppProcess([string]$Exe) {
+    Get-Process ([IO.Path]::GetFileNameWithoutExtension($Exe)) -ErrorAction SilentlyContinue | Where-Object Path -eq $Exe | Select-Object -First 1
+}
 
-function Close-Cafeteria {
-    Get-CafeteriaProcess | Stop-Process -Force
-    Wait-Until { -not (Get-CafeteriaProcess) } 30 'the Cafeteria app is closed'
+function Close-App([string]$Exe) {
+    Get-AppProcess $Exe | Stop-Process -Force
+    Wait-Until { -not (Get-AppProcess $Exe) } 30 "$(Split-Path -Leaf $Exe) is closed"
 }
 
 function Copy-UpdaterLogs {
@@ -336,6 +339,14 @@ function Copy-UpdaterLogs {
     Copy-Item (Join-Path $dataRoot 'logs\*') (Join-Path $LogDir 'server-logs') -Recurse -Force -ErrorAction SilentlyContinue
 }
 
+# The setup of N keeps a copy of itself, and nothing is being updated.
+function Assert-KeepsItself([string]$Role) {
+    $kept = Join-Path $appDir "Updates\$Role\installed\setup.exe"
+    $own = Join-Path $SetupsDir "$n\$($product.$Role.setupName)-$n.exe"
+    Assert-True ((Test-Path $kept) -and (Get-FileHash $kept).Hash -eq (Get-FileHash $own).Hash) "the $Role setup keeps itself for a way back"
+    Assert-True (-not (Test-UpdateTask $Role)) "no $Role update task while nothing is updated"
+}
+
 $exitCode = 0
 try {
     New-Item -ItemType Directory -Force $hostRoot, $ownRoot | Out-Null
@@ -343,10 +354,13 @@ try {
     if ($LASTEXITCODE -ne 0) { throw 'net user /add failed' }
 
     # 1. ---------------------------------------------------------------------------------------------------------------
-    Write-Step '1. v0.8.0 with data, then N by hand'
-    Invoke-Setup (Get-Item (Join-Path $OldDir 'TitanFit-Server-Setup-0.8.0.exe')).FullName 'server-0.8.0.log'
-    Invoke-Setup (Get-Item (Join-Path $OldDir 'TitanFit-Station-Setup-0.8.0.exe')).FullName 'station-0.8.0.log' @('/COMPONENTS="reception,cafeteria"', "/SERVERURL=$api")
-    Assert-True ((Get-RunningVersion) -eq '0.8.0') 'v0.8.0 runs'
+    Write-Step '1. N with data, then its setup once more by hand'
+    $serverSetup = Join-Path $SetupsDir "$n\$($product.server.setupName)-$n.exe"
+    Invoke-Setup $serverSetup "server-$n-first.log"   # no /COMPONENTS: everything on one PC
+    Assert-True ((Get-RunningVersion) -eq $n) "$n runs"
+    $cafeteriaExe = Join-Path $appDir 'Cafeteria\Gym.Cafeteria.exe'
+    $adminExe = Join-Path $appDir 'Admin\Gym.Admin.exe'
+    foreach ($exe in $adminExe, $cafeteriaExe) { Assert-True (Test-Path $exe) "the Server setup alone brings $(Split-Path -Leaf $exe)" }
     $token = (Send-Json '/api/setup/admin' @{ fullName = 'Update Test'; username = $adminUser; password = $password }).Body.token
     Assert-True ([bool]$token) 'the first admin is made'
     [void](Send-Json '/api/exchange-rates' @{ sypPerUsd = 11500 } $token)
@@ -361,35 +375,28 @@ try {
     $sale = Send-Json '/api/sales' @{ station = 'Cafeteria 1'; lines = @(@{ productId = $item.Body.id; quantity = 2 }) } $token
     Assert-True ($sale.Status -lt 300) "a sale is made (shift HTTP $($shift.Status), sale HTTP $($sale.Status))"
     $script:salesBefore = Invoke-Sql "SELECT count(*) || ' ' || coalesce(sum(quantity), 0)::int FROM sale_lines"
-    $position = @(Get-Json '/api/permissions' $token | ForEach-Object { $_ }) | Where-Object code -eq 'receptionist'
-    $staff = Send-Json '/api/staff' @{ fullName = 'Reception Test'; type = 'Reception'; username = $receptionUser; password = $password; positionId = $position.positionId } $token
-    Assert-True ($staff.Status -lt 300) "a receptionist is made (HTTP $($staff.Status))"
+    $position = @(Get-Json '/api/permissions' $token | ForEach-Object { $_ }) | Where-Object code -eq 'cashier'
+    $staff = Send-Json '/api/staff' @{ fullName = 'Cashier Test'; type = 'Cashier'; username = $cashierUser; password = $password; positionId = $position.positionId } $token
+    Assert-True ($staff.Status -lt 300) "a cashier is made (HTTP $($staff.Status))"
     # Stands for the encrypted local database with unsent work: no setup may touch this folder.
     $script:stationData = Join-Path $dataRoot 'local\update-test.db'
     New-Item -ItemType Directory -Force (Split-Path $script:stationData) | Out-Null
     [IO.File]::WriteAllText($script:stationData, [guid]::NewGuid().ToString())
     $script:stationDataHash = (Get-FileHash $script:stationData).Hash
 
-    Invoke-Setup (Get-Item (Join-Path $SetupsDir "$n\$($product.server.setupName)-$n.exe")).FullName "server-$n.log"
-    Invoke-Setup (Get-Item (Join-Path $SetupsDir "$n\$($product.station.setupName)-$n.exe")).FullName "station-$n.log"
+    Invoke-Setup $serverSetup "server-$n.log"
     Assert-True ((Get-RunningVersion) -eq $n) "version $n runs after the setup by hand"
-    Assert-True ((Get-Service $product.station.service).Status -eq 'Running') "the service $($product.station.service) runs"
-    foreach ($role in 'server', 'station') {
-        $kept = Join-Path $appDir "Updates\$role\installed\setup.exe"
-        $own = Join-Path $SetupsDir "$n\$($product.$role.setupName)-$n.exe"
-        Assert-True ((Test-Path $kept) -and (Get-FileHash $kept).Hash -eq (Get-FileHash $own).Hash) "the $role setup keeps itself for a way back"
-        Assert-True (-not (Test-UpdateTask $role)) "no $role update task while nothing is updated"
-    }
+    Assert-KeepsItself 'server'
     $script:serverJsonHash = (Get-FileHash (Join-Path $dataRoot 'server.json')).Hash
     $token = Get-Token $adminUser
-    $reception = Get-Token $receptionUser
+    $cashier = Get-Token $cashierUser
     $script:updateTime = '05:15'
     $script:secondTime = '06:45'
     $saved = Send-Json '/api/updates/settings' @{ time = '05:15:00'; secondTime = '06:45:00' } $token 'Put'
     $answer = $saved.Body | ConvertTo-Json -Compress
     Assert-True ($saved.Status -eq 200 -and $answer -notmatch 'http|address') "the times of the look are saved; the answer has no address: $answer"
     Assert-Data "after $n by hand"
-    Assert-True ((Get-Json '/api/updates/status' $reception).isOn) 'a receptionist sees the update status without any change of permissions'
+    Assert-True ((Get-Json '/api/updates/status' $cashier).isOn) 'a cashier sees the update status without any change of permissions'
 
     # 2. ---------------------------------------------------------------------------------------------------------------
     Write-Step '2. What must not show a button'
@@ -431,9 +438,9 @@ try {
     $env:UPDATE_SIGNING_KEY = $realKey
     Assert-NoOffer $token 'update_bad_signature' 'signed with another key'
 
-    $bakery = Get-Content -Raw $productFile | ConvertFrom-Json
-    $bakery.id = 'bakery'
-    $bakery | ConvertTo-Json -Depth 8 | Set-Content $otherProductFile
+    $other = Get-Content -Raw $productFile | ConvertFrom-Json
+    $other.id = 'titanfit'
+    $other | ConvertTo-Json -Depth 8 | Set-Content $otherProductFile
     Set-SmallOffer '0.9.0' $otherProductFile
     Assert-NoOffer $token 'update_other_product' 'another product, signed with the same key'
 
@@ -456,7 +463,7 @@ try {
     # 3. ---------------------------------------------------------------------------------------------------------------
     Write-Step '3. A standard Windows user cannot reach the updater'
     $out = Invoke-AsStandardUser @"
-foreach (`$path in '$serverUpdates\job.json', '$serverUpdates\hold', '$serverUpdates\packages\x.txt', '$stationUpdates\job.json', '$stationUpdates\run\x.exe', '$appDir\Setup\product.json', '$appDir\Updater\Gym.Updater.exe', '$dataRoot\update-settings.json') {
+foreach (`$path in '$serverUpdates\job.json', '$serverUpdates\hold', '$serverUpdates\packages\x.txt', '$appDir\Setup\product.json', '$appDir\Updater\Gym.Updater.exe', '$dataRoot\update-settings.json') {
   try { [IO.File]::OpenWrite(`$path).Dispose(); "WRITTEN `$path" } catch { "denied" }
 }
 try { New-Item -ItemType Directory '$dataRoot\update-answers\folder' -ErrorAction Stop | Out-Null; 'WRITTEN folder' } catch { 'denied' }
@@ -466,7 +473,7 @@ schtasks.exe /Create /F /RU SYSTEM /SC ONSTART /TN '$($product.name) Update (Ser
 "@
     Write-Host ($out -split "`n" | ForEach-Object { "    | $($_.Trim())`n" })
     Assert-True ($out -match "admin: False user \S+\\$standardUser") 'the script ran as a standard user'
-    Assert-True ($out -notmatch 'WRITTEN' -and [regex]::Matches($out, 'denied').Count -eq 9) 'every write into the updater''s files is denied'
+    Assert-True ($out -notmatch 'WRITTEN' -and [regex]::Matches($out, 'denied').Count -eq 7) 'every write into the updater''s files is denied'
     Assert-True ($out -match 'schtasks [1-9]' -and -not (Test-UpdateTask 'Server')) 'no SYSTEM task can be made'
 
     # 4. ---------------------------------------------------------------------------------------------------------------
@@ -489,7 +496,7 @@ schtasks.exe /Create /F /RU SYSTEM /SC ONSTART /TN '$($product.name) Update (Ser
         "an app saw the progress of both setups: $([int]($total / 1MB)) MB, $($received.Count) times"
     Assert-True (($received -join ' ') -eq (($received | Sort-Object) -join ' ') -and $received[-1] -gt $received[0] -and $received[-1] -le $total) `
         "it only went up, from $([int](100 * $received[0] / $total)) to $([int](100 * $received[-1] / $total)) %"
-    Assert-True ((Get-Json '/api/updates/status' $reception).availableVersion -eq $good) 'the receptionist sees the button too'
+    Assert-True ((Get-Json '/api/updates/status' $cashier).availableVersion -eq $good) 'the cashier sees the button too'
     $served = [Text.Encoding]::UTF8.GetString((Invoke-WebRequest -Uri "$api/api/updates/station/update.json" -TimeoutSec 20).RawContentStream.ToArray()) | ConvertFrom-Json
     Assert-True ($served.version -eq $n) "the stations are not offered $good before the server runs it (they get $($served.version))"
     Set-Switch '{ "download": false }'
@@ -504,32 +511,29 @@ schtasks.exe /Create /F /RU SYSTEM /SC ONSTART /TN '$($product.name) Update (Ser
 
     # 5. ---------------------------------------------------------------------------------------------------------------
     Write-Step '5. One press by a standard user; the setup is killed in the middle'
-    # The station's unsent work: its app signs in, then the server goes off and the cashier sells.
-    $cafeteriaExe = Join-Path $appDir 'Cafeteria\Gym.Cafeteria.exe'
+    # The Cashier's unsent work: it signs in, then the server goes off and the cashier sells.
     $stationFile = Join-Path $dataRoot 'station.json'
     $settings = Get-Content -Raw $stationFile | ConvertFrom-Json
     $settings | Add-Member printerName 'No printer (update test)' -Force   # never the "save as PDF" window of a PC without a printer
     [IO.File]::WriteAllText($stationFile, ($settings | ConvertTo-Json -Depth 10))
-    Assert-True ((Get-AppVersion 'Cafeteria\Gym.Cafeteria.exe') -like "$n*") "the Cafeteria app is version $n"
+    Assert-True ((Get-AppVersion 'Cafeteria\Gym.Cafeteria.exe') -like "$n*") "the Cashier is version $n"
     $window = Enter-Cafeteria (Start-Process $cafeteriaExe -PassThru) $adminUser $password 'Water'
     Stop-Service $product.server.service
     Assert-True ((Get-RunningVersion) -eq '') 'the server is off'
     $said = Invoke-CafeteriaSale $window 'Water' 'sent when the server is back|عند عودة الاتصال'
     Assert-True ([bool]$said) "a sale without the server, the app says: $said"
-    Close-Cafeteria   # at once, like a power cut: the sale is only on this PC
+    Close-App $cafeteriaExe   # at once, like a power cut: the sale is only on this PC
     Start-Service $product.server.service
     Wait-Until { (Get-RunningVersion) -eq $n } 120 'the server runs again'
     Assert-True ((Get-StationSales) -eq '0, 0, 0') 'the server does not have that sale'
     $stationDataBefore = Get-StationData
-    Assert-True ($stationDataBefore -match 'cafeteria\.db [0-9A-F]{64}') "the station's data: $(@($stationDataBefore -split "`n").Count) files"
-    # Another program holds the Cafeteria app's file: the station setup will not be able to replace it (step 6).
-    $holder = [IO.File]::Open($cafeteriaExe, 'Open', 'Read', 'Read')
+    Assert-True ($stationDataBefore -match 'cafeteria\.db [0-9A-F]{64}') "the Cashier's data: $(@($stationDataBefore -split "`n").Count) files"
 
     Start-Writer $token 'A'
-    $adminApp = Start-Process (Join-Path $appDir 'Admin\Gym.Admin.exe') -PassThru
+    $adminApp = Start-Process $adminExe -PassThru
     Start-Sleep -Seconds 15
     $out = Invoke-AsStandardUser @"
-`$answer = Invoke-RestMethod -Method Post -Uri '$api/api/updates/start' -Headers @{ Authorization = 'Bearer $reception' } -ContentType 'application/json' -Body '{"version":"$good"}' -UseBasicParsing
+`$answer = Invoke-RestMethod -Method Post -Uri '$api/api/updates/start' -Headers @{ Authorization = 'Bearer $cashier' } -ContentType 'application/json' -Body '{"version":"$good"}' -UseBasicParsing
 "installing: `$(`$answer.isInstalling)"
 "@
     Assert-True ($out -match 'installing: True') "a standard user pressed the button: $out"
@@ -558,26 +562,69 @@ schtasks.exe /Create /F /RU SYSTEM /SC ONSTART /TN '$($product.name) Update (Ser
     Assert-Data "after $good"
     $adminApp.Refresh()
     Assert-True $adminApp.HasExited 'the open Admin app was closed'
-    Wait-Until { @(Get-Process 'Gym.Admin' -ErrorAction SilentlyContinue | Where-Object Path -eq (Join-Path $appDir 'Admin\Gym.Admin.exe')).Count -gt 0 } 60 'the Admin app opens again by itself'
+    Wait-Until { Get-AppProcess $adminExe } 60 'the Admin app opens again by itself'
     $script:checks++
     Write-Host '  ok  the Admin app opened again by itself'
-    Get-Process 'Gym.Admin' -ErrorAction SilentlyContinue | Where-Object Path -eq (Join-Path $appDir 'Admin\Gym.Admin.exe') | Stop-Process -Force
+    Close-App $adminExe
+
+    # The same setup updated the Cashier; its unsent sale is still there and arrives.
+    foreach ($app in $product.server.apps) { Assert-True ((Get-AppVersion $app) -like "$good*") "$app is $good, by the Server setup alone" }
+    Assert-True ((Get-StationData) -eq $stationDataBefore) "the Cashier's data is unchanged, byte for byte, with the unsent sale"
+    Assert-True ((Get-StationSales) -eq '0, 0, 0') 'the sale is still only in the Cashier'
+    $window = Enter-Cafeteria (Start-Process $cafeteriaExe -PassThru) $adminUser $password 'Water'
+    Wait-Until { (Get-StationSales) -ne '0, 0, 0' } 120 'the sale arrives at the server'
+    Assert-True ((Get-StationSales) -eq '1, 1, 1') "the new Cashier sent the sale, once (sales, numbers, pieces: $(Get-StationSales))"
+    [void](Invoke-CafeteriaSale $window 'Water' 'Synced with the server|تمت مزامنة')
+    Wait-Until { (Get-StationSales) -ne '1, 1, 1' } 120 'the new Cashier sells'
+    Assert-True ((Get-StationSales) -eq '2, 2, 2') "version $good sold once more (sales, numbers, pieces: $(Get-StationSales))"
+    Close-App $cafeteriaExe
+    $lines, $pieces = $script:salesBefore.Split(' ')
+    $script:salesBefore = "$([int]$lines + 2) $([int]$pieces + 2)"
+    Assert-Data 'with the sales of the Cashier'
 
     # 6. ---------------------------------------------------------------------------------------------------------------
+    Write-Step "6. The Station setup $n beside it, like a second till; it sells while the server is off"
+    # The server is off while the station is installed, so its updater cannot follow before the sale is made.
+    Stop-Service $product.server.service
+    Invoke-Setup (Join-Path $SetupsDir "$n\$($product.station.setupName)-$n.exe") "station-$n.log" @('/COMPONENTS="cafeteria,admin"', "/SERVERURL=$api")
+    Assert-True ((Get-Service $product.station.service).Status -eq 'Running') "the service $($product.station.service) runs"
+    Stop-Service $product.station.service
+    Assert-KeepsItself 'station'
+    foreach ($app in $product.station.apps) { Assert-True ((Get-AppVersion $app) -like "$n*") "$app is $n" }
+    $out = Invoke-AsStandardUser @"
+foreach (`$path in '$stationUpdates\job.json', '$stationUpdates\run\x.exe') {
+  try { [IO.File]::OpenWrite(`$path).Dispose(); "WRITTEN `$path" } catch { "denied" }
+}
+"@
+    Assert-True ((Test-Path $stationUpdates) -and $out -notmatch 'WRITTEN' -and [regex]::Matches($out, 'denied').Count -eq 2) 'a standard user cannot write into the station updater''s folder either'
+    Start-Service $product.server.service
+    Wait-Until { (Get-RunningVersion) -eq $good } 120 'the server runs again'
+    $window = Enter-Cafeteria (Start-Process $cafeteriaExe -PassThru) $adminUser $password 'Water'
+    Stop-Service $product.server.service
+    [void](Invoke-CafeteriaSale $window 'Water' 'sent when the server is back|عند عودة الاتصال')
+    Close-App $cafeteriaExe
+    Start-Service $product.server.service
+    Wait-Until { (Get-RunningVersion) -eq $good } 120 'the server runs again'
+    Assert-True ((Get-StationSales) -eq '2, 2, 2') 'the server does not have that sale'
+    $stationDataBefore = Get-StationData
+    # Another program holds the Cashier's file: the station setup will not be able to replace it.
+    $holder = [IO.File]::Open($cafeteriaExe, 'Open', 'Read', 'Read')
+    Start-Service $product.station.service
+
     Write-Step '6a. The station follows from the server, but its setup fails in the middle'
     $stationLog = Join-Path $stationUpdates 'logs\station.log'
     $stationJob = Join-Path $stationUpdates 'job.json'
     Wait-Until { (Read-Shared $stationJob) -match '"phase":\s*"RollingBack"' } 600 'the station setup fails'
     # The way back waits for the held file (close-apps.ps1, 60 s): time to look at what the failed setup left.
-    Assert-True ((Get-AppVersion 'Reception\Gym.Reception.exe') -like "$good*" -and (Get-AppVersion 'Cafeteria\Gym.Cafeteria.exe') -like "$n*") `
-        "it stopped half way: Reception $(Get-AppVersion 'Reception\Gym.Reception.exe'), Cafeteria $(Get-AppVersion 'Cafeteria\Gym.Cafeteria.exe')"
+    Assert-True ((Get-AppVersion 'Admin\Gym.Admin.exe') -like "$good*" -and (Get-AppVersion 'Cafeteria\Gym.Cafeteria.exe') -like "$n*") `
+        "it stopped half way: Admin $(Get-AppVersion 'Admin\Gym.Admin.exe'), Cashier $(Get-AppVersion 'Cafeteria\Gym.Cafeteria.exe')"
     $holder.Dispose()
     $holder = $null
     Wait-Until { (Get-LastResult $stationUpdates) -and -not (Test-UpdateTask 'Station') } 600 'the failed station update ends'
     $result = Get-LastResult $stationUpdates
     Assert-True ($result.outcome -eq 'RolledBack' -and $result.from -eq $n -and $result.to -eq $good) "station result: $($result.outcome) $($result.from) <- $($result.to): $($result.message)"
     Assert-True ((Get-InstalledVersion 'station') -eq $n) "Windows says the station has $n"
-    foreach ($app in 'Reception\Gym.Reception.exe', 'Cafeteria\Gym.Cafeteria.exe') { Assert-True ((Get-AppVersion $app) -like "$n*") "$app is $n again" }
+    foreach ($app in $product.station.apps) { Assert-True ((Get-AppVersion $app) -like "$n*") "$app is $n again" }
     Assert-True ((Get-StationData) -eq $stationDataBefore) "the station's data is unchanged, byte for byte, with the unsent sale"
     Assert-True ((Get-RunningVersion) -eq $good) "the server still runs $good"
     Wait-Until { (Get-Service $product.station.service).Status -eq 'Running' } 60 'the station updater runs again'
@@ -585,13 +632,13 @@ schtasks.exe /Create /F /RU SYSTEM /SC ONSTART /TN '$($product.name) Update (Ser
     Assert-True ((Get-InstalledVersion 'station') -eq $n -and -not (Test-UpdateTask 'Station')) 'the station does not try the same version again at once'
 
     Write-Step "6b. The station's version $n sends its sale to the server's version $good"
-    Assert-True ((Get-StationSales) -eq '0, 0, 0') 'the sale is still only on the station'
+    Assert-True ((Get-StationSales) -eq '2, 2, 2') 'the sale is still only on the station'
     $cafeteria = Start-Process $cafeteriaExe -PassThru
     $window = Enter-Cafeteria $cafeteria $adminUser $password 'Water'
-    Wait-Until { (Get-StationSales) -ne '0, 0, 0' } 120 'the sale arrives at the server'
+    Wait-Until { (Get-StationSales) -ne '2, 2, 2' } 120 'the sale arrives at the server'
     Start-Sleep -Seconds 75   # one more round of the sync (every minute)
-    Assert-True ((Get-StationSales) -eq '1, 1, 1') "the sale is on the server once (sales, numbers, pieces: $(Get-StationSales))"
-    $firstSale = Invoke-Sql 'SELECT local_number FROM sales WHERE local_number IS NOT NULL'
+    Assert-True ((Get-StationSales) -eq '3, 3, 3') "the sale is on the server once (sales, numbers, pieces: $(Get-StationSales))"
+    $firstSale = Invoke-Sql 'SELECT local_number FROM sales WHERE local_number IS NOT NULL ORDER BY id DESC LIMIT 1'
     $lines, $pieces = $script:salesBefore.Split(' ')
     $script:salesBefore = "$([int]$lines + 1) $([int]$pieces + 1)"
     Assert-Data 'with the station''s sale'
@@ -609,27 +656,27 @@ schtasks.exe /Create /F /RU SYSTEM /SC ONSTART /TN '$($product.name) Update (Ser
     $installing = $lines | Where-Object { $_ -match "Installing $([regex]::Escape($good)) \(\d+ app" } | Select-Object -First 1
     Assert-True ($taken -and $installing) "the station took the setup from the server: $installing"
     $waited = [int]([datetime]$installing.Substring(0, 19) - [datetime]$taken.Substring(0, 19)).TotalSeconds
-    Assert-True ($waited -ge 115) "the open Cafeteria app had its two minutes ($waited s)"
+    Assert-True ($waited -ge 115) "the open Cashier had its two minutes ($waited s)"
     $cafeteria.Refresh()
-    Assert-True $cafeteria.HasExited 'the old Cafeteria app is closed'
-    Wait-Until { Get-CafeteriaProcess } 60 'the Cafeteria app opens again by itself'
+    Assert-True $cafeteria.HasExited 'the old Cashier is closed'
+    Wait-Until { Get-AppProcess $cafeteriaExe } 60 'the Cashier opens again by itself'
     $script:checks++
-    Write-Host '  ok  the Cafeteria app opened again by itself'
+    Write-Host '  ok  the Cashier opened again by itself'
     $result = Get-LastResult $stationUpdates
     Assert-True ($result.outcome -eq 'Succeeded') "station result: $($result.outcome) $($result.message)"
     Assert-True ((Get-InstalledVersion 'station') -eq $good -and (Get-Item $cafeteriaExe).VersionInfo.FileVersion -like "$good*") "the station has $good"
     Assert-True ((Get-Service $product.station.service).Status -eq 'Running') 'the station updater runs again'
     Assert-True (@(Get-Content $ownLog, $hostLog | Where-Object { $_ -match $product.station.setupName }).Count -eq 1) 'the station setup came from the server, not from the update address'
-    Assert-True ((Get-StationSales) -eq '1, 1, 1') 'the sale is on the server once after the update'
-    $window = Enter-Cafeteria (Get-CafeteriaProcess) $adminUser $password 'Water'
+    Assert-True ((Get-StationSales) -eq '3, 3, 3') 'the sale is on the server once after the update'
+    $window = Enter-Cafeteria (Get-AppProcess $cafeteriaExe) $adminUser $password 'Water'
     [void](Invoke-CafeteriaSale $window 'Water' 'Synced with the server|تمت مزامنة')
-    Wait-Until { (Get-StationSales) -ne '1, 1, 1' } 120 'the new version sells'
+    Wait-Until { (Get-StationSales) -ne '3, 3, 3' } 120 'the new version sells'
     Start-Sleep -Seconds 75
-    Assert-True ((Get-StationSales) -eq '2, 2, 2') "version $good synced and sold once more (sales, numbers, pieces: $(Get-StationSales))"
+    Assert-True ((Get-StationSales) -eq '4, 4, 4') "version $good synced and sold once more (sales, numbers, pieces: $(Get-StationSales))"
     Assert-True ((Invoke-Sql "SELECT count(*) FROM sales WHERE local_number = '$firstSale'") -eq '1') "the sale made without the server, $firstSale, is on the server exactly once"
     $lines, $pieces = $script:salesBefore.Split(' ')
     $script:salesBefore = "$([int]$lines + 1) $([int]$pieces + 1)"
-    Close-Cafeteria
+    Close-App $cafeteriaExe
     Assert-Data 'after the station update'
 
     # 7. ---------------------------------------------------------------------------------------------------------------
@@ -654,6 +701,8 @@ schtasks.exe /Create /F /RU SYSTEM /SC ONSTART /TN '$($product.name) Update (Ser
     Write-Step '8. The new version''s migration fails'
     $rows = Invoke-Sql 'SELECT count(*) FROM members'
     Start-Writer $token 'B'
+    $open = @(foreach ($exe in $adminExe, $cafeteriaExe) { Start-Process $exe -PassThru })
+    Start-Sleep -Seconds 15
     Remove-Item (Join-Path $serverUpdates 'result.json')
     Assert-True ((Send-Json '/api/updates/start' @{ version = $bad } $token).Status -eq 200) 'pressed'
     Wait-Until { (Get-LastResult $serverUpdates) -and -not (Test-UpdateTask 'Server') } 1200 'the update ends'
@@ -663,8 +712,13 @@ schtasks.exe /Create /F /RU SYSTEM /SC ONSTART /TN '$($product.name) Update (Ser
     Assert-True ($rolledBack -match 'The database is as it was before the update') 'the database copy was restored'
     Assert-True ((Get-RunningVersion) -eq $good -and (Get-InstalledVersion 'server') -eq $good) "version $good is back"
     Assert-NothingLost 'after the failed update'
+    foreach ($exe in $adminExe, $cafeteriaExe) {
+        Wait-Until { Get-AppProcess $exe } 60 "$(Split-Path -Leaf $exe) opens again by itself"
+        Assert-True ((Get-AppProcess $exe).Id -notin $open.Id) "$(Split-Path -Leaf $exe) was closed and opened again by itself"
+        Close-App $exe
+    }
     Assert-Data 'after the failed update'
-    Assert-True ([int](Invoke-Sql 'SELECT count(*) FROM members') -gt [int]$rows) 'and the gym works on'
+    Assert-True ([int](Invoke-Sql 'SELECT count(*) FROM members') -gt [int]$rows) 'and the shop works on'
     Assert-True ((Invoke-Sql "SELECT count(*) FROM pg_database WHERE datname LIKE '%update%'") -eq '0') 'no helper database is left'
     $token = Get-Token $adminUser
     $status = Get-Json '/api/updates/status' $token
