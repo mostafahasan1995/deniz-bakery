@@ -715,6 +715,31 @@ Second round, asked by the owner on 2026-12-27 after the review of A1: the boxes
 
 **Tests**: `AccountingDecisionsTests` (worked by hand, both currencies), `LedgerSequenceTests` with `ReferenceLedger` (random work against an independent double-entry ledger, with cash differences, carried salaries and cancelled payrolls), `AccountingDecisionsMigrationTests`, `AccountingDecisionsScreenTests`. Screenshots: `payroll-carried-over`, `payroll-payslip-carried-over`, `payroll-cancel`, `payroll-cancelled`, `vouchers-withdrawal`.
 
+## Selling (Deniz)
+
+The bakery sells one item in several ways. Built on the cafeteria and the accounting above; nothing of them was replaced.
+
+- **Ways of selling** (`product_options`): kind Pack (a box with a fixed quantity), Size, Weight (the cashier types what the scale shows; the price is of one unit) or Custom (typed text and price). Each has a price and, if wanted, a wholesale price. A way is switched off, never deleted. An item without ways is sold by the piece as before. Price 0 = not set yet: the till does not sell it.
+- **Sale line**: `quantity` is a whole count, `unit_price` the price of ONE count, `pack_quantity` what one count takes from the stock, `option_name` the text kept with the sale. Stock = quantity x pack_quantity; money = quantity x unit_price, so every report and refund stays as it was. A weight is one count whose price is unit price x weight, rounded to the pounds step (a half goes up). The same item may be on several lines, and a refund names its line. The rules are in `SellingRules`, one copy for the server, the station and the cart.
+- **Above the recorded stock**: a sale always goes through. The line keeps `unrecorded` = what was above the stock at that moment (computed on the server; for an offline sale when it arrives). Only for an item that ever had a quantity. The till, the lists and the receipt on the screen show it in orange, the paper does not. Admin: Unrecorded sales (per cashier) and a notice on the dashboard while an item is below zero.
+- **Wholesale**: a person marked as a trader gets the wholesale prices. `cafeteria.price` allows another price in one sale. **A part paid now** = the full sale on his account and a receipt voucher (DebtPayment, linked to the sale) into the till's box, in one transaction; `sales.paid_now` only prints it.
+- **Invoice (A4)**: `GET /api/sales/{id}/invoice`, with the account before the sale and after it, the same on every print. The statement of a person lists the items of each sale.
+- **Offline**: a sale carries its prices, weights and texts (`SaleLinePrice`), so a later price change does not touch it.
+- **A new database** starts with the bakery's categories and 21 items (`BakeryItems`, price 0) and Syrian pounds (`Database:BakeryItems`, off in the tests).
+
+## Cake orders (Deniz)
+
+`cake_orders`, the page is in Admin and in the Cashier (it needs the server). An order holds no money; each step uses an existing document, in one transaction with the order:
+
+| Step | Document | Box | Customer's account | Income |
+|---|---|---|---|---|
+| Deposit | receipt voucher (DebtPayment) | + deposit | in his favour | none |
+| Delivery | sale on his account, and what he pays now as a receipt voucher | + paid | price - deposit - paid | the price |
+| Cancelled, given back | payment voucher (CreditPayback) | - deposit | 0 | none |
+| Cancelled, kept | sale of the deposit, without goods | none | 0 | the deposit |
+
+A deposit whose voucher was cancelled counts as 0. Cancelling an order needs `cafeteria.orders-cancel` (the manager); everything else `cafeteria.orders`. The cashier position also has the supplier bills and the vouchers: the Cashier app shows those Admin pages in its Management group, as the Reception app does. Those two permissions alone do not make a login an accountant: it still sells into the drawers of the sections only, sees no other box's balance and gets the names of the staff, not the staff list.
+
 ## Attending without renewing (late payment)
 
 Asked by the owner on 2026-12-27. Branch `late-visits` (from `accounting`). No migration: nothing new is stored.
