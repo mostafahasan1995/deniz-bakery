@@ -28,6 +28,7 @@ internal sealed class ProductConfiguration : IEntityTypeConfiguration<Product>
         b.Property(p => p.NameEn).HasMaxLength(Product.NameMaxLength);
         b.Property(p => p.NameAr).HasMaxLength(Product.NameMaxLength);
         b.Property(p => p.Barcode).HasMaxLength(Product.BarcodeMaxLength);
+        b.Property(p => p.Icon).HasMaxLength(Product.IconMaxLength);
         b.HasIndex(p => p.Barcode).IsUnique().HasDatabaseName("ux_products_barcode");
         b.Property(p => p.MinStock).HasPrecision(14, QuantityRules.Decimals);
         b.Property(p => p.Unit).HasConversion<string>().HasMaxLength(16).HasDefaultValue(ProductUnit.Piece).HasSentinel((ProductUnit)(-1));
@@ -35,6 +36,21 @@ internal sealed class ProductConfiguration : IEntityTypeConfiguration<Product>
         b.Property(p => p.TracksStock).HasDefaultValue(true);
         b.Property(p => p.PriceCurrency).HasConversion<string>().HasMaxLength(8).HasDefaultValue(Currency.Usd).HasSentinel((Currency)(-1));
         b.HasOne(p => p.Category).WithMany().HasForeignKey(p => p.CategoryId).OnDelete(DeleteBehavior.Restrict);
+    }
+}
+
+internal sealed class ProductOptionConfiguration : IEntityTypeConfiguration<ProductOption>
+{
+    public void Configure(EntityTypeBuilder<ProductOption> b)
+    {
+        b.ToTable("product_options", t => t.HasCheckConstraint("ck_product_options_values", "quantity > 0 AND price >= 0 AND wholesale_price >= 0"));
+        b.HasRowVersion();
+        b.HasKey(o => o.Id);
+        b.Property(o => o.NameEn).HasMaxLength(ProductOption.NameMaxLength);
+        b.Property(o => o.NameAr).HasMaxLength(ProductOption.NameMaxLength);
+        b.Property(o => o.Kind).Name(16);
+        b.Property(o => o.Quantity).HasPrecision(14, QuantityRules.Decimals);
+        b.HasOne(o => o.Product).WithMany(p => p.Options).HasForeignKey(o => o.ProductId).OnDelete(DeleteBehavior.Restrict);
     }
 }
 
@@ -82,10 +98,47 @@ internal sealed class SaleLineConfiguration : IEntityTypeConfiguration<SaleLine>
 {
     public void Configure(EntityTypeBuilder<SaleLine> b)
     {
-        b.ToTable("sale_lines", t => t.HasCheckConstraint("ck_sale_lines_quantity", "quantity > 0"));
+        b.ToTable("sale_lines", t =>
+        {
+            t.HasCheckConstraint("ck_sale_lines_quantity", "quantity > 0");
+            t.HasCheckConstraint("ck_sale_lines_pack_quantity", "pack_quantity >= 0");
+        });
         b.HasRowVersion();
         b.HasKey(l => l.Id);
+        b.Property(l => l.OptionName).HasMaxLength(SellingRules.OptionTextMaxLength);
+        b.Property(l => l.PackQuantity).HasPrecision(14, QuantityRules.Decimals).HasDefaultValue(1m).HasSentinel(-1m);
+        b.Property(l => l.Unrecorded).HasPrecision(14, QuantityRules.Decimals).HasDefaultValue(0m);
+        b.HasOne(l => l.Option).WithMany().HasForeignKey(l => l.OptionId).OnDelete(DeleteBehavior.Restrict);
         b.HasOne(l => l.Product).WithMany().HasForeignKey(l => l.ProductId).OnDelete(DeleteBehavior.Restrict);
+    }
+}
+
+internal sealed class CakeOrderConfiguration : IEntityTypeConfiguration<CakeOrder>
+{
+    public void Configure(EntityTypeBuilder<CakeOrder> b)
+    {
+        b.ToTable("cake_orders", t => t.HasCheckConstraint("ck_cake_orders_amounts", "price >= 0 AND deposit >= 0 AND pack_quantity >= 0"));
+        b.HasKey(o => o.Id);
+        b.Property(o => o.CustomerName).HasMaxLength(Person.NameMaxLength);
+        b.Property(o => o.Phone).HasMaxLength(CakeOrder.PhoneMaxLength);
+        b.Property(o => o.OptionName).HasMaxLength(SellingRules.OptionTextMaxLength);
+        b.Property(o => o.CakeText).HasMaxLength(CakeOrder.TextMaxLength);
+        b.Property(o => o.Note).HasMaxLength(CakeOrder.NoteMaxLength);
+        b.Property(o => o.CancelReason).HasMaxLength(CancelRules.ReasonMaxLength);
+        b.Property(o => o.PackQuantity).HasPrecision(14, QuantityRules.Decimals);
+        b.Property(o => o.PriceCurrency).Name(8);
+        b.Property(o => o.State).Name(16);
+        b.HasOne(o => o.Person).WithMany().HasForeignKey(o => o.PersonId).OnDelete(DeleteBehavior.Restrict);
+        b.HasOne(o => o.Product).WithMany().HasForeignKey(o => o.ProductId).OnDelete(DeleteBehavior.Restrict);
+        b.HasOne(o => o.Option).WithMany().HasForeignKey(o => o.OptionId).OnDelete(DeleteBehavior.Restrict);
+        b.HasOne<Voucher>().WithMany().HasForeignKey(o => o.DepositVoucherId).OnDelete(DeleteBehavior.Restrict);
+        b.HasOne<Voucher>().WithMany().HasForeignKey(o => o.PaybackVoucherId).OnDelete(DeleteBehavior.Restrict);
+        b.HasOne<Sale>().WithMany().HasForeignKey(o => o.SaleId).OnDelete(DeleteBehavior.Restrict);
+        b.HasOne<StaffMember>().WithMany().HasForeignKey(o => o.CreatedById).OnDelete(DeleteBehavior.Restrict);
+        b.HasOne<StaffMember>().WithMany().HasForeignKey(o => o.ClosedById).OnDelete(DeleteBehavior.Restrict);
+        b.HasIndex(o => o.Number).IsUnique().HasDatabaseName("ux_cake_orders_number");
+        b.HasIndex(o => o.DueAt);
+        b.Requested("cake_orders");
     }
 }
 

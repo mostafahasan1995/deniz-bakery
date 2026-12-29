@@ -16,6 +16,8 @@ internal static class AdminAccess
         [Pages.UnpaidVisitsPage.Id] = [PermissionNames.MembersView],
         ["plans"] = [PermissionNames.Plans],
         ["cafeteria-items"] = [PermissionNames.CafeteriaItems],
+        [Pages.CakeOrdersPage.Id] = [PermissionNames.CafeteriaOrders],
+        [Pages.UnrecordedPage.Id] = [PermissionNames.CafeteriaAllSales],
         ["settings"] = [PermissionNames.Settings, PermissionNames.ExchangeRate],
         ["reports"] = [PermissionNames.Reports],
         ["backups"] = [PermissionNames.Backups],

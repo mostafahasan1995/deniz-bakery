@@ -74,6 +74,12 @@ public class Sale
 
     public bool IsOnAccount => DebtorName is not null;
 
+    /// <summary>
+    /// On account: what he paid at the sale itself, in <see cref="Currency"/> (null: nothing). The whole sale is his debt and
+    /// this a receipt voucher, saved together.
+    /// </summary>
+    public decimal? PaidNow { get; set; }
+
     public List<SaleLine> Lines { get; set; } = [];
 
     /// <summary>The change in <see cref="Currency"/>.</summary>
@@ -93,8 +99,16 @@ public class Sale
     /// Adds a line at a given price: a sale made offline on a cafeteria PC keeps the price the customer was charged (the
     /// station's price at that moment), even when the admin changed it before the sale reached the server.
     /// </summary>
-    public SaleLine AddLine(Product product, int quantity, decimal unitPrice, Currency priceCurrency)
+    public SaleLine AddLine(Product product, int quantity, decimal unitPrice, Currency priceCurrency) =>
+        AddLine(product, quantity, new SoldAs(1, null, unitPrice), null, priceCurrency);
+
+    /// <summary>
+    /// Adds a line of one way of selling: <paramref name="quantity"/> counts, each at <see cref="SoldAs.UnitPrice"/>, each taking
+    /// <see cref="SoldAs.PackQuantity"/> from the stock.
+    /// </summary>
+    public SaleLine AddLine(Product product, int quantity, SoldAs sold, int? optionId, Currency priceCurrency)
     {
+        ArgumentNullException.ThrowIfNull(sold);
         ArgumentNullException.ThrowIfNull(product);
         if (quantity is < 1 or > MaxLineQuantity)
         {
@@ -115,8 +129,11 @@ public class Sale
             ProductId = product.Id,
             Product = product,
             Quantity = quantity,
-            UnitPrice = unitPrice,
-            LineTotal = checked(unitPrice * quantity),
+            UnitPrice = sold.UnitPrice,
+            LineTotal = checked(sold.UnitPrice * quantity),
+            OptionId = optionId,
+            OptionName = sold.OptionName,
+            PackQuantity = sold.PackQuantity,
         };
         Lines.Add(line);
         Total = checked(Total + line.LineTotal);
@@ -162,9 +179,30 @@ public class SaleLine
 
     public Product? Product { get; set; }
 
+    /// <summary>How many were sold, always whole: pieces, boxes, or 1 for a weight.</summary>
     public int Quantity { get; set; }
 
-    /// <summary>Price at the time of the sale (in the sale's <see cref="Sale.PriceCurrency"/>).</summary>
+    /// <summary>The way it was sold (null: by the piece).</summary>
+    public int? OptionId { get; set; }
+
+    public ProductOption? Option { get; set; }
+
+    /// <summary>What was sold, kept as text: the way's name, the weight, or as the cashier typed it.</summary>
+    public string? OptionName { get; set; }
+
+    /// <summary>The goods of one count in the item's unit; 0: no goods at all (a kept deposit).</summary>
+    public decimal PackQuantity { get; set; } = 1;
+
+    /// <summary>What the line took from the stock.</summary>
+    public decimal Goods => Quantity * PackQuantity;
+
+    /// <summary>
+    /// How much of <see cref="Goods"/> was above the recorded stock at that moment (8 in stock, 10 sold: 2): goods or a return
+    /// nobody entered, goods that are not the shop's, or a mistake. History: never changed later.
+    /// </summary>
+    public decimal Unrecorded { get; set; }
+
+    /// <summary>The price of one count at the time of the sale (in the sale's <see cref="Sale.PriceCurrency"/>).</summary>
     public decimal UnitPrice { get; set; }
 
     public decimal LineTotal { get; set; }

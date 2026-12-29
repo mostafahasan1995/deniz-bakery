@@ -14,9 +14,11 @@ public sealed record SaveSupplierRequest(string Name, string? Phone = null, stri
 /// <summary>
 /// One line of an account statement: + raises the debt, − lowers it, in the debt's currency; <see cref="Balance"/> after it
 /// in that currency. <see cref="DocumentId"/> and <see cref="Number"/>: the bill, voucher, sale, refund or payroll.
+/// <see cref="ItemsEn"/> and <see cref="ItemsAr"/>: what a sale on account was of.
 /// </summary>
 public sealed record AccountEntryDto(
-    DateOnly Date, DateTime At, AccountEntryKind Kind, Currency Currency, decimal Amount, decimal Balance, long? DocumentId = null, long? Number = null, string? Note = null);
+    DateOnly Date, DateTime At, AccountEntryKind Kind, Currency Currency, decimal Amount, decimal Balance, long? DocumentId = null, long? Number = null, string? Note = null,
+    string? ItemsEn = null, string? ItemsAr = null);
 
 /// <summary>A supplier's account over local days: opening, the entries (oldest first), closing (what we owe).</summary>
 public sealed record SupplierStatementDto(
@@ -140,9 +142,10 @@ public sealed record PurchasesReportDto(
 public sealed record OnAccountRequest(int? StaffId = null, int? PersonId = null, string? PersonName = null, string? PersonPhone = null);
 
 /// <summary>A person who is not staff and may buy on account (never a member account).</summary>
-public sealed record PersonDto(int Id, string Name, string? Phone, string? Note, bool IsActive);
+public sealed record PersonDto(int Id, string Name, string? Phone, string? Note, bool IsActive, bool IsTrader = false);
 
-public sealed record SavePersonRequest(string Name, string? Phone = null, string? Note = null, bool IsActive = true);
+/// <summary><see cref="IsTrader"/> null: stays as it is (new: no trader).</summary>
+public sealed record SavePersonRequest(string Name, string? Phone = null, string? Note = null, bool IsActive = true, bool? IsTrader = null);
 
 /// <summary>Someone who owes us (<see cref="Balance"/>, per currency; negative: we owe him): a staff member or a person.</summary>
 public sealed record DebtorDto(int? StaffId, int? PersonId, string Name, string? Phone, CurrencyAmounts Balance, DateTime? LastAt = null)

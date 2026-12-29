@@ -113,7 +113,7 @@ public sealed class CafeteriaTests
     [Fact]
     public void Default_categories_have_english_and_arabic_names()
     {
-        Assert.Equal(new[] { "Drinks", "Shakes", "Snacks", "Supplements" }, ProductCategory.Defaults().Select(c => c.NameEn));
+        Assert.Equal(new[] { "Bread", "Pastries", "Cakes", "Sweets by the box" }, ProductCategory.Defaults().Select(c => c.NameEn));
         Assert.All(ProductCategory.Defaults(), c => Assert.False(string.IsNullOrWhiteSpace(c.NameAr)));
     }
 }

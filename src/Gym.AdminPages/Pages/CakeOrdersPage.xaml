@@ -1,0 +1,94 @@
+<!-- Cake orders (docs/PLAN.md "Cake orders (Deniz)"): today, coming, late, finished; the chosen order with what can be done with it. Admin and the Cashier. -->
+<shell:PageView x:Class="Gym.Admin.Pages.CakeOrdersPage"
+                xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+                xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+                xmlns:ui="clr-namespace:Gym.UI;assembly=Gym.UI"
+                xmlns:shell="clr-namespace:Gym.UI.Shell;assembly=Gym.UI"
+                xmlns:shared="clr-namespace:Gym.UI.Controls;assembly=Gym.UI"
+                xmlns:controls="clr-namespace:Gym.Admin.Controls"
+                xmlns:pages="clr-namespace:Gym.Admin.Pages">
+    <DockPanel>
+        <Border DockPanel.Dock="Top" Style="{DynamicResource Card}" Padding="14,10" Margin="0,0,0,14">
+            <StackPanel>
+                <DockPanel>
+                    <Button x:Name="NewButton" DockPanel.Dock="Right" Style="{DynamicResource Button.Primary}" VerticalAlignment="Center" Margin="12,0,0,0"
+                            ui:ThemeAssist.Icon="{x:Static ui:UiIcons.Plus}" Content="{ui:Loc {x:Static pages:CakeOrdersText.New}}" Click="OnNewClick" />
+                    <Border Background="{DynamicResource Brush.Panel2}" BorderBrush="{DynamicResource Brush.Line}" BorderThickness="1" CornerRadius="12" Padding="4" HorizontalAlignment="Left">
+                        <StackPanel Orientation="Horizontal">
+                            <RadioButton x:Name="TodayButton" Style="{DynamicResource Lang.Toggle}" GroupName="CakeOrders" IsChecked="True" Tag="Today" Checked="OnTabChecked" />
+                            <RadioButton x:Name="ComingButton" Style="{DynamicResource Lang.Toggle}" GroupName="CakeOrders" Margin="4,0,0,0" Tag="Coming" Checked="OnTabChecked" />
+                            <RadioButton x:Name="LateButton" Style="{DynamicResource Lang.Toggle}" GroupName="CakeOrders" Margin="4,0,0,0" Tag="Late" Checked="OnTabChecked" />
+                            <RadioButton x:Name="ClosedButton" Style="{DynamicResource Lang.Toggle}" GroupName="CakeOrders" Margin="4,0,0,0" Tag="Closed" Checked="OnTabChecked"
+                                         Content="{ui:Loc {x:Static pages:CakeOrdersText.Closed}}" />
+                        </StackPanel>
+                    </Border>
+                </DockPanel>
+                <controls:PeriodBar x:Name="Period" Margin="0,10,0,0" Visibility="Collapsed" PeriodChanged="OnPeriodChanged" />
+            </StackPanel>
+        </Border>
+        <Grid>
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="*" />
+                <ColumnDefinition Width="14" />
+                <ColumnDefinition Width="300" />
+            </Grid.ColumnDefinitions>
+            <Border Style="{DynamicResource Card}" Padding="12,14,12,8">
+                <Grid>
+                    <DataGrid x:Name="OrdersGrid" SelectionChanged="OnOrderSelected" RowHeight="58">
+                        <DataGrid.CellStyle>
+                            <Style TargetType="DataGridCell" BasedOn="{StaticResource {x:Type DataGridCell}}">
+                                <Setter Property="Padding" Value="8,0" />
+                            </Style>
+                        </DataGrid.CellStyle>
+                        <DataGrid.Columns>
+                            <DataGridTemplateColumn Header="{ui:Loc {x:Static pages:CakeOrdersText.Customer}}" Width="1.4*" MinWidth="130">
+                                <DataGridTemplateColumn.CellTemplate>
+                                    <DataTemplate>
+                                        <StackPanel VerticalAlignment="Center">
+                                            <TextBlock Text="{Binding Customer}" ToolTip="{Binding Customer}" Style="{DynamicResource Text.Strong}" FontSize="15" TextTrimming="CharacterEllipsis" />
+                                            <TextBlock Text="{Binding When}" Style="{DynamicResource Text.Caption}" FontSize="12" TextTrimming="CharacterEllipsis" />
+                                        </StackPanel>
+                                    </DataTemplate>
+                                </DataGridTemplateColumn.CellTemplate>
+                            </DataGridTemplateColumn>
+                            <DataGridTemplateColumn Header="{ui:Loc {x:Static pages:CakeOrdersText.Cake}}" Width="1.5*" MinWidth="130">
+                                <DataGridTemplateColumn.CellTemplate>
+                                    <DataTemplate>
+                                        <StackPanel VerticalAlignment="Center">
+                                            <TextBlock Text="{Binding Cake}" ToolTip="{Binding Cake}" Style="{DynamicResource Text.Body}" FontSize="14" TextTrimming="CharacterEllipsis" />
+                                            <TextBlock Text="{Binding Details}" ToolTip="{Binding Details}" Style="{DynamicResource Text.Caption}" FontSize="12" TextTrimming="CharacterEllipsis" />
+                                        </StackPanel>
+                                    </DataTemplate>
+                                </DataGridTemplateColumn.CellTemplate>
+                            </DataGridTemplateColumn>
+                            <DataGridTemplateColumn Header="{ui:Loc {x:Static pages:CakeOrdersText.Rest}}" Width="0.9*" MinWidth="96">
+                                <DataGridTemplateColumn.CellTemplate>
+                                    <DataTemplate>
+                                        <TextBlock Text="{Binding Rest}" Style="{DynamicResource Text.Strong}" FontSize="14" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
+                                    </DataTemplate>
+                                </DataGridTemplateColumn.CellTemplate>
+                            </DataGridTemplateColumn>
+                            <DataGridTemplateColumn Header="{ui:Loc {x:Static pages:CakeOrdersText.State}}" Width="118">
+                                <DataGridTemplateColumn.CellTemplate>
+                                    <DataTemplate>
+                                        <shared:StatusPill Tone="{Binding Tone}" Text="{Binding State}" HorizontalAlignment="Left" VerticalAlignment="Center" />
+                                    </DataTemplate>
+                                </DataGridTemplateColumn.CellTemplate>
+                            </DataGridTemplateColumn>
+                        </DataGrid.Columns>
+                    </DataGrid>
+                    <TextBlock x:Name="EmptyText" Style="{DynamicResource Text.Caption}" HorizontalAlignment="Center" VerticalAlignment="Center" Visibility="Collapsed"
+                               Text="{ui:Loc {x:Static pages:CakeOrdersText.Empty}}" />
+                </Grid>
+            </Border>
+            <Border Grid.Column="2" Style="{DynamicResource Card}" Padding="18,16">
+                <DockPanel>
+                    <StackPanel x:Name="ActionPanel" DockPanel.Dock="Bottom" Margin="0,12,0,0" />
+                    <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" Focusable="False">
+                        <StackPanel x:Name="DetailsPanel" />
+                    </ScrollViewer>
+                </DockPanel>
+            </Border>
+        </Grid>
+    </DockPanel>
+</shell:PageView>

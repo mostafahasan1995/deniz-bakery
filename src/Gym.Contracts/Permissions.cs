@@ -75,6 +75,15 @@ public static class PermissionNames
     /// <summary>Sell on account: a staff member or another person pays later (A1).</summary>
     public const string CafeteriaOnAccount = "cafeteria.on-account";
 
+    /// <summary>Sell at another price than the item's own (a trader's special price).</summary>
+    public const string CafeteriaPrice = "cafeteria.price";
+
+    /// <summary>Cake orders: new, change, ready, delivered.</summary>
+    public const string CafeteriaOrders = "cafeteria.orders";
+
+    /// <summary>Cancel a cake order and decide about its deposit (given back or kept).</summary>
+    public const string CafeteriaOrdersCancel = "cafeteria.orders-cancel";
+
     /// <summary>Refund a sale at the till, from the box of the own open shift (A2). Off for every position until the manager gives it.</summary>
     public const string CafeteriaRefund = "cafeteria.refund";
 
@@ -212,9 +221,9 @@ public static class PermissionNames
     /// <summary>What the Receptionist position gets (the migration and a new database): the Reception app and the H1 names.</summary>
     public static IReadOnlyList<string> ReceptionistDefaults { get; } = [AppReception, .. Reception, ReceptionShift, SystemUpdate];
 
-    /// <summary>What the Cashier position gets (what the Cashier role could do before H2).</summary>
+    /// <summary>What the Cashier position gets (what the Cashier role could do before H2; Deniz: cake orders, supplier bills and vouchers too).</summary>
     public static IReadOnlyList<string> CashierDefaults { get; } =
-        [AppCafeteria, CafeteriaSell, CafeteriaShiftClose, CafeteriaStock, CafeteriaItems, CafeteriaOnAccount, SystemUpdate];
+        [AppCafeteria, CafeteriaSell, CafeteriaShiftClose, CafeteriaStock, CafeteriaItems, CafeteriaOnAccount, CafeteriaOrders, SystemUpdate, AccountingVouchers, AccountingPurchases];
 
     /// <summary>H1 compatibility (the H1 Permissions page until the stage 2 screen): the reception names the compatibility endpoint sets.</summary>
     public static bool IsGrantable(StaffRole role, string name) => role == StaffRole.Reception && Reception.Contains(name);
@@ -293,6 +302,9 @@ public static class PermissionCatalog
         new(PermissionNames.CafeteriaItems, PermissionApp.Cafeteria, GroupCafeteria, "Items, categories and prices", "الأصناف وفئاتها وأسعارها"),
         new(PermissionNames.CafeteriaAllSales, PermissionApp.Cafeteria, GroupCafeteria, "Every cashier's sales and shifts", "مبيعات وورديات جميع الكاشيرية"),
         new(PermissionNames.CafeteriaOnAccount, PermissionApp.Cafeteria, GroupCafeteria, "Sell on account (pay later)", "البيع على الحساب (الدفع لاحقًا)"),
+        new(PermissionNames.CafeteriaPrice, PermissionApp.Cafeteria, GroupCafeteria, "Change a price in a sale", "تغيير السعر أثناء البيع"),
+        new(PermissionNames.CafeteriaOrders, PermissionApp.Cafeteria, GroupCafeteria, "Cake orders", "طلبيات الكيك"),
+        new(PermissionNames.CafeteriaOrdersCancel, PermissionApp.Cafeteria, GroupCafeteria, "Cancel a cake order (deposit back or kept)", "إلغاء طلبية (إرجاع العربون أو الاحتفاظ به)"),
         new(PermissionNames.CafeteriaRefund, PermissionApp.Cafeteria, GroupCafeteria, "Refund a sale at the till", "إرجاع المبيعات من الكاشير"),
 
         new(PermissionNames.Dashboard, PermissionApp.Admin, GroupAdmin, "Dashboard and station alerts", "لوحة التحكم وتنبيهات الأجهزة"),

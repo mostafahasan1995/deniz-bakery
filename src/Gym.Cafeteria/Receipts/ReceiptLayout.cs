@@ -63,6 +63,10 @@ public sealed record ReceiptLayout(AppLanguage Language, IReadOnlyList<ReceiptRo
         if (receipt.DebtorName is { } debtor)
         {
             rows.Add(new(ReceiptRowKind.Info, CafeteriaStationText.OnAccountOf.For(language), debtor));
+            if (receipt.PaidNow is > 0 and var part)
+            {
+                rows.Add(new(ReceiptRowKind.Amount, CafeteriaStationText.PaidAtSale.For(language), Money.Format(receipt.Currency, part, language)));
+            }
         }
 
         if (receipt.CashReceived is { } cash)
@@ -206,7 +210,7 @@ public sealed record ReceiptLayout(AppLanguage Language, IReadOnlyList<ReceiptRo
         foreach (var product in summary.Products)
         {
             rows.Add(new(ReceiptRowKind.Item, ProductName(product.NameEn, product.NameAr, language)));
-            rows.Add(new(ReceiptRowKind.ItemDetail, CafeteriaText.PiecesSold.Format(language, Number(product.Quantity)), Money.Format(cash, product.Total, language)));
+            rows.Add(new(ReceiptRowKind.ItemDetail, CafeteriaText.PiecesSold.Format(language, CafeteriaStationText.Quantity(product.Quantity, product.Unit, language)), Money.Format(cash, product.Total, language)));
         }
 
         if (!string.IsNullOrWhiteSpace(shift.Note))

@@ -75,7 +75,7 @@ public sealed class ProductService(GymDbContext db, GymClock clock, SettingsServ
 
     public async Task<ProductDto> UpdateAsync(int id, SaveProductRequest request, CancellationToken ct = default)
     {
-        var product = await db.Products.FindAsync([id], ct) ?? throw ProductNotFound(id);
+        var product = await db.Products.Include(p => p.Options).FirstOrDefaultAsync(p => p.Id == id, ct) ?? throw ProductNotFound(id);
         await ApplyAsync(product, request, ct);
         product.UpdatedAt = clock.UtcNow;
         await db.SaveChangesOrConflictAsync(ct);
@@ -89,6 +89,9 @@ public sealed class ProductService(GymDbContext db, GymClock clock, SettingsServ
     private async Task<List<ProductDto>> ToDtosAsync(IQueryable<Product> query, CancellationToken ct)
     {
         var warehouse = WarehouseId;
+        var ways = (await db.ProductOptions.AsNoTracking().Where(o => query.Any(p => p.Id == o.ProductId)).OrderBy(o => o.SortOrder).ThenBy(o => o.Id).ToListAsync(ct))
+            .ToLookup(o => o.ProductId, o => new ProductOptionDto(
+                o.Id, o.ProductId, o.NameEn, o.NameAr, o.Kind, QuantityRules.Trim(o.Quantity), o.Price, o.WholesalePrice, o.SortOrder, o.IsActive));
         var rows = await query
             .Select(p => new
             {
@@ -96,6 +99,7 @@ public sealed class ProductService(GymDbContext db, GymClock clock, SettingsServ
                 CategoryNameEn = p.Category!.NameEn,
                 CategoryNameAr = p.Category.NameAr,
                 Stock = p.Movements.Where(m => warehouse == null || m.WarehouseId == warehouse).Sum(m => m.Quantity),
+                Entered = p.Movements.Any(m => m.SaleId == null),
             })
             .ToListAsync(ct);
 
@@ -116,7 +120,11 @@ public sealed class ProductService(GymDbContext db, GymClock clock, SettingsServ
                 r.Product.PriceCurrency,
                 r.Product.Unit,
                 r.Product.IsForSale,
-                r.Product.TracksStock))
+                r.Product.TracksStock,
+                r.Product.WholesalePrice,
+                r.Product.Icon,
+                ways[r.Product.Id].ToList(),
+                r.Entered))
             .ToList();
     }
 
@@ -161,6 +169,47 @@ public sealed class ProductService(GymDbContext db, GymClock clock, SettingsServ
         }
 
         product.CategoryId = request.CategoryId;
+        if (request.Options is { } options)
+        {
+            product.WholesalePrice = request.WholesalePrice is { } wholesale ? CurrencyRules.CheckAmount(wholesale, currency, "Price") : null;
+            product.Icon = Guard.Optional(request.Icon, "Picture", Product.IconMaxLength);
+            ApplyOptions(product, options, currency);
+        }
+    }
+
+    /// <summary>The ways of selling as the form has them. One that is left out is switched off, never deleted: old receipts name it.</summary>
+    private static void ApplyOptions(Product product, IReadOnlyList<SaveProductOptionRequest> wanted, Currency currency)
+    {
+        foreach (var gone in product.Options.Where(o => wanted.All(w => w.Id != o.Id)))
+        {
+            gone.IsActive = false;
+        }
+
+        foreach (var request in wanted)
+        {
+            var option = request.Id is { } id
+                ? product.Options.FirstOrDefault(o => o.Id == id) ?? throw new NotFoundException("option_not_found", "This way of selling does not exist.")
+                : null;
+            if (option is null)
+            {
+                option = new ProductOption();
+                product.Options.Add(option);
+            }
+
+            var nameEn = Guard.Optional(request.NameEn, "English name", ProductOption.NameMaxLength);
+            var nameAr = Guard.Optional(request.NameAr, "Arabic name", ProductOption.NameMaxLength);
+            option.NameEn = nameEn ?? nameAr ?? throw new DomainException("validation", "The way of selling needs a name.");
+            option.NameAr = nameAr ?? nameEn!;
+            option.Kind = Guard.Defined(request.Kind, "Kind");
+            option.Quantity = option.Kind == ProductOptionKind.Weight ? 1 : QuantityRules.CheckPositive(request.Quantity);
+            option.Price = CurrencyRules.CheckAmount(request.Price, currency, "Price");
+            option.WholesalePrice = request.WholesalePrice is { } wholesale ? CurrencyRules.CheckAmount(wholesale, currency, "Price") : null;
+            option.SortOrder = request.SortOrder;
+            option.IsActive = request.IsActive;
+        }
+
+        // The stock's value and the margin need the price of one unit; the till never reads it.
+        product.Price = SellingRules.UnitPriceOf(product.Options, currency) ?? product.Price;
     }
 
     private static decimal CheckMinStock(decimal quantity) => quantity is >= 0 and <= QuantityRules.Max

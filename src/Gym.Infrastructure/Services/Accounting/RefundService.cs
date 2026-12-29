@@ -36,27 +36,25 @@ public sealed class RefundService(GymDbContext db, GymClock clock)
         var today = clock.Today;
         await MonthGuard.EnsureOpenAsync(db, ct, today);
         var earlier = await db.Refunds.AsNoTracking().Include(r => r.Lines).Where(r => r.SaleId == saleId).ToListAsync(ct);
-        var sold = sale.Lines
-            .GroupBy(l => l.ProductId)
-            .Select(g => (g.First().Product, g.First().UnitPrice, Id: g.Key, Left: g.Sum(l => l.Quantity) - earlier.SelectMany(r => r.Lines).Where(l => l.ProductId == g.Key).Sum(l => l.Quantity)))
-            .ToDictionary(l => l.Id);
-        var wanted = request.Lines ?? sold.Values.Where(l => l.Left > 0).Select(l => new RefundSaleLineRequest(l.Id, l.Left, request.Waste)).ToList();
-        if (wanted.Count == 0 || wanted.Any(l => l is null || l.Quantity < 1)
-            || wanted.GroupBy(l => l.ProductId).Any(g => !sold.TryGetValue(g.Key, out var line) || g.Sum(l => (long)l.Quantity) > line.Left))
-        {
-            throw new DomainException("invalid_refund", "Refund at least one item, and no more than was sold and not refunded yet.");
-        }
+        var sold = sale.Lines.OrderBy(l => l.Id).ToDictionary(l => l.Id);
+        var ordered = sold.Values.Select(l => (l.Id, l.ProductId, l.Quantity)).ToList();
+        var open = SaleLineRefunds.Left(ordered, earlier.SelectMany(r => r.Lines).OrderBy(l => l.Id).Select(l => (l.SaleLineId, l.ProductId, l.Quantity)));
+        var wanted = SaleLineRefunds.Wanted(
+                         ordered, open,
+                         request.Lines ?? ordered.Where(l => open[l.Id] > 0).Select(l => new RefundSaleLineRequest(l.ProductId, open[l.Id], request.Waste, l.Id)).ToList())
+                     ?? throw new DomainException("invalid_refund", "Refund at least one item, and no more than was sold and not refunded yet.");
 
         // The last pieces take what is left of the amount paid, so a full refund gives back exactly what was paid.
         var share = sale.Total == 0 ? 0 : sale.PaidAmount / sale.Total;
         var lines = wanted
             .Select(l => new RefundLine
             {
-                ProductId = l.ProductId, Quantity = l.Quantity, Amount = CurrencyRules.Round(sold[l.ProductId].UnitPrice * l.Quantity * share, sale.Currency), Waste = l.Waste,
+                ProductId = sold[l.LineId].ProductId, SaleLineId = l.LineId, Quantity = l.Quantity,
+                Amount = CurrencyRules.Round(sold[l.LineId].UnitPrice * l.Quantity * share, sale.Currency), Waste = l.Waste,
             })
             .ToList();
         var left = sale.PaidAmount - earlier.Sum(r => r.Amount);
-        var all = sold.Values.All(l => l.Left == wanted.Where(w => w.ProductId == l.Id).Sum(w => w.Quantity));
+        var all = open.All(l => l.Value == wanted.Where(w => w.LineId == l.Key).Sum(w => w.Quantity));
         var amount = all ? left : Math.Min(left, lines.Sum(l => l.Amount));
 
         // The lines add up to what is given back: the last ones take the rounding.
@@ -100,10 +98,16 @@ public sealed class RefundService(GymDbContext db, GymClock clock)
             .ToListAsync(ct)).ToHashSet();
         foreach (var line in lines.Where(l => taken.Contains(l.ProductId)))
         {
-            Goods(line.ProductId, line.Quantity, StockMovementType.SaleReturn);
+            var goods = line.Quantity * sold[line.SaleLineId!.Value].PackQuantity;
+            if (goods == 0)
+            {
+                continue; // sold without goods (a kept deposit)
+            }
+
+            Goods(line.ProductId, goods, StockMovementType.SaleReturn);
             if (line.Waste)
             {
-                Goods(line.ProductId, -line.Quantity, StockMovementType.Waste);
+                Goods(line.ProductId, -goods, StockMovementType.Waste);
             }
         }
 
@@ -133,7 +137,7 @@ public sealed class RefundService(GymDbContext db, GymClock clock)
         await transaction.CommitAsync(ct);
         return new AccountingResult<RefundDto>(await GetAsync(refund.Id, ct), box is { } paidFrom && !tillOnly ? await book.WarningsAsync(paidFrom, refund.Currency, ct) : []);
 
-        void Goods(int productId, int quantity, StockMovementType type) => db.StockMovements.Add(new StockMovement
+        void Goods(int productId, decimal quantity, StockMovementType type) => db.StockMovements.Add(new StockMovement
         {
             ProductId = productId, WarehouseId = warehouse, Quantity = quantity, Type = type, SaleId = saleId, Note = reason, StaffId = staffId, At = clock.UtcNow,
         });
@@ -304,6 +308,8 @@ public sealed class RefundService(GymDbContext db, GymClock clock)
         var saleIds = rows.Select(r => r.SaleId).OfType<long>().Distinct().ToList();
         var numbers = await db.Sales.AsNoTracking().Where(s => saleIds.Contains(s.Id)).ToDictionaryAsync(s => s.Id, s => s.Number, ct);
         var paymentIds = rows.Select(r => r.SubscriptionId).OfType<int>().Distinct().ToList();
+        var lineIds = rows.SelectMany(r => r.Lines).Select(l => l.SaleLineId).OfType<long>().Distinct().ToList();
+        var sold = (await SalesService.SoldLinesAsync(db.SaleLines.Where(l => lineIds.Contains(l.Id)), ct)).ToDictionary(l => l.Line.LineId, l => l.Line);
         var members = await db.Subscriptions.AsNoTracking()
             .Where(s => paymentIds.Contains(s.Id))
             .Select(s => new { s.Id, s.MemberId, s.Member!.FirstName, s.Member.FatherName, s.Member.LastName })
@@ -317,7 +323,11 @@ public sealed class RefundService(GymDbContext db, GymClock clock)
                     r.CashBoxId is null, r.SaleId, r.SaleId is { } sale ? numbers.GetValueOrDefault(sale) : null,
                     r.Kind != RefundKind.Sale
                         ? null
-                        : r.Lines.OrderBy(l => l.Id).Select(l => new RefundLineDto(l.ProductId, l.Product!.NameEn, l.Product.NameAr, l.Quantity, l.Amount, l.Waste)).ToList(),
+                        : r.Lines.OrderBy(l => l.Id).Select(l =>
+                        {
+                            var line = l.SaleLineId is { } id ? sold.GetValueOrDefault(id) : null;
+                            return new RefundLineDto(l.ProductId, line?.NameEn ?? l.Product!.NameEn, line?.NameAr ?? l.Product!.NameAr, l.Quantity, l.Amount, l.Waste, l.SaleLineId);
+                        }).ToList(),
                     r.SubscriptionId, member?.MemberId, member is null ? null : Member.JoinNames(member.FirstName, member.FatherName, member.LastName), r.EndedOn);
             })
             .ToList();

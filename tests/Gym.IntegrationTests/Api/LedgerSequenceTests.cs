@@ -69,7 +69,9 @@ internal sealed class LedgerSequence
     private readonly List<string> log = [];
     private readonly List<(string Name, int Weight, Func<Task<string?>> Do)> operations;
 
+    // The price of an item by its id, and of a way of selling by minus its id.
     private readonly Dictionary<int, decimal> prices = [];
+    private readonly Dictionary<int, IReadOnlyList<ProductOptionDto>> ways = [];
     private readonly List<(DateTime At, Currency Home, IReadOnlyDictionary<int, decimal> Prices)> priceLists = [];
     private readonly List<Arrival> arrivals = [];
     private readonly List<(DateTime At, int Id, decimal Rate)> rateIds = [];
@@ -142,6 +144,8 @@ internal sealed class LedgerSequence
     /// <summary>How often each operation was done.</summary>
     public Dictionary<string, int> Done { get; } = [];
 
+    private List<int> Items => prices.Keys.Where(p => p > 0).ToList();
+
     private Currency Home => books.Home;
 
     private DateTime Now => gym.Time.GetUtcNow().UtcDateTime;
@@ -150,7 +154,15 @@ internal sealed class LedgerSequence
 
     private bool InDollars => Home == Currency.Usd;
 
-    private sealed record SoldLine(int Product, int Quantity, decimal Price);
+    /// <param name="Price">The price of one count.</param>
+    /// <param name="Pack">The goods of one count.</param>
+    /// <param name="Line">The line's id on the receipt.</param>
+    private sealed record SoldLine(int Product, int Quantity, decimal Price, int? Way = null, ProductOptionKind? Kind = null, decimal Pack = 1, long Line = 0)
+    {
+        public SaleLineRequest Request => new(
+            Product, Quantity, Way, Kind == ProductOptionKind.Weight ? Pack : null, Kind == ProductOptionKind.Custom ? "As ordered" : null,
+            Kind == ProductOptionKind.Custom ? Price : null);
+    }
 
     private sealed class Sale
     {
@@ -174,7 +186,8 @@ internal sealed class LedgerSequence
 
         public required ReferenceLedger.Entry Income { get; init; }
 
-        public Dictionary<int, int> Back { get; } = [];
+        /// <summary>How many of each line were given back.</summary>
+        public Dictionary<long, int> Back { get; } = [];
 
         public decimal GivenBack { get; set; }
     }
@@ -364,6 +377,7 @@ internal sealed class LedgerSequence
             var category = (await admin.GetCategoriesAsync())[0].Id;
             var product = await admin.CreateProductAsync(new SaveProductRequest("Item " + price.ToString(CultureInfo.InvariantCulture), "صنف", category, price, Unit: ProductUnit.Kilogram));
             prices[product.Id] = price;
+            await AddWaysAsync(product, price);
             foreach (var warehouse in Warehouses)
             {
                 await admin.StockInAsync(new StockInRequest(product.Id, 1_000m, WarehouseId: warehouse));
@@ -471,10 +485,79 @@ internal sealed class LedgerSequence
 
     // Selling
 
-    private IReadOnlyList<SoldLine> Basket(IReadOnlyDictionary<int, decimal>? of = null) =>
-        prices.Keys.OrderBy(_ => random.Next()).Take(random.Next(1, 4)).Select(p => new SoldLine(p, random.Next(1, 5), (of ?? prices)[p])).ToList();
+    /// <summary>Deniz: each item also in a box of 0.35, a box of 1 at the item's own price, by weight and as ordered.</summary>
+    private async Task AddWaysAsync(ProductDto product, decimal price)
+    {
+        var box = ReferenceLedger.Round(price * 0.4m, Home);
+        var saved = await admin.UpdateProductAsync(product.Id, new SaveProductRequest(
+            product.NameEn, product.NameAr, product.CategoryId, price, Unit: ProductUnit.Kilogram, Options:
+            [
+                new(null, "Box", "علبة", ProductOptionKind.Pack, 0.35m, box, SortOrder: 1),
+                new(null, "Kilo", "كيلو", ProductOptionKind.Pack, 1m, price, SortOrder: 2),
+                new(null, "Weight", "وزن", ProductOptionKind.Weight, 1m, price, SortOrder: 3),
+                new(null, "Order", "طلب", ProductOptionKind.Custom, 1.5m, 0m, SortOrder: 4),
+            ]));
+        Assert.Equal(price, saved.Price); // the price of one unit: the kilo box's
+        ways[product.Id] = saved.Options!;
+        foreach (var way in saved.Options!)
+        {
+            prices[-way.Id] = way.Price;
+        }
+    }
 
-    private static IReadOnlyList<SaleLineRequest> Lines(IEnumerable<SoldLine> lines) => lines.Select(l => new SaleLineRequest(l.Product, l.Quantity)).ToList();
+    /// <summary>Some items, by the piece or in one of their ways; now and then the same item in two ways.</summary>
+    private IReadOnlyList<SoldLine> Basket(IReadOnlyDictionary<int, decimal>? of = null, Currency? pricedIn = null)
+    {
+        var list = of ?? prices;
+        var home = pricedIn ?? Home;
+        var lines = new List<SoldLine>();
+        foreach (var product in Items.OrderBy(_ => random.Next()).Take(random.Next(1, 4)).ToList())
+        {
+            var quantity = random.Next(1, 5);
+            var pieces = extra.Next(100) < 45;
+            if (pieces)
+            {
+                lines.Add(new SoldLine(product, quantity, list[product]));
+            }
+
+            if (!pieces || extra.Next(100) < 35)
+            {
+                foreach (var way in ways[product].OrderBy(_ => extra.Next()).Take(extra.Next(1, 3)).ToList())
+                {
+                    lines.Add(way.Kind switch
+                    {
+                        ProductOptionKind.Weight when extra.Next(500, 5_000) / 1_000m is var weight =>
+                            new SoldLine(product, 1, WeightPrice(list[-way.Id], weight, home), way.Id, way.Kind, weight),
+                        ProductOptionKind.Custom => new SoldLine(product, 1, home == Currency.Usd ? extra.Next(100, 9_000) / 100m : extra.Next(1_000, 900_000), way.Id, way.Kind, way.Quantity),
+                        _ => new SoldLine(product, extra.Next(1, 4), list[-way.Id], way.Id, way.Kind, way.Quantity),
+                    });
+                }
+            }
+        }
+
+        return lines;
+    }
+
+    /// <summary>The price of a weight: cents, or the nearest pounds step.</summary>
+    private decimal WeightPrice(decimal price, decimal weight, Currency currency) => currency == Currency.Usd
+        ? ReferenceLedger.Round(price * weight, Currency.Usd)
+        : Math.Round(price * weight / sypStep, 0, MidpointRounding.AwayFromZero) * sypStep;
+
+    private static IReadOnlyList<SaleLineRequest> Lines(IEnumerable<SoldLine> lines) => lines.Select(l => l.Request).ToList();
+
+    /// <summary>The lines with their ids on the receipt: one line per way, with its price and goods.</summary>
+    private static List<SoldLine> OnReceipt(ReceiptDto receipt, IReadOnlyList<SoldLine> lines)
+    {
+        Assert.Equal(lines.Count, receipt.Lines.Count);
+        return lines
+            .Select(l =>
+            {
+                var line = receipt.Lines.Single(r => (r.ProductId, r.OptionId) == (l.Product, l.Way));
+                Assert.Equal((l.Quantity, l.Price, l.Pack, l.Price * l.Quantity), (line.Quantity, line.UnitPrice, line.PackQuantity, line.LineTotal));
+                return l with { Line = line.LineId };
+            })
+            .ToList();
+    }
 
     private Sale Record(ReceiptDto receipt, IReadOnlyList<SoldLine> lines, Currency currency, decimal rate, DateTime at, int section, int warehouse, int? box, string? debtor, Currency? pricedIn = null)
     {
@@ -482,6 +565,7 @@ internal sealed class LedgerSequence
         var total = lines.Sum(l => l.Price * l.Quantity);
         var paid = Due(total, priceCurrency, currency, rate);
         Assert.Equal((total, currency, paid), (receipt.Total, receipt.Currency, receipt.PaidAmount));
+        lines = OnReceipt(receipt, lines);
         if (box is { } into)
         {
             books.Cash(into, at, currency, paid, "income");
@@ -495,7 +579,7 @@ internal sealed class LedgerSequence
             DateOnly.FromDateTime(at), ReferenceLedger.Sales, section, total, priceCurrency, paid, currency, priceCurrency == Currency.Usd ? rate : null, at);
         foreach (var line in lines)
         {
-            books.Move(line.Product, warehouse, -line.Quantity);
+            books.Move(line.Product, warehouse, -line.Quantity * line.Pack);
         }
 
         var sale = new Sale
@@ -522,10 +606,19 @@ internal sealed class LedgerSequence
     {
         var till = tills[AccountingIds.CafeteriaBox];
         var (lines, currency, who) = (Basket(), CustomerCurrency(), Pick(debtors));
+        var part = extra.Next(100) < 50 ? ReferenceLedger.Round(Due(lines.Sum(l => l.Price * l.Quantity), currency, books.Rate) * extra.Next(5, 110) / 100m, currency) : 0m;
         var receipt = await till.Client.CreateSaleAsync(new CreateSaleRequest(
-            "Till", Lines(lines), Payment: new PaymentRequest(currency, CashBoxId: AccountingIds.CafeteriaBox), OnAccount: new OnAccountRequest(who.Staff, who.Person)));
+            "Till", Lines(lines), Payment: new PaymentRequest(currency, CashBoxId: AccountingIds.CafeteriaBox), OnAccount: new OnAccountRequest(who.Staff, who.Person),
+            PaidNow: part == 0 ? null : part));
         var sale = Record(receipt, lines, currency, books.Rate, Now, till.Section, till.Warehouse, null, DebtorAccount(who));
-        return $"sale {receipt.Number} of {Text(sale.Paid, currency)} for {sale.Debtor}";
+        if (part > 0)
+        {
+            // Deniz: a part paid at once is a debt payment into the till's box.
+            books.Post(new(sale.Debtor!, currency, -part), new("exchange", currency, part));
+            books.Cash(AccountingIds.CafeteriaBox, Now, currency, part, "exchange");
+        }
+
+        return $"sale {receipt.Number} of {Text(sale.Paid, currency)} for {sale.Debtor}, {part} paid at once";
     }
 
     /// <summary>A sale made on a till without network some hours ago, maybe before the box was counted: it arrives now.</summary>
@@ -541,13 +634,13 @@ internal sealed class LedgerSequence
 
         // The till charged the prices it had then, maybe still in the other currency.
         var (_, priceCurrency, list) = priceLists.Last(p => p.At <= at);
-        var (lines, currency) = (Basket(list), priceCurrency == Currency.Usd ? AnyCurrency() : Currency.Syp);
+        var (lines, currency) = (Basket(list, priceCurrency), priceCurrency == Currency.Usd ? AnyCurrency() : Currency.Syp);
         var rate = rateIds.Last(r => r.At <= at);
         var payload = new SaleCreateOp(
             new CreateSaleRequest(
                 "Till " + box, Lines(lines), Payment: new PaymentRequest(currency, priceCurrency == Currency.Usd ? rate.Id : null, CashBoxId: box), SectionId: till.Section),
             "L-" + log.Count.ToString(CultureInfo.InvariantCulture),
-            lines.Select(l => new SaleLinePrice(l.Product, l.Price, priceCurrency)).ToList());
+            lines.Select((l, i) => new SaleLinePrice(l.Product, l.Price, priceCurrency, i, l.Pack)).ToList());
         var operation = new SyncOperationDto(Guid.NewGuid(), SyncOpKinds.SaleCreate, at, till.StaffId, true, JsonSerializer.SerializeToElement(payload, GymJson.Options));
         var request = new SyncPushRequest("till-" + box, "Till " + box, SyncScopeNames.Cafeteria, [operation]);
         var result = Assert.Single((await till.Client.PushSyncAsync(request)).Results);
@@ -564,31 +657,31 @@ internal sealed class LedgerSequence
 
     private async Task<string?> RefundSaleAsync()
     {
-        var open = sales.Where(s => s.Lines.Any(l => l.Quantity > s.Back.GetValueOrDefault(l.Product))).ToList();
+        var open = sales.Where(s => s.Lines.Any(l => l.Quantity > s.Back.GetValueOrDefault(l.Line))).ToList();
         if (open.Count == 0)
         {
             return null;
         }
 
         var sale = Pick(open);
-        var left = sale.Lines.Select(l => (l.Product, l.Price, Left: l.Quantity - sale.Back.GetValueOrDefault(l.Product))).Where(l => l.Left > 0).ToList();
+        var left = sale.Lines.Select(l => (l.Product, l.Price, l.Pack, l.Line, Left: l.Quantity - sale.Back.GetValueOrDefault(l.Line))).Where(l => l.Left > 0).ToList();
         var whole = Chance(35);
-        var some = whole ? left : left.Take(random.Next(1, left.Count + 1)).Select(l => (l.Product, l.Price, Left: random.Next(1, l.Left + 1))).ToList();
+        var some = whole ? left : left.Take(random.Next(1, left.Count + 1)).Select(l => (l.Product, l.Price, l.Pack, l.Line, Left: random.Next(1, l.Left + 1))).ToList();
         var request = new RefundSaleRequest(
-            "Cold", whole ? null : some.Select(l => new RefundSaleLineRequest(l.Product, l.Left, Chance(30))).ToList(), RequestId: Guid.NewGuid());
+            "Cold", whole ? null : some.Select(l => new RefundSaleLineRequest(l.Product, l.Left, Chance(30), l.Line)).ToList(), RequestId: Guid.NewGuid());
         var refund = (await SendAsync(() => admin.RefundSaleAsync(sale.Id, request), r => r.Item.Id)).Item;
 
         // What is given back is the share of what was paid; with the last piece, exactly the rest.
         foreach (var line in some)
         {
-            sale.Back[line.Product] = sale.Back.GetValueOrDefault(line.Product) + line.Left;
+            sale.Back[line.Line] = sale.Back.GetValueOrDefault(line.Line) + line.Left;
         }
 
         var share = some.Sum(l => l.Price * l.Left) * sale.Paid / sale.Total;
         var rest = sale.Paid - sale.GivenBack;
         Assert.Equal(sale.Currency, refund.Currency);
         Assert.Equal(refund.Amount, refund.Lines!.Sum(l => l.Amount));
-        if (sale.Lines.All(l => l.Quantity == sale.Back.GetValueOrDefault(l.Product)))
+        if (sale.Lines.All(l => l.Quantity == sale.Back.GetValueOrDefault(l.Line)))
         {
             Assert.Equal(rest, refund.Amount);
         }
@@ -611,8 +704,8 @@ internal sealed class LedgerSequence
         sale.GivenBack += refund.Amount;
         foreach (var line in some)
         {
-            var waste = request.Lines?.Single(l => l.ProductId == line.Product).Waste ?? false;
-            books.Move(line.Product, sale.Warehouse, waste ? 0 : line.Left);
+            var waste = request.Lines?.Single(l => l.LineId == line.Line).Waste ?? false;
+            books.Move(line.Product, sale.Warehouse, waste ? 0 : line.Left * line.Pack);
         }
 
         return $"{Text(refund.Amount, refund.Currency)} of sale id {sale.Id}";
@@ -689,7 +782,7 @@ internal sealed class LedgerSequence
     private async Task<string?> BuyAsync()
     {
         var (supplier, currency, warehouse, section, date) = (Pick(suppliers), AnyCurrency(), Pick(Warehouses), AnySection(), OpenDay());
-        var lines = prices.Keys.OrderBy(_ => random.Next()).Take(random.Next(1, 4))
+        var lines = Items.OrderBy(_ => random.Next()).Take(random.Next(1, 4))
             .Select(p => (Product: p, Quantity: random.Next(1, 90_000) / 1_000m, Cost: currency == Currency.Usd ? random.Next(1, 90_000) / 10_000m : random.Next(50, 90_000)))
             .ToList();
         var goods = lines.Sum(l => ReferenceLedger.Round(l.Quantity * l.Cost, currency));
@@ -1137,7 +1230,7 @@ internal sealed class LedgerSequence
         var kind = Pick(new[] { StockDocumentKind.Transfer, StockDocumentKind.Transfer, StockDocumentKind.Issue, StockDocumentKind.Waste });
         var (from, date) = (Pick(Warehouses), OpenDay());
         int? to = kind == StockDocumentKind.Transfer ? (from % 3) + 1 : null;
-        var lines = prices.Keys.OrderBy(_ => random.Next()).Take(random.Next(1, 3)).Select(p => new StockLineRequest(p, random.Next(1, 20_000) / 1_000m)).ToList();
+        var lines = Items.OrderBy(_ => random.Next()).Take(random.Next(1, 3)).Select(p => new StockLineRequest(p, random.Next(1, 20_000) / 1_000m)).ToList();
         var requestId = Guid.NewGuid();
         var document = (await SendAsync(
             () => to is { } target
@@ -1193,7 +1286,7 @@ internal sealed class LedgerSequence
 
     private async Task<string?> AdjustStockAsync()
     {
-        var (product, warehouse) = (Pick(prices.Keys.ToList()), Pick(Warehouses));
+        var (product, warehouse) = (Pick(Items), Pick(Warehouses));
         var counted = Math.Max(0, books.Quantity(product, warehouse) + (random.Next(-3_000, 3_000) / 1_000m));
         await admin.AdjustStockAsync(new StockAdjustmentRequest(product, CountedQuantity: counted, Note: "Counted", WarehouseId: warehouse));
         books.Move(product, warehouse, counted - books.Quantity(product, warehouse));
@@ -1263,6 +1356,7 @@ internal sealed class LedgerSequence
         foreach (var product in (await admin.GetProductsAsync()).Where(p => prices.ContainsKey(p.Id)))
         {
             Assert.Equal((prices[product.Id], to), (product.Price, product.PriceCurrency));
+            Assert.All(product.Options!, o => Assert.Equal(prices[-o.Id], o.Price));
         }
 
         return $"{to} at {rate}";

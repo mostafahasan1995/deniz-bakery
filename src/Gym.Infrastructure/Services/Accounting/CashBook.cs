@@ -68,11 +68,15 @@ public sealed class CashBook(GymDbContext db, GymClock clock)
         return box is { IsActive: true, Kind: CashBoxKind.Cash, SectionId: not null } || await HasAccountingAsync(staffId, ct);
     }
 
-    /// <summary>The login has any <c>accounting.*</c> permission.</summary>
+    /// <summary>
+    /// The login has any <c>accounting.*</c> permission besides bills and vouchers: every cashier of Deniz has those two, and
+    /// a cashier still sells into the drawers of the sections only and sees no other box's balance.
+    /// </summary>
     public async Task<bool> HasAccountingAsync(int staffId, CancellationToken ct = default)
     {
         var access = await new PermissionService(db, clock).AccessAsync(staffId, ct);
-        return access.IsAdministrator || access.Permissions.Any(p => p.StartsWith("accounting.", StringComparison.Ordinal));
+        return access.IsAdministrator || access.Permissions.Any(
+            p => p.StartsWith("accounting.", StringComparison.Ordinal) && p is not (PermissionNames.AccountingVouchers or PermissionNames.AccountingPurchases));
     }
 
     /// <summary>Where a payment goes: another method than cash into its bank box, never a drawer; cash into <paramref name="boxId"/>.</summary>
@@ -526,4 +530,5 @@ internal static class DocumentNumbers
     public const int StockWaste = 8;
     public const int Refunds = 9;
     public const int CashCollections = 10;
+    public const int CakeOrders = 11;
 }

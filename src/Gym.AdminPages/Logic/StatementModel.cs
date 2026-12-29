@@ -135,7 +135,7 @@ public sealed record StatementModel(
             entries.Reverse().Select(e => new StatementLine(
                 Day(e.Date),
                 WithNumber(AccountingText.Entry(e.Kind).For(language), e.Number, language),
-                BidiText.FixNumbers(e.Note, language),
+                BidiText.FixNumbers(e.Note ?? (language == AppLanguage.Arabic ? e.ItemsAr : e.ItemsEn), language),
                 Money.Format(e.Currency, e.Amount, language),
                 e.Amount < 0,
                 Money.Format(e.Currency, e.Balance, language),

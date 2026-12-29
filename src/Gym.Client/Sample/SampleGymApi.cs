@@ -595,6 +595,7 @@ public sealed partial class SampleGymApi : IGymApi
             IsForSale = request.IsForSale ?? true,
             TracksStock = request.TracksStock ?? true,
         };
+        ApplyOptions(row, request);
         products.Add(row);
         Live.PublishProductChanged(new ProductChangedEvent(row.Id));
         return Task.FromResult(ToDto(row));
@@ -617,6 +618,7 @@ public sealed partial class SampleGymApi : IGymApi
         row.Unit = request.Unit ?? row.Unit;
         row.IsForSale = request.IsForSale ?? row.IsForSale;
         row.TracksStock = request.TracksStock ?? row.TracksStock;
+        ApplyOptions(row, request);
         Live.PublishProductChanged(new ProductChangedEvent(id));
         return Task.FromResult(ToDto(row));
     }
@@ -677,14 +679,11 @@ public sealed partial class SampleGymApi : IGymApi
             throw Bad("empty_sale", "The sale has no items.");
         }
 
-        var lines = request.Lines.GroupBy(l => l.ProductId).Select(g => (Product: Product(g.Key), Quantity: g.Sum(l => l.Quantity))).ToList();
-        var shortages = lines.Where(l => l.Product.TracksStock && l.Quantity > StockOf(l.Product.Id)).Select(l => l.Product.NameEn).ToList();
-        if (shortages.Count > 0)
-        {
-            throw Bad("insufficient_stock", "Not enough stock: " + string.Join(", ", shortages));
-        }
-
-        var total = lines.Sum(l => l.Product.Price * l.Quantity);
+        var trader = request.OnAccount is { } buyer
+                     && (buyer.PersonId is { } known ? Person(known) : people.FirstOrDefault(p => buyer.StaffId is null && p.Name == Clean(buyer.PersonName) && p.Phone == Clean(buyer.PersonPhone)))
+                     ?.IsTrader == true;
+        var lines = LinesOf(request.Lines, trader);
+        var total = lines.Sum(l => l.Sold.UnitPrice * l.Quantity);
         var due = Due(total, lines[0].Product.PriceCurrency, request.Payment);
         if (request.CashReceived is { } cash && cash < due.Amount)
         {
@@ -697,7 +696,7 @@ public sealed partial class SampleGymApi : IGymApi
         var section = request.SectionId is { } sectionId ? Section(sectionId) : SectionOf(AccountingCodes.Cafeteria);
         var debtor = request.OnAccount is { } account ? DebtorFor(account) : default;
         var receipt = AddSale(
-            cashier, shift, request.Station, DateTime.UtcNow, lines.Select(l => (l.Product, l.Quantity)).ToList(), request.OnAccount is null ? request.CashReceived : null, due, method,
+            cashier, shift, request.Station, DateTime.UtcNow, lines, request.OnAccount is null ? request.CashReceived : null, due, method,
             request.WarehouseId ?? section.WarehouseId);
         sales[^1] = receipt = receipt with
         {
@@ -707,14 +706,22 @@ public sealed partial class SampleGymApi : IGymApi
             DebtorStaffId = debtor.StaffId,
             DebtorPersonId = debtor.PersonId,
             DebtorName = debtor.Name,
+            PaidNow = request.OnAccount is not null && request.PaidNow is > 0 and var paid ? PositiveAmount(paid, due.Currency) : null,
         };
         RecordCash(receipt, cashier);
         if (receipt.IsOnAccount)
         {
             RecordDebt(receipt);
+            if (receipt.PaidNow is { } paidNow)
+            {
+                AddVoucher(
+                    new CreateVoucherRequest(
+                        VoucherPurpose.DebtPayment, BoxForPayment(method, request.Payment?.CashBoxId ?? shift.CashBoxId ?? BoxOf(section.Id).Id), receipt.Currency, paidNow, SaleId: receipt.Id),
+                    receipt.At, cashier);
+            }
         }
 
-        Live.PublishStockChanged(new StockChangedEvent(lines.Select(l => ToLevel(l.Product)).ToList()));
+        Live.PublishStockChanged(new StockChangedEvent(lines.Select(l => l.Product).Distinct().Select(ToLevel).ToList()));
         Live.PublishSaleCompleted(new SaleCompletedEvent(receipt.Id, receipt.Number, receipt.Station, receipt.Total, receipt.At));
         return Task.FromResult(receipt);
     }
@@ -728,7 +735,7 @@ public sealed partial class SampleGymApi : IGymApi
             .OrderByDescending(s => s.At)
             .Select(s => new SaleSummaryDto(
                 s.Id, s.Number, s.At, s.Station, s.CashierId, s.CashierName, s.Total, s.Lines.Sum(l => l.Quantity), s.Currency, s.PaidAmount, s.PriceCurrency,
-                s.LocalNumber, s.PaymentMethodId, s.DebtorName)));
+                s.LocalNumber, s.PaymentMethodId, s.DebtorName, s.Lines.Any(l => l.Unrecorded > 0))));
 
     public Task<ShiftDto> OpenShiftAsync(OpenShiftRequest request, CancellationToken ct = default)
     {
@@ -1116,13 +1123,32 @@ public sealed partial class SampleGymApi : IGymApi
         var stock = StockOf(p.Id);
         return new ProductDto(
             p.Id, p.NameEn, p.NameAr, p.CategoryId, category.NameEn, category.NameAr, p.Barcode, p.Price, p.MinStock, p.IsActive, stock, p.TracksStock && stock < p.MinStock, p.PriceCurrency,
-            p.Unit, p.IsForSale, p.TracksStock);
+            p.Unit, p.IsForSale, p.TracksStock, p.WholesalePrice, p.Icon, p.Options.OrderBy(o => o.SortOrder).ThenBy(o => o.Id).ToList(), WasEntered(p.Id));
+    }
+
+    /// <summary>The ways of selling as the form has them (null: they stay); one that is left out is switched off.</summary>
+    private void ApplyOptions(ProductRow row, SaveProductRequest request)
+    {
+        if (request.Options is not { } wanted)
+        {
+            return;
+        }
+
+        row.WholesalePrice = request.WholesalePrice;
+        row.Icon = Clean(request.Icon);
+        row.Options = [
+            .. row.Options.Where(o => wanted.All(w => w.Id != o.Id)).Select(o => o with { IsActive = false }),
+            .. wanted.Select(w => new ProductOptionDto(
+                w.Id ?? NextId(), row.Id, Clean(w.NameEn) ?? w.NameAr, Clean(w.NameAr) ?? w.NameEn, w.Kind, w.Kind == ProductOptionKind.Weight ? 1 : w.Quantity,
+                CurrencyRules.Round(w.Price, row.PriceCurrency), w.WholesalePrice, w.SortOrder, w.IsActive)),
+        ];
+        row.Price = SellingRules.UnitPriceOf(row.Options.Select(o => o.ToRules()), row.PriceCurrency) ?? row.Price;
     }
 
     private StockLevelDto ToLevel(ProductRow p)
     {
         var stock = StockOf(p.Id);
-        return new StockLevelDto(p.Id, p.NameEn, p.NameAr, stock, p.MinStock, p.TracksStock && stock < p.MinStock);
+        return new StockLevelDto(p.Id, p.NameEn, p.NameAr, stock, p.MinStock, p.TracksStock && stock < p.MinStock, HasQuantity: WasEntered(p.Id));
     }
 
     /// <summary>The check-in with its repeat mark: the member's earlier admitted entries the same local day.</summary>
@@ -1220,11 +1246,42 @@ public sealed partial class SampleGymApi : IGymApi
 
     private ReceiptDto AddSale(
         StaffDto cashier, ShiftDto shift, string station, DateTime at, List<(ProductRow Product, int Quantity)> lines, decimal? cashReceived, PaymentAmount? payment = null,
-        int? methodId = null, int? warehouseId = null)
+        int? methodId = null, int? warehouseId = null) =>
+        AddSale(
+            cashier, shift, station, at, lines.Select(l => (l.Product, l.Quantity, (ProductOptionDto?)null, new SoldAs(1, null, l.Product.Price))).ToList(), cashReceived, payment,
+            methodId, warehouseId);
+
+    /// <summary>What each line of a sale is and costs, like the server: the same way at the same price is one line.</summary>
+    private List<(ProductRow Product, int Quantity, ProductOptionDto? Option, SoldAs Sold)> LinesOf(IReadOnlyList<SaleLineRequest> lines, bool trader) =>
+        lines.Select(l =>
+            {
+                var product = Product(l.ProductId);
+                var option = l.OptionId is { } id ? product.Options.FirstOrDefault(o => o.Id == id) ?? throw NotFound("option_not_found", "The item is not sold this way.") : null;
+                try
+                {
+                    return (Product: product, l.Quantity, Option: option, Sold: SellingRules.Of(
+                        product.Price, product.WholesalePrice, product.Unit, product.PriceCurrency, option?.ToRules(), l.Weight, l.Text, l.UnitPrice, trader, settings.SypRoundingStep));
+                }
+                catch (DomainException e)
+                {
+                    throw Bad(e.Code, e.Message);
+                }
+            })
+            .GroupBy(l => (l.Product.Id, OptionId: l.Option?.Id, l.Sold))
+            .Select(g => (g.First().Product, g.Sum(l => l.Quantity), g.First().Option, g.Key.Sold))
+            .ToList();
+
+    private ReceiptDto AddSale(
+        StaffDto cashier, ShiftDto shift, string station, DateTime at, List<(ProductRow Product, int Quantity, ProductOptionDto? Option, SoldAs Sold)> lines, decimal? cashReceived,
+        PaymentAmount? payment = null, int? methodId = null, int? warehouseId = null)
     {
         var id = sales.Count == 0 ? 1 : sales.Max(s => s.Id) + 1;
         var number = sales.Count == 0 ? 1001 : sales.Max(s => s.Number) + 1;
-        var receiptLines = lines.Select(l => new ReceiptLineDto(l.Product.Id, l.Product.NameEn, l.Product.NameAr, l.Quantity, l.Product.Price, l.Product.Price * l.Quantity)).ToList();
+        string NameOf(ProductRow product, ProductOptionDto? option, SoldAs sold, bool arabic) => SellingRules.LineName(
+            arabic ? product.NameAr : product.NameEn, sold.OptionName, option?.NameEn, option?.Kind, sold.PackQuantity, product.Unit, arabic);
+        var receiptLines = MarkUnrecorded(lines.Select((l, i) => new ReceiptLineDto(
+            l.Product.Id, NameOf(l.Product, l.Option, l.Sold, arabic: false), NameOf(l.Product, l.Option, l.Sold, arabic: true), l.Quantity, l.Sold.UnitPrice,
+            l.Sold.UnitPrice * l.Quantity, (id * 100) + i + 1, l.Option?.Id, l.Sold.OptionName, l.Sold.PackQuantity, l.Product.Unit)));
         var total = receiptLines.Sum(l => l.LineTotal);
         var priceCurrency = lines.Count > 0 ? lines[0].Product.PriceCurrency : settings.InputCurrency;
         var due = payment ?? new PaymentAmount(priceCurrency, total, null, priceCurrency);
@@ -1232,9 +1289,9 @@ public sealed partial class SampleGymApi : IGymApi
             id, number, at, station, cashier.Id, cashier.FullName, shift.Id, receiptLines, total, cashReceived, cashReceived - due.Amount,
             due.Currency, due.Amount, due.SypPerUsd, priceCurrency, PaymentMethodId: methodId);
         sales.Add(receipt);
-        foreach (var (product, quantity) in lines.Where(l => l.Product.TracksStock))
+        foreach (var goods in lines.Where(l => l.Product.TracksStock && l.Sold.PackQuantity > 0).GroupBy(l => l.Product))
         {
-            AddMovement(product, -quantity, StockMovementType.Sale, id, null, at, cashier, warehouseId);
+            AddMovement(goods.Key, -goods.Sum(l => l.Quantity * l.Sold.PackQuantity), StockMovementType.Sale, id, null, at, cashier, warehouseId);
         }
 
         return receipt;
@@ -1275,10 +1332,11 @@ public sealed partial class SampleGymApi : IGymApi
     private static decimal ValueOf(ReceiptDto s, MoneyConverter money) =>
         money.Payment(s.PriceCurrency, s.Total, s.Currency, s.PaidAmount, s.ExchangeRate, s.At);
 
-    private static List<ProductSalesDto> ProductTotals(IEnumerable<ReceiptDto> receipts, MoneyConverter money) =>
+    private List<ProductSalesDto> ProductTotals(IEnumerable<ReceiptDto> receipts, MoneyConverter money) =>
         receipts.SelectMany(s => s.Lines.Select(l => (Line: l, Value: money.Amount(s.PriceCurrency, l.LineTotal, s.ExchangeRate, s.At))))
-            .GroupBy(x => (x.Line.ProductId, x.Line.NameEn, x.Line.NameAr))
-            .Select(g => new ProductSalesDto(g.Key.ProductId, g.Key.NameEn, g.Key.NameAr, g.Sum(x => x.Line.Quantity), g.Sum(x => x.Value)))
+            .GroupBy(x => x.Line.ProductId)
+            .Select(g => (Product: Product(g.Key), Goods: g.Sum(x => x.Line.Quantity * x.Line.PackQuantity), Total: g.Sum(x => x.Value)))
+            .Select(p => new ProductSalesDto(p.Product.Id, p.Product.NameEn, p.Product.NameAr, p.Goods, p.Total, p.Product.Unit))
             .OrderByDescending(p => p.Total)
             .ToList();
 
@@ -1349,5 +1407,11 @@ public sealed partial class SampleGymApi : IGymApi
         public bool IsForSale { get; set; } = true;
 
         public bool TracksStock { get; set; } = true;
+
+        public decimal? WholesalePrice { get; set; }
+
+        public string? Icon { get; set; }
+
+        public List<ProductOptionDto> Options { get; set; } = [];
     }
 }

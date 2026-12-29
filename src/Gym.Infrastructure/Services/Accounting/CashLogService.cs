@@ -67,12 +67,16 @@ public sealed class CashLogService(GymDbContext db, GymClock clock)
         if (Ids(m => m.RefundId) is { Count: > 0 } refunds)
         {
             var given = await db.Refunds.AsNoTracking().Where(r => refunds.Contains(r.Id)).Select(r => new { r.Id, r.SaleId, r.SubscriptionId }).ToListAsync(ct);
-            var lines = (await db.Set<RefundLine>().AsNoTracking()
-                    .Where(l => refunds.Contains(l.RefundId))
-                    .OrderBy(l => l.Id)
-                    .Select(l => new { l.RefundId, l.Product!.NameEn, l.Product.NameAr, l.Quantity })
-                    .ToListAsync(ct))
-                .ToLookup(l => l.RefundId, l => (l.NameEn, l.NameAr, l.Quantity));
+            var goods = await db.Set<RefundLine>().AsNoTracking()
+                .Where(l => refunds.Contains(l.RefundId))
+                .OrderBy(l => l.Id)
+                .Select(l => new { l.RefundId, l.SaleLineId, l.Product!.NameEn, l.Product.NameAr, l.Quantity })
+                .ToListAsync(ct);
+            var lineIds = goods.Select(l => l.SaleLineId).OfType<long>().Distinct().ToList();
+            var sold = (await SalesService.SoldLinesAsync(db.SaleLines.Where(l => lineIds.Contains(l.Id)), ct)).ToDictionary(l => l.Line.LineId, l => l.Line);
+            var lines = goods.ToLookup(l => l.RefundId, l => l.SaleLineId is { } id && sold.TryGetValue(id, out var line)
+                ? (line.NameEn, line.NameAr, l.Quantity)
+                : (l.NameEn, l.NameAr, l.Quantity));
             var refunded = given.Select(r => r.SaleId).OfType<long>().Distinct().ToList();
             result.SaleNumbers = await db.Sales.AsNoTracking().Where(s => refunded.Contains(s.Id)).ToDictionaryAsync(s => s.Id, s => s.Number, ct);
             foreach (var refund in given)
@@ -83,13 +87,9 @@ public sealed class CashLogService(GymDbContext db, GymClock clock)
 
         if (Ids(m => m.RefundId is null ? m.SaleId : null) is { Count: > 0 } sales)
         {
-            result.Sales = (await db.SaleLines.AsNoTracking()
-                    .Where(l => sales.Contains(l.SaleId))
-                    .OrderBy(l => l.Id)
-                    .Select(l => new { l.SaleId, l.Product!.NameEn, l.Product.NameAr, l.Quantity })
-                    .ToListAsync(ct))
+            result.Sales = (await SalesService.SoldLinesAsync(db.SaleLines.Where(l => sales.Contains(l.SaleId)), ct))
                 .GroupBy(l => l.SaleId)
-                .ToDictionary(g => g.Key, g => CashLogRules.Items(g.Select(l => (l.NameEn, l.NameAr, l.Quantity))));
+                .ToDictionary(g => g.Key, g => CashLogRules.Items(g.Select(l => (l.Line.NameEn, l.Line.NameAr, l.Line.Quantity))));
         }
 
         if (Ids(m => m.SubscriptionId) is { Count: > 0 } payments)

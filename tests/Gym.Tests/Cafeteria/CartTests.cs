@@ -44,29 +44,18 @@ public sealed class CartTests
     }
 
     [Fact]
-    public void The_cart_never_holds_more_than_the_stock()
+    public void The_stock_never_stops_the_cart_but_an_inactive_item_is_refused()
     {
         var cart = new Cart();
-        var bar = Product(9, 1.75m, 2);
+        var bar = Product(9, 1.75m, 1);
 
         Assert.Equal(AddResult.Added, cart.Add(bar));
-        Assert.True(cart.Find(9)!.CanIncrease);
         Assert.True(cart.Increase(cart.Find(9)!));
-        Assert.False(cart.Find(9)!.CanIncrease);
-        Assert.False(cart.Increase(cart.Find(9)!));
-        Assert.Equal(AddResult.NoMoreStock, cart.Add(bar));
-        Assert.Equal(2, cart.QuantityOf(9));
-    }
-
-    [Fact]
-    public void Out_of_stock_and_inactive_items_are_refused()
-    {
-        var cart = new Cart();
-
-        Assert.Equal(AddResult.OutOfStock, cart.Add(Product(5, 1.25m, 0)));
+        Assert.Equal(AddResult.Added, cart.Add(bar));
+        Assert.Equal(3, cart.QuantityOf(9));
+        Assert.Equal(AddResult.Added, cart.Add(Product(5, 1.25m, 0)));
         Assert.Equal(AddResult.Inactive, cart.Add(Product(17, 0.40m, 10, active: false)));
-        Assert.True(cart.IsEmpty);
-        Assert.Equal(0m, cart.Total);
+        Assert.Equal(6.50m, cart.Total);
     }
 
     [Fact]

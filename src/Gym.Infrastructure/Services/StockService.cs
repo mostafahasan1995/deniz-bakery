@@ -98,12 +98,13 @@ public sealed class StockService(GymDbContext db, GymClock clock)
             .Select(p => new
             {
                 p.Id, p.NameEn, p.NameAr, p.MinStock, p.TracksStock, Stock = p.Movements.Where(m => warehouse == null || m.WarehouseId == warehouse).Sum(m => m.Quantity),
+                Entered = p.Movements.Any(m => m.SaleId == null),
             })
             .ToListAsync(ct);
 
         return rows
             .Select(r => new StockLevelDto(
-                r.Id, r.NameEn, r.NameAr, QuantityRules.Trim(r.Stock), QuantityRules.Trim(r.MinStock), r.TracksStock && StockRules.IsLow(r.Stock, r.MinStock), warehouse))
+                r.Id, r.NameEn, r.NameAr, QuantityRules.Trim(r.Stock), QuantityRules.Trim(r.MinStock), r.TracksStock && StockRules.IsLow(r.Stock, r.MinStock), warehouse, r.Entered))
             .Where(l => !lowOnly || l.IsLow)
             .ToList();
     }
@@ -132,6 +133,13 @@ public sealed class StockService(GymDbContext db, GymClock clock)
         wanted is not { } id ? WarehouseId ?? AccountingIds.CafeteriaWarehouse
         : await db.Warehouses.AnyAsync(w => w.Id == id, ct) ? id
         : throw new NotFoundException("warehouse_not_found", $"Warehouse {id} does not exist.");
+
+    /// <summary>The items that ever had a quantity (entered, bought, moved, counted): not only sales and their returns.</summary>
+    public async Task<HashSet<int>> EnteredAsync(IReadOnlyCollection<int> productIds, CancellationToken ct = default)
+    {
+        var ids = productIds.ToList();
+        return (await db.StockMovements.AsNoTracking().Where(m => ids.Contains(m.ProductId) && m.SaleId == null).Select(m => m.ProductId).Distinct().ToListAsync(ct)).ToHashSet();
+    }
 
     private static decimal? Rounded(decimal? quantity) => quantity is { } value ? QuantityRules.Round(value) : null;
 

@@ -81,7 +81,7 @@ internal static class AdminNav
         new(Staff, ["staff", "positions", "schedule", StaffSignInPage.Id, "attendance", "overtime", "leave", AdminDocuments.ContractsId]),
         new(Finance, ["payroll", "pay-adjustments", "pay-rules", "penalties", "expenses", "profit"]),
         new(Accounting, AdminAccounting.Order),
-        new(Cafeteria, ["cafeteria-items"]),
+        new(Cafeteria, ["cafeteria-items", CakeOrdersPage.Id, UnrecordedPage.Id]),
         new(Reports, ["reports", "weekly-report"]),
         new(Settings, ["settings", "permissions", "lists", "custom-fields", AdminDocuments.TemplatesId, AdminDocuments.AcceptancesId, "backups", ResetDataPage.Id]),
     ];

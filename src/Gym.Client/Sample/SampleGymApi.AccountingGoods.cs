@@ -184,7 +184,7 @@ public sealed partial class SampleGymApi
     public Task<PersonDto> CreatePersonAsync(SavePersonRequest request, CancellationToken ct = default)
     {
         ArgumentNullException.ThrowIfNull(request);
-        var person = new PersonDto(NextId(), Name(request.Name), Clean(request.Phone), Clean(request.Note), request.IsActive);
+        var person = new PersonDto(NextId(), Name(request.Name), Clean(request.Phone), Clean(request.Note), request.IsActive, request.IsTrader ?? false);
         people.Add(person);
         return Task.FromResult(person);
     }
@@ -193,7 +193,7 @@ public sealed partial class SampleGymApi
     {
         ArgumentNullException.ThrowIfNull(request);
         var old = Person(id);
-        var person = new PersonDto(id, Name(request.Name), Clean(request.Phone), Clean(request.Note), request.IsActive);
+        var person = new PersonDto(id, Name(request.Name), Clean(request.Phone), Clean(request.Note), request.IsActive, request.IsTrader ?? old.IsTrader);
         people[people.IndexOf(old)] = person;
         return Task.FromResult(person);
     }
@@ -831,22 +831,22 @@ public sealed partial class SampleGymApi
         var sale = sales.FirstOrDefault(s => s.Id == saleId) ?? throw NotFound("sale_not_found", "No such sale.");
         var reason = Clean(request.Reason) ?? throw Bad("reason_required", "Write why it is refunded.");
         CheckMonthOpen(LocalDay(at));
-        var before = refunds.Where(r => r.SaleId == saleId).SelectMany(r => r.Lines!).GroupBy(l => l.ProductId).ToDictionary(g => g.Key, g => g.Sum(l => l.Quantity));
-        int Left(int productId) => sale.Lines.Where(l => l.ProductId == productId).Sum(l => l.Quantity) - before.GetValueOrDefault(productId);
-        var wanted = request.Lines ?? sale.Lines.Select(l => l.ProductId).Distinct().Select(id => new RefundSaleLineRequest(id, Left(id), request.Waste)).Where(l => l.Quantity > 0).ToList();
-        if (wanted.Count == 0 || wanted.Any(l => l.Quantity < 1 || l.Quantity > Left(l.ProductId)))
-        {
-            throw Bad("invalid_refund", "Refund at least one item, and no more than was sold and not refunded yet.");
-        }
+        var sold = sale.Lines.ToDictionary(l => l.LineId);
+        var ordered = sale.Lines.Select(l => (l.LineId, l.ProductId, l.Quantity)).ToList();
+        var open = SaleLineRefunds.Left(ordered, refunds.Where(r => r.SaleId == saleId).SelectMany(r => r.Lines!).Select(l => (l.LineId, l.ProductId, l.Quantity)));
+        var wanted = SaleLineRefunds.Wanted(
+                         ordered, open,
+                         request.Lines ?? sale.Lines.Where(l => open[l.LineId] > 0).Select(l => new RefundSaleLineRequest(l.ProductId, open[l.LineId], request.Waste, l.LineId)).ToList())
+                     ?? throw Bad("invalid_refund", "Refund at least one item, and no more than was sold and not refunded yet.");
 
         // The last pieces take what is left of the amount paid, so a full refund gives back exactly what was paid.
         var share = sale.Total == 0 ? 0 : sale.PaidAmount / sale.Total;
         var lines = wanted.Select(l =>
         {
-            var line = sale.Lines.First(x => x.ProductId == l.ProductId);
-            return new RefundLineDto(line.ProductId, line.NameEn, line.NameAr, l.Quantity, CurrencyRules.Round(line.UnitPrice * l.Quantity * share, sale.Currency), l.Waste);
+            var line = sold[l.LineId];
+            return new RefundLineDto(line.ProductId, line.NameEn, line.NameAr, l.Quantity, CurrencyRules.Round(line.UnitPrice * l.Quantity * share, sale.Currency), l.Waste, l.LineId);
         }).ToList();
-        var all = sale.Lines.Select(l => l.ProductId).Distinct().All(id => Left(id) == wanted.Where(l => l.ProductId == id).Sum(l => l.Quantity));
+        var all = open.All(l => l.Value == wanted.Where(w => w.LineId == l.Key).Sum(w => w.Quantity));
         var amount = all ? sale.PaidAmount - refunds.Where(r => r.SaleId == saleId).Sum(r => r.Amount) : lines.Sum(l => l.Amount);
         var boxId = sale.IsOnAccount ? (int?)null : request.CashBoxId ?? sale.CashBoxId ?? BoxCalled(AccountingCodes.Cafeteria).Id;
         var refund = new RefundDto(
@@ -856,15 +856,16 @@ public sealed partial class SampleGymApi
         foreach (var line in lines)
         {
             var product = Product(line.ProductId);
-            if (!product.TracksStock)
+            var goods = line.Quantity * sold[line.LineId!.Value].PackQuantity;
+            if (!product.TracksStock || goods == 0)
             {
                 continue;
             }
 
-            AddMovement(product, line.Quantity, StockMovementType.SaleReturn, sale.Id, reason, at, by, sale.WarehouseId);
+            AddMovement(product, goods, StockMovementType.SaleReturn, sale.Id, reason, at, by, sale.WarehouseId);
             if (line.Waste)
             {
-                AddMovement(product, -line.Quantity, StockMovementType.Waste, sale.Id, reason, at, by, sale.WarehouseId);
+                AddMovement(product, -goods, StockMovementType.Waste, sale.Id, reason, at, by, sale.WarehouseId);
             }
         }
 

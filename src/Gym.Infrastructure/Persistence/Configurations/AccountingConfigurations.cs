@@ -287,6 +287,7 @@ internal sealed class PersonConfiguration : IEntityTypeConfiguration<Person>
         b.Property(p => p.Name).HasMaxLength(Person.NameMaxLength);
         b.Property(p => p.Phone).HasMaxLength(Person.PhoneMaxLength);
         b.Property(p => p.Note).HasMaxLength(Person.NoteMaxLength);
+        b.Property(p => p.IsTrader).HasDefaultValue(false);
     }
 }
 
@@ -350,6 +351,7 @@ internal sealed class RefundLineConfiguration : IEntityTypeConfiguration<RefundL
     {
         b.ToTable("refund_lines", t => t.HasCheckConstraint("ck_refund_lines_quantity", "quantity > 0"));
         b.HasKey(l => l.Id);
+        b.HasOne<SaleLine>().WithMany().HasForeignKey(l => l.SaleLineId).OnDelete(DeleteBehavior.Restrict);
         b.HasOne(l => l.Product).WithMany().HasForeignKey(l => l.ProductId).OnDelete(DeleteBehavior.Restrict);
     }
 }

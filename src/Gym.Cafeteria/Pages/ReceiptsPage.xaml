@@ -46,6 +46,8 @@
                                     <StackPanel VerticalAlignment="Center">
                                         <TextBlock Text="{Binding Title}" Style="{DynamicResource Text.Strong}" FontSize="14" HorizontalAlignment="Left" />
                                         <TextBlock Text="{Binding Detail}" Style="{DynamicResource Text.Caption}" FontSize="12" Margin="0,2,0,0" HorizontalAlignment="Left" />
+                                        <TextBlock Text="{ui:Loc {x:Static local:CafeteriaStationText.UnrecordedShort}}" FontSize="12" FontWeight="Bold" HorizontalAlignment="Left"
+                                                   Foreground="{DynamicResource Brush.Warning}" Visibility="{Binding MarkVisibility}" />
                                     </StackPanel>
                                 </DockPanel>
                             </DataTemplate>
@@ -67,12 +69,17 @@
                     </StackPanel>
                     <WrapPanel>
                         <!-- A2: only with the permission cafeteria.refund. -->
-                        <Button x:Name="RefundButton" Style="{DynamicResource Button.Secondary}" Padding="10,0" Margin="0,0,8,0" ui:ThemeAssist.Icon="{x:Static ui:UiIcons.Minus}"
+                        <Button x:Name="RefundButton" Style="{DynamicResource Button.Secondary}" Padding="10,0" Margin="0,0,8,8" ui:ThemeAssist.Icon="{x:Static ui:UiIcons.Minus}"
                                 Content="{ui:Loc {x:Static station:RefundText.Refund}}" Visibility="Collapsed" Click="OnRefundClick" />
-                        <Button x:Name="ReprintButton" Style="{DynamicResource Button.Primary}" Padding="10,0" ui:ThemeAssist.Icon="{x:Static ui:UiIcons.Printer}"
+                        <Button x:Name="InvoiceButton" Style="{DynamicResource Button.Secondary}" Padding="10,0" Margin="0,0,8,8" ui:ThemeAssist.Icon="{x:Static ui:UiIcons.Receipt}"
+                                Content="{ui:Loc {x:Static station:InvoiceText.Open}}" Click="OnInvoiceClick" />
+                        <Button x:Name="ReprintButton" Style="{DynamicResource Button.Primary}" Padding="10,0" Margin="0,0,0,8" ui:ThemeAssist.Icon="{x:Static ui:UiIcons.Printer}"
                                 Content="{ui:Loc {x:Static local:CafeteriaText.Reprint}}" Click="OnReprintClick" />
                     </WrapPanel>
                 </controls:SplitRow>
+                <!-- On screen only, not on the customer's paper: what was above the recorded stock. -->
+                <TextBlock x:Name="UnrecordedNote" DockPanel.Dock="Top" FontSize="13" FontWeight="Bold" Margin="2,0,2,10" TextWrapping="Wrap" Visibility="Collapsed"
+                           Foreground="{DynamicResource Brush.Warning}" />
                 <Border CornerRadius="14" Background="{DynamicResource Brush.Background}" BorderBrush="{DynamicResource Brush.Line}" BorderThickness="1">
                     <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" Focusable="False">
                         <!-- The 80 mm paper shrinks to fit a narrow column. -->

@@ -48,10 +48,11 @@ public sealed class AccountingGoodsTests(ApiFactory fx) : IClassFixture<ApiFacto
         var juice = await ItemAsync(admin);
         await admin.StockInAsync(new StockInRequest(juice.Id, 5, WarehouseId: Bar));
         var cashier = await fx.CashierAsync();
-        Assert.Equal("insufficient_stock", await CodeAsync(() => cashier.CreateSaleAsync(new CreateSaleRequest("Till", [new(juice.Id, 1)]))));
         var receipt = await cashier.CreateSaleAsync(new CreateSaleRequest("Bar", [new(juice.Id, 1)], SectionId: 2));
         Assert.Equal((2, 3, Bar), (receipt.SectionId, receipt.CashBoxId, receipt.WarehouseId));
         Assert.Equal(4m, await StockAsync(admin, juice.Id, Bar));
+        await cashier.CreateSaleAsync(new CreateSaleRequest("Till", [new(juice.Id, 1)])); // Deniz: the stock never stops a sale
+        Assert.Equal(-1m, await StockAsync(admin, juice.Id, Cafeteria));
     }
 
     [Fact]

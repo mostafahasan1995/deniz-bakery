@@ -85,7 +85,7 @@ internal static class CafeteriaEndpoints
 
         var sales = api.MapGroup("/sales").WithTags("Cafeteria").RequireAuthorization(Policies.AnyStaff);
 
-        // One transaction: lines + stock movements. A line above the current stock is refused (insufficient_stock).
+        // One transaction: lines + stock movements. The stock never stops a sale: it goes below zero.
         sales.MapPost("/", async (CreateSaleRequest request, HttpContext http, SalesService service, StockService stockService, LiveUpdates live, GymDbContext db, GymClock clock, CancellationToken ct) =>
         {
             if (request.OnAccount is not null && !await http.AllowsAsync(PermissionNames.CafeteriaOnAccount))
@@ -94,7 +94,8 @@ internal static class CafeteriaEndpoints
             }
 
             await MonthGuard.EnsureOpenAsync(db, ct, clock.Today);
-            var receipt = await service.CreateAsync(request, http.User.StaffId(), ct);
+            var receipt = await service.CreateAsync(
+                request, http.User.StaffId(), new SaleOptions(AllowNegativeStock: true, MayChangePrice: await http.AllowsAsync(PermissionNames.CafeteriaPrice)), ct);
             await live.SaleCompletedAsync(receipt);
             await live.StockChangedAsync(await stockService.GetLevelsAsync(receipt.Lines.Select(l => l.ProductId).ToList(), lowOnly: false, ct));
             return Results.Created($"/api/sales/{receipt.Id}", receipt);
@@ -102,10 +103,38 @@ internal static class CafeteriaEndpoints
 
         sales.MapGet("/{id:long}", (long id, SalesService service, CancellationToken ct) => service.GetReceiptAsync(id, ct)).RequirePermission(ReceiptReaders);
 
+        sales.MapGet("/{id:long}/invoice", (long id, SalesService service, CancellationToken ct) => service.InvoiceAsync(id, ct)).RequirePermission(ReceiptReaders);
+
+        // Goods sold above the recorded stock (docs/PLAN.md "Selling (Deniz)"), for the manager.
+        sales.MapGet("/unrecorded", (DateOnly? from, DateOnly? to, int? cashierId, SalesService service, GymClock clock, CancellationToken ct) =>
+            service.UnrecordedAsync(from ?? clock.Today, to ?? from ?? clock.Today, cashierId, ct)).RequirePermission(PermissionNames.CafeteriaAllSales);
+
+        sales.MapGet("/best-sellers", (SalesService service, CancellationToken ct) => service.BestSellersAsync(ct)).RequirePermission(SaleReaders);
+
         // A cashier sees his own sales; cafeteria.all-sales (an admin) sees all (or one cashier's).
         sales.MapGet("/", async (DateOnly? from, DateOnly? to, int? cashierId, HttpContext http, SalesService service, GymClock clock, CancellationToken ct) =>
             await service.ListAsync(from ?? clock.Today, to ?? from ?? clock.Today, await AllSalesAsync(http) || await http.AllowsAsync(PermissionNames.AccountingRefunds) ? cashierId : http.User.StaffId(), ct))
             .RequirePermission(SaleReaders);
+
+        // Cakes ordered for a day and hour (docs/PLAN.md "Cake orders (Deniz)"). Cancelling (the deposit back or kept) is a permission of its own.
+        var orders = api.MapGroup("/cake-orders").WithTags("Cafeteria").RequireAuthorization(Policies.AnyStaff);
+        orders.MapGet("/", (bool? closed, DateOnly? from, DateOnly? to, CakeOrderService service, GymClock clock, CancellationToken ct) =>
+            service.ListAsync(closed ?? false, from ?? clock.Today, to ?? from ?? clock.Today, ct)).RequirePermission(PermissionNames.CafeteriaOrders);
+        orders.MapGet("/{id:int}", (int id, CakeOrderService service, CancellationToken ct) => service.GetAsync(id, ct)).RequirePermission(PermissionNames.CafeteriaOrders);
+        orders.MapPost("/", (SaveCakeOrderRequest request, ClaimsPrincipal user, CakeOrderService service, CancellationToken ct) =>
+            service.CreateAsync(request, user.StaffId(), ct)).RequirePermission(PermissionNames.CafeteriaOrders);
+        orders.MapPut("/{id:int}", (int id, SaveCakeOrderRequest request, CakeOrderService service, CancellationToken ct) => service.UpdateAsync(id, request, ct))
+            .RequirePermission(PermissionNames.CafeteriaOrders);
+        orders.MapPost("/{id:int}/ready", (int id, bool? ready, CakeOrderService service, CancellationToken ct) => service.SetReadyAsync(id, ready ?? true, ct))
+            .RequirePermission(PermissionNames.CafeteriaOrders);
+        orders.MapPost("/{id:int}/deliver", async (int id, DeliverCakeOrderRequest request, ClaimsPrincipal user, CakeOrderService service, SalesService sold, LiveUpdates live, CancellationToken ct) =>
+        {
+            var order = await service.DeliverAsync(id, request, user.StaffId(), ct);
+            await live.SaleCompletedAsync(await sold.GetReceiptAsync(order.SaleId!.Value, ct));
+            return order;
+        }).RequirePermission(PermissionNames.CafeteriaOrders);
+        orders.MapPost("/{id:int}/cancel", (int id, CancelCakeOrderRequest request, ClaimsPrincipal user, CakeOrderService service, CancellationToken ct) =>
+            service.CancelAsync(id, request, user.StaffId(), ct)).RequirePermission(PermissionNames.CafeteriaOrdersCancel);
 
         var shifts = api.MapGroup("/shifts").WithTags("Cafeteria").RequireAuthorization(Policies.AnyStaff);
 

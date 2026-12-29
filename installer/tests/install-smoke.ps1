@@ -757,17 +757,18 @@ try {
     Assert-True (@($plans).Count -ge 4) "migrations and default data: $(@($plans).Count) plans"
 
     # The daily exchange rate reminder: started at every logon with the Admin app; reads the rate status without a login
-    # (from this PC only), and its non-UI check against this server before and after "Keep same rate".
+    # (from this PC only), and its non-UI check against this server before and after "Keep same rate". A new database has its
+    # prices in Syrian pounds: the reminder runs and has nothing to ask.
     $reminderStart = Get-ReminderStart
     Assert-True ($reminderStart -eq "`"$appDir\Admin\Gym.Admin.exe`" --rate-reminder") "rate reminder starts at logon for every user (HKLM Run): $reminderStart"
     $reminder = Get-Json '/api/exchange-rates/reminder'
-    Assert-True ($reminder.inputCurrency -eq 'Usd' -and $reminder.state -eq 'None') "GET /api/exchange-rates/reminder without a login: prices in $($reminder.inputCurrency), rate state $($reminder.state)"
-    Assert-ReminderCheck 'no rate yet' @('PASS  server status: prices in Usd, rate none, state None', 'PASS  schedule at ')
+    Assert-True ($reminder.inputCurrency -eq 'Syp' -and $reminder.state -eq 'None') "GET /api/exchange-rates/reminder without a login: prices in $($reminder.inputCurrency), rate state $($reminder.state)"
+    Assert-ReminderCheck 'no rate yet' @('PASS  server status: prices in Syp, rate none, state None', 'None (prices are in Syrian pounds: no exchange rate is needed)')
     $rate = Send-Json '/api/exchange-rates' @{ sypPerUsd = 11500 } $created.Body.token
     Assert-True ($rate.Status -eq 201 -and $rate.Body.sypPerUsd -eq 11500) "POST /api/exchange-rates: today's rate 11500 (HTTP $($rate.Status))"
     $kept = Send-Json '/api/exchange-rates/keep' @{} $created.Body.token
     Assert-True ($kept.Status -eq 201 -and $kept.Body.kept -eq $true -and $kept.Body.sypPerUsd -eq 11500) "POST /api/exchange-rates/keep: the same rate kept for today (HTTP $($kept.Status))"
-    Assert-ReminderCheck 'rate kept today' @('state Today', 'None (today''s rate was entered or kept)')
+    Assert-ReminderCheck 'rate kept today' @('state Today', 'None (prices are in Syrian pounds: no exchange rate is needed)')
 
     # The staff attendance kiosk on the server PC (Start menu "Deniz Attendance"): no login, this PC only.
     Assert-KioskCheck @('PASS  kiosk today: ', ' 0 in now, 0 recent punches', 'PASS  kiosk fingerprints: 0 staff templates')

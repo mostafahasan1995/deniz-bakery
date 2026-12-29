@@ -30,6 +30,9 @@ public sealed record SaleListItem(SaleSummaryDto Sale, AppLanguage Language)
     /// <summary>The pounds taken for dollar sales; nothing was taken for one on account.</summary>
     public static decimal PoundsCollected(IEnumerable<SaleListItem> sales) => sales.Where(s => s.IsSyp && !s.Sale.IsOnAccount).Sum(s => s.Sale.PaidAmount);
 
+    /// <summary>Something in it was above the recorded stock.</summary>
+    public Visibility MarkVisibility => Sale.HasUnrecorded ? Visibility.Visible : Visibility.Collapsed;
+
     /// <summary>In <see cref="Currency"/>.</summary>
     public decimal Total => Sale.Total;
 
@@ -93,6 +96,15 @@ public partial class ReceiptsPage : PageView
         syncing = false;
         shown = await Context.Api.GetSaleAsync(item.Sale.Id).ConfigureAwait(true);
         ShowReceipt();
+    }
+
+    /// <summary>The sale shown as a full-page invoice (a part given back shows on its own receipt).</summary>
+    private async void OnInvoiceClick(object sender, RoutedEventArgs e)
+    {
+        if (shown is { } sale)
+        {
+            await InvoicePaper.ShowAsync(this, sale).ConfigureAwait(true);
+        }
     }
 
     /// <summary>Smoke screenshots: the refund form of a sale, or the refund done and its receipt.</summary>
@@ -201,6 +213,12 @@ public partial class ReceiptsPage : PageView
     {
         Paper.Child = Layout() is { } layout ? ReceiptView.Create(layout, ReceiptView.PaperWidth) : null;
         Paper.Visibility = shown is null ? Visibility.Collapsed : Visibility.Visible;
+        var above = shown?.Lines.Where(l => l.Unrecorded > 0).ToList() ?? [];
+        UnrecordedNote.Text = string.Join(
+            Environment.NewLine,
+            above.Select(l => ReceiptLayout.ProductName(l.NameEn, l.NameAr, Context.Language) + " · " + CafeteriaStationText.Unrecorded(l.Unrecorded, l.Unit, Context.Language)));
+        UnrecordedNote.Visibility = above.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
+        InvoiceButton.IsEnabled = shown is not null;
         ReprintButton.IsEnabled = shown is not null && !Context.IsSample;
         RefundButton.Visibility = CafeteriaPermissions.CanRefund(Context.Session.Access, shown) ? Visibility.Visible : Visibility.Collapsed;
     }

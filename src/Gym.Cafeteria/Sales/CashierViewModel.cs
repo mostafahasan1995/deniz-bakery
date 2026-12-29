@@ -17,6 +17,9 @@ public enum StockState
     Ok,
     Low,
     Out,
+
+    /// <summary>Below zero: more was sold than anybody entered.</summary>
+    Below,
 }
 
 /// <summary>A product tile on the cashier grid: name, price, what is left after the cart, and the in-cart count.</summary>
@@ -56,6 +59,9 @@ public sealed class ProductTile : ObservableObject
         }
     }
 
+    /// <summary>The goods in the cart, in the item's unit (two half-kilo boxes: 1).</summary>
+    public decimal GoodsInCart { get; set; }
+
     public AppLanguage Language
     {
         get => language;
@@ -72,15 +78,33 @@ public sealed class ProductTile : ObservableObject
 
     public string Name => Receipts.ReceiptLayout.ProductName(Product.NameEn, Product.NameAr, Language);
 
-    /// <summary>US dollars.</summary>
-    public decimal Price => Product.Price;
+    /// <summary>The price on the tile: the item's own, or the lowest of its ways of selling (by weight: of one unit).</summary>
+    public decimal Price => Ways.Where(o => o.Price > 0).Select(o => (decimal?)o.Price).Min() ?? (Ways.Any() ? 0 : Product.Price);
 
-    /// <summary>Stock left once the cart is sold.</summary>
-    public decimal Left => Math.Max(0, Product.SellableStock - InCart);
+    private IEnumerable<ProductOptionDto> Ways => Product.ActiveOptions.Where(o => o.Kind != ProductOptionKind.Custom);
 
-    public StockState State => Left <= 0 ? StockState.Out : Left < Product.MinStock ? StockState.Low : StockState.Ok;
+    /// <summary>The manager has not set the price: the till does not sell it at 0.</summary>
+    public bool HasPrice => Price > 0;
 
-    public bool CanAdd => Product.IsActive && Left > 0;
+    /// <summary>"from" several prices, "per kg", or that no price is set.</summary>
+    public string PriceNote => !HasPrice ? CafeteriaStationText.NoPrice.For(Language)
+        : Ways.Any(o => o.Kind == ProductOptionKind.Weight && o.Price == Price)
+            ? CafeteriaStationText.PerUnit.Format(Language, UnitNames.Of(Product.Unit, Language == AppLanguage.Arabic))
+        : Ways.Select(o => o.Price).Where(p => p > 0).Distinct().Count() > 1 ? CafeteriaStationText.From.For(Language)
+        : "";
+
+    /// <summary>The item's drawing; null: the category's line icon.</summary>
+    public ImageSource? Picture => ProductPictures.Get(Product.Icon);
+
+    public bool HasPicture => Picture is not null;
+
+    /// <summary>Stock left once the cart is sold; below zero when goods were not entered yet (that never stops a sale).</summary>
+    public decimal Left => Product.TracksStock ? Product.Stock - GoodsInCart : QuantityRules.Max;
+
+    /// <summary>An item that never had a quantity is not short of anything: nothing was entered yet.</summary>
+    public StockState State => !Product.HasQuantity ? StockState.Ok : Left < 0 ? StockState.Below : Left == 0 ? StockState.Out : Left < Product.MinStock ? StockState.Low : StockState.Ok;
+
+    public bool CanAdd => Product.IsActive;
 
     public bool IsInCart => InCart > 0;
 
@@ -89,9 +113,11 @@ public sealed class ProductTile : ObservableObject
     /// <summary>What is left; nothing for an item that does not track stock (A1).</summary>
     public string StockText => !Product.TracksStock ? "" : State switch
     {
+        StockState.Below => CafeteriaStationText.NotEnteredYet.Format(Language, CafeteriaStationText.Quantity(-Left, Product.Unit, Language)),
         StockState.Out => CafeteriaText.OutOfStock.For(Language),
-        StockState.Low => CafeteriaText.LowStockLeft.Format(Language, NumberText.Format(Left)),
-        _ => CafeteriaText.StockLeft.Format(Language, NumberText.Format(Left)),
+        StockState.Low => CafeteriaText.LowStockLeft.Format(Language, CafeteriaStationText.Quantity(Left, Product.Unit, Language)),
+        _ when !Product.HasQuantity => CafeteriaStationText.NoQuantityYet.For(Language),
+        _ => CafeteriaText.StockLeft.Format(Language, CafeteriaStationText.Quantity(Left, Product.Unit, Language)),
     };
 
     public Geometry Icon => CafeteriaIcons.ForCategory(Product.CategoryNameEn);
@@ -141,7 +167,7 @@ public sealed record ChargeOutcome(ReceiptDto? Receipt, IReadOnlyList<Shortage> 
     public bool IsPaid => Receipt is not null;
 }
 
-/// <summary>What a barcode scan did.</summary>
+/// <summary>What a barcode scan did (no result for a known item: it is sold in several ways, ask which).</summary>
 public sealed record ScanOutcome(string Code, ProductDto? Product, AddResult? Result)
 {
     public bool IsUnknown => Product is null;
@@ -299,6 +325,8 @@ public sealed class CashierViewModel : ObservableObject
             Cart.UpdateProduct(product);
         }
 
+        Cart.SetPricing(Cart.IsTrader, Rates.RoundingStep);
+        await LoadBestSellersAsync(ct).ConfigureAwait(true);
         BuildTabs();
         Refilter();
         OnPropertyChanged(nameof(LowStock));
@@ -312,11 +340,41 @@ public sealed class CashierViewModel : ObservableObject
         Shift = current is null ? null : await api.GetShiftSummaryAsync(current.Id, ct).ConfigureAwait(true);
     }
 
-    public AddResult Add(ProductDto product)
+    private Dictionary<int, int> bestSellers = [];
+
+    /// <summary>What sells most comes first; without an answer the items keep their order.</summary>
+    private async Task LoadBestSellersAsync(CancellationToken ct)
+    {
+        try
+        {
+            bestSellers = (await api.GetBestSellersAsync(ct).ConfigureAwait(true)).Select((id, place) => (id, place)).ToDictionary(x => x.id, x => x.place);
+        }
+        catch (Exception ex) when (ex is GymApiException or HttpRequestException)
+        {
+            // An older server does not know them.
+        }
+    }
+
+    /// <summary>The one way an item is sold when there is nothing to ask (a single box or size); null: ask, or by the piece.</summary>
+    public static SellChoice? OnlyWay(ProductDto product)
+    {
+        ArgumentNullException.ThrowIfNull(product);
+        return product.ActiveOptions is [{ Kind: ProductOptionKind.Pack or ProductOptionKind.Size } only] ? new SellChoice(only) : null;
+    }
+
+    /// <summary>The item is sold in ways the cashier must choose from (or type a weight or a price for).</summary>
+    public static bool NeedsChoice(ProductDto product)
+    {
+        ArgumentNullException.ThrowIfNull(product);
+        return product.ActiveOptions.Count > 0 && OnlyWay(product) is null;
+    }
+
+    public AddResult Add(ProductDto product, SellChoice? choice = null)
     {
         ArgumentNullException.ThrowIfNull(product);
         var known = products.FirstOrDefault(p => p.Id == product.Id) ?? product;
-        return Cart.Add(known);
+        Cart.SetPricing(Cart.IsTrader, Rates.RoundingStep);
+        return Cart.Add(known, choice ?? OnlyWay(known));
     }
 
     /// <summary>A scanned (or typed) barcode: the product is looked up here first, then on the server.</summary>
@@ -336,7 +394,7 @@ public sealed class CashierViewModel : ObservableObject
         }
 
         // A1: a raw material has a barcode too, but it is never sold at the till.
-        return new ScanOutcome(trimmed, product, product.IsForSale ? Add(product) : AddResult.Inactive);
+        return new ScanOutcome(trimmed, product, !product.IsForSale ? AddResult.Inactive : NeedsChoice(product) ? null : Add(product));
     }
 
     /// <summary>
@@ -345,19 +403,20 @@ public sealed class CashierViewModel : ObservableObject
     /// short lines are marked in the cart and listed in the outcome. Other errors come back in the outcome.
     /// </summary>
     /// <param name="onAccount">A1: no cash: the amount is written on this person's account.</param>
-    public async Task<ChargeOutcome> ChargeAsync(decimal? cashReceived, OnAccountRequest? onAccount = null, CancellationToken ct = default)
+    /// <param name="paidNow">On account: the part he pays at once.</param>
+    public async Task<ChargeOutcome> ChargeAsync(decimal? cashReceived, OnAccountRequest? onAccount = null, decimal? paidNow = null, CancellationToken ct = default)
     {
         if (Cart.IsEmpty)
         {
             return new ChargeOutcome(null, [], new GymApiException(HttpStatusCode.BadRequest, "empty_sale", "The sale has no items."));
         }
 
-        var sold = Cart.Lines.Select(l => (l.ProductId, l.Quantity)).ToList();
+        var sold = Cart.Lines.Select(l => (l.ProductId, l.Goods)).ToList();
         ReceiptDto receipt;
         try
         {
-            var payment = Rates.Payment(EffectiveCurrency) with { PaymentMethodId = onAccount is null ? PaymentMethodId : null };
-            receipt = await api.CreateSaleAsync(new CreateSaleRequest(station(), Cart.ToSaleLines(), onAccount is null ? cashReceived : null, payment, OnAccount: onAccount), ct).ConfigureAwait(true);
+            var payment = Rates.Payment(EffectiveCurrency) with { PaymentMethodId = onAccount is null || paidNow is not null ? PaymentMethodId : null };
+            receipt = await api.CreateSaleAsync(new CreateSaleRequest(station(), Cart.ToSaleLines(), onAccount is null ? cashReceived : null, payment, OnAccount: onAccount, PaidNow: paidNow), ct).ConfigureAwait(true);
         }
         catch (GymApiException ex) when (ex.Code == "insufficient_stock")
         {
@@ -394,9 +453,9 @@ public sealed class CashierViewModel : ObservableObject
         catch (Exception ex) when (ex is GymApiException or HttpRequestException or TaskCanceledException)
         {
             // No answer now: take the sold pieces off locally; the next live update or visit corrects it.
-            foreach (var (productId, quantity) in sold)
+            foreach (var (productId, goods) in sold)
             {
-                UpdateStock(productId, stock => stock - quantity);
+                UpdateStock(productId, stock => stock - goods);
             }
 
             Refilter();
@@ -421,7 +480,7 @@ public sealed class CashierViewModel : ObservableObject
         ArgumentNullException.ThrowIfNull(levels);
         foreach (var level in levels)
         {
-            UpdateStock(level.ProductId, _ => level.Stock, level.MinStock);
+            UpdateStock(level.ProductId, _ => level.Stock, level.MinStock, level.HasQuantity);
         }
 
         OnPropertyChanged(nameof(LowStock));
@@ -528,7 +587,7 @@ public sealed class CashierViewModel : ObservableObject
         OnPropertyChanged(nameof(LowStock));
     }
 
-    private void UpdateStock(int productId, Func<decimal, decimal> stock, decimal? minStock = null)
+    private void UpdateStock(int productId, Func<decimal, decimal> stock, decimal? minStock = null, bool? hasQuantity = null)
     {
         var index = products.FindIndex(p => p.Id == productId);
         if (index < 0)
@@ -539,7 +598,7 @@ public sealed class CashierViewModel : ObservableObject
         var old = products[index];
         var newStock = stock(old.Stock);
         var min = minStock ?? old.MinStock;
-        var updated = old with { Stock = newStock, MinStock = min, IsLowStock = old.TracksStock && StockRules.IsLow(newStock, min) };
+        var updated = old with { Stock = newStock, MinStock = min, HasQuantity = hasQuantity ?? old.HasQuantity, IsLowStock = old.TracksStock && StockRules.IsLow(newStock, min) };
         products[index] = updated;
         if (tiles.TryGetValue(productId, out var tile))
         {
@@ -587,13 +646,14 @@ public sealed class CashierViewModel : ObservableObject
 
     private void Refilter()
     {
-        var query = SearchText.Normalize(search);
+        // Every word typed must be in the name, in any order ("كعك زبدة").
+        var words = SearchText.Normalize(search).Split(' ', StringSplitOptions.RemoveEmptyEntries);
         var visible = products
             .Where(p => categoryId is null || p.CategoryId == categoryId)
-            .Where(p => query.Length == 0
-                        || SearchText.Normalize(p.NameEn).Contains(query, StringComparison.Ordinal)
-                        || SearchText.Normalize(p.NameAr).Contains(query, StringComparison.Ordinal)
+            .Where(p => words.Length == 0
+                        || Array.TrueForAll(words, w => SearchText.Normalize(p.NameEn + " " + p.NameAr).Contains(w, StringComparison.Ordinal))
                         || (p.Barcode is { } barcode && barcode.Contains(search.Trim(), StringComparison.Ordinal)))
+            .OrderBy(p => bestSellers.GetValueOrDefault(p.Id, int.MaxValue)) // what sells most first, the rest in the API's order
             .ToList();
 
         Tiles.Clear();
@@ -606,7 +666,7 @@ public sealed class CashierViewModel : ObservableObject
             }
 
             tile.Product = product;
-            tile.InCart = Cart.QuantityOf(product.Id);
+            Count(tile);
             Tiles.Add(tile);
         }
     }
@@ -615,7 +675,13 @@ public sealed class CashierViewModel : ObservableObject
     {
         foreach (var tile in tiles.Values)
         {
-            tile.InCart = Cart.QuantityOf(tile.Id);
+            Count(tile);
         }
+    }
+
+    private void Count(ProductTile tile)
+    {
+        tile.GoodsInCart = Cart.GoodsOf(tile.Id);
+        tile.InCart = Cart.QuantityOf(tile.Id);
     }
 }

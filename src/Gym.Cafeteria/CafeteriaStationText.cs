@@ -1,3 +1,4 @@
+using Gym.Domain;
 using Gym.UI;
 
 namespace Gym.Cafeteria;
@@ -16,9 +17,6 @@ public static class CafeteriaStationText
 
     public static LocalText OnAccountTitle { get; } = new("On whose account?", "على حساب مَن؟");
 
-    /// <summary>0 = the amount.</summary>
-    public static LocalText OnAccountMessage { get; } = new("{0} will be written as a debt. No cash enters the box.", "سيُسجَّل {0} دينًا، ولا يدخل نقد إلى الصندوق.");
-
     public static LocalText OnAccountSearch { get; } = new("Search a name, or type a new one", "ابحث عن اسم، أو اكتب اسمًا جديدًا");
 
     public static LocalText StaffMember { get; } = new("Staff", "موظف");
@@ -31,6 +29,34 @@ public static class CafeteriaStationText
     public static LocalText PersonPhone { get; } = new("Phone (optional)", "الهاتف (اختياري)");
 
     public static LocalText ChooseWho { get; } = new("Choose who takes it.", "اختر الشخص.");
+
+    public static LocalText Trader { get; } = new("Trader", "تاجر");
+
+    public static LocalText WholesalePrices { get; } = new("Wholesale prices", "بأسعار الجملة");
+
+    /// <summary>0 = the amount of the sale.</summary>
+    public static LocalText SaleAmount { get; } = new("The sale: {0}", "قيمة البيع: {0}");
+
+    public static LocalText PaysNow { get; } = new("Pays now (if any)", "يدفع الآن (إن وُجد)");
+
+    /// <summary>0 = the part that stays on his account.</summary>
+    public static LocalText RestOnAccount { get; } = new("Stays on the account: {0}", "يبقى على الحساب: {0}");
+
+    public static LocalText PaysNowWrong { get; } = new("Write an amount up to the sale's.", "اكتب مبلغًا لا يزيد عن قيمة البيع.");
+
+    /// <summary>On the receipt.</summary>
+    public static LocalText PaidAtSale { get; } = new("Paid now", "دفع الآن");
+
+    /// <summary>0 = what he paid at the sale.</summary>
+    public static LocalText PaidNowIs { get; } = new("Paid now: {0}", "دفع الآن: {0}");
+
+    public static LocalText ChangePrice { get; } = new("Change the price", "تغيير السعر");
+
+    public static LocalText NewPrice { get; } = new("Price of one in this sale", "سعر الواحد في هذا البيع");
+
+    public static LocalText OwnPrice { get; } = new("Empty: the usual price", "فارغ: السعر المعتاد");
+
+    public static LocalText PriceChanged { get; } = new("changed", "معدَّل");
 
     public static LocalText WriteOnAccount { get; } = new("Write on the account", "تسجيل على الحساب");
 
@@ -171,4 +197,60 @@ public static class CafeteriaStationText
     public static LocalText ActionNotAllowed { get; } = new(
         "Your permissions do not allow this. The manager can change them in the Admin app.",
         "صلاحياتك لا تسمح بذلك. يمكن للمدير تغييرها من تطبيق الإدارة.");
+
+    // Deniz: the ways of selling, prices that are not set, goods above the recorded stock.
+
+    public static LocalText NoPrice { get; } = new("Price not set", "السعر غير محدد");
+
+    /// <summary>0 = the item.</summary>
+    public static LocalText NoPriceYet { get; } = new("{0} has no price yet. Ask the manager to set it.", "لم يُحدَّد سعر {0} بعد. اطلب من المدير تحديده.");
+
+    public static LocalText PrintIfAsked { get; } = new("Not printed. Print it if the customer asks.", "لم تُطبع. اطبعها إذا طلبها الزبون.");
+
+    // The quick choice of a way of selling
+
+    public static LocalText HowMuch { get; } = new("Which one?", "أي نوع؟");
+
+    public static LocalText AddToOrder { get; } = new("Add", "إضافة");
+
+    public static LocalText TypeWeight { get; } = new("Weight on the scale", "الوزن على الميزان");
+
+    public static LocalText Grams { get; } = new("Grams", "غرام");
+
+    public static LocalText Kilos { get; } = new("Kilos", "كيلو");
+
+    public static LocalText WeightWrong { get; } = new("Type the weight, for example 750", "اكتب الوزن، مثلًا 750");
+
+    public static LocalText OrderedAs { get; } = new("What is it? (people, filling, colour)", "ما هو؟ (عدد الأشخاص، الحشوة، اللون)");
+
+    public static LocalText AgreedPrice { get; } = new("Price", "السعر");
+
+    public static LocalText PriceWrong { get; } = new("Type the price", "اكتب السعر");
+
+    public static LocalText Erase { get; } = new("Erase the last digit", "مسح آخر رقم");
+
+    /// <summary>In front of the lowest price.</summary>
+    public static LocalText From { get; } = new("from", "ابتداءً من");
+
+    /// <summary>0 = the unit.</summary>
+    public static LocalText PerUnit { get; } = new("per {0}", "لكل {0}");
+
+    /// <summary>0 = how much was sold above the recorded stock.</summary>
+    public static LocalText UnrecordedMark { get; } = new("Not recorded: {0}", "غير مسجل: {0}");
+
+    public static LocalText UnrecordedShort { get; } = new("Not recorded", "غير مسجل");
+
+    /// <summary>0 = how much is missing.</summary>
+    public static LocalText NotEnteredYet { get; } = new("Not entered yet: {0}", "غير مسجل بعد: {0}");
+
+    public static LocalText NotEnteredHint { get; } = new("Please correct the quantities or do a stock count.", "يرجى تصحيح الكميات أو إجراء جرد.");
+
+    public static LocalText NoQuantityYet { get; } = new("No quantity entered yet", "لم تُدخل كمية بعد");
+
+    /// <summary>"Not recorded: 2", "Not recorded: 0.5 kg".</summary>
+    public static string Unrecorded(decimal quantity, ProductUnit unit, AppLanguage language) => UnrecordedMark.Format(language, Quantity(quantity, unit, language));
+
+    /// <summary>"2", or with the unit when the item is not counted by the piece.</summary>
+    public static string Quantity(decimal quantity, ProductUnit unit, AppLanguage language) =>
+        unit == ProductUnit.Piece ? NumberText.Format(quantity) : BidiText.FixNumbers(UnitNames.Quantity(quantity, unit, language == AppLanguage.Arabic), language);
 }

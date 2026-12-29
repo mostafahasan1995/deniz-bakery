@@ -165,6 +165,7 @@ public static class SmokeScreenshot
         AppDefinition definition, string folder, AppLanguage language, AppTheme theme, SmokeScreen screen, List<SmokeShot> shots)
     {
         var sample = new SampleGymApi(shop: definition.App != GymApp.Reception);
+        sample.AddBakery();
         if (definition.SampleSetup is { } setup)
         {
             await setup(sample).ConfigureAwait(true);

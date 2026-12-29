@@ -57,7 +57,7 @@ internal static class GymEntityTypes
     public static IReadOnlyList<Type> All { get; } =
     [
         typeof(Member), typeof(Subscription), typeof(Plan), typeof(CheckIn), typeof(StaffMember), typeof(StaffRating),
-        typeof(ProductCategory), typeof(Product), typeof(StockMovement), typeof(Sale), typeof(SaleLine), typeof(Shift),
+        typeof(ProductCategory), typeof(Product), typeof(ProductOption), typeof(CakeOrder), typeof(StockMovement), typeof(Sale), typeof(SaleLine), typeof(Shift),
         typeof(GymSettings), typeof(ExchangeRate), typeof(CurrencyChange),
         typeof(Position), typeof(PositionTerms), typeof(WorkShift), typeof(StaffCard), typeof(StaffPay), typeof(ScheduleDay),
         typeof(AttendancePunch), typeof(PunchCorrection), typeof(OvertimeRequest), typeof(OvertimeApproval), typeof(Leave),

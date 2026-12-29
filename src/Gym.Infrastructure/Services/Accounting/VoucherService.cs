@@ -58,15 +58,21 @@ public sealed class VoucherService(GymDbContext db, GymClock clock)
         return new AccountingResult<VoucherDto>(await GetAsync(voucher.Id, ct), warnings);
     }
 
-    /// <summary>Saves a voucher with everything it changes, inside the caller's transaction.</summary>
-    internal async Task<Voucher> AddAsync(CreateVoucherRequest request, int staffId, CancellationToken ct)
+    /// <summary>
+    /// Saves a voucher with everything it changes, inside the caller's transaction. <paramref name="withSale"/>: what was paid at
+    /// a sale is accepted whenever the sale is (one a station sent late may be in a closed month).
+    /// </summary>
+    internal async Task<Voucher> AddAsync(CreateVoucherRequest request, int staffId, CancellationToken ct, bool withSale = false)
     {
         var purpose = Guard.Defined(request.Purpose, "Purpose");
         var kind = VoucherRules.KindOf(purpose);
         var box = await book.FindBoxAsync(request.CashBoxId, ct);
         var amount = CashBook.CheckPositive(request.Amount, request.Currency, "Amount");
         var day = request.Date ?? clock.Today;
-        await MonthGuard.EnsureOpenAsync(db, ct, day);
+        if (!withSale)
+        {
+            await MonthGuard.EnsureOpenAsync(db, ct, day);
+        }
 
         // A link that does not belong to the purpose is left out: an advance never pays a bill.
         if (purpose is not (VoucherPurpose.SupplierPayment or VoucherPurpose.SupplierRefund))
@@ -103,14 +109,15 @@ public sealed class VoucherService(GymDbContext db, GymClock clock)
                 throw new DomainException("supplier_required", "Choose the supplier.");
             case VoucherPurpose.StaffAdvance when debtorStaffId is null:
                 throw new DomainException("staff_required", "Choose the staff member.");
-            case VoucherPurpose.DebtPayment when debtorStaffId is null && debtorPersonId is null:
-                throw new DomainException("debtor_required", "Choose who pays.");
+            case VoucherPurpose.DebtPayment or VoucherPurpose.CreditPayback when debtorStaffId is null && debtorPersonId is null:
+                throw new DomainException("debtor_required", "Choose the person.");
             case VoucherPurpose.Expense when request.ExpenseCategoryId is null:
                 throw new DomainException("expense_category_required", "Choose the expense category.");
         }
 
         // The debt stays in its own currency; what is paid in the other one is converted at the day's rate, both kept.
-        var settles = purpose is VoucherPurpose.SupplierPayment or VoucherPurpose.SupplierRefund or VoucherPurpose.StaffAdvance or VoucherPurpose.DebtPayment;
+        var settles = purpose is VoucherPurpose.SupplierPayment or VoucherPurpose.SupplierRefund or VoucherPurpose.StaffAdvance or VoucherPurpose.DebtPayment
+            or VoucherPurpose.CreditPayback;
         var debtCurrency = bill?.Currency ?? sale?.Currency ?? (request.SettleCurrency is { } wanted ? Guard.Defined(wanted, "Currency") : request.Currency);
         var rate = await book.RateOnAsync(day, ct);
         var settled = settles ? Settled(amount, request.Currency, debtCurrency, rate) : 0;
@@ -175,7 +182,7 @@ public sealed class VoucherService(GymDbContext db, GymClock clock)
         movement.Number = voucher.Number;
         movement.ExpenseId = voucher.ExpenseId;
 
-        if (purpose is VoucherPurpose.StaffAdvance or VoucherPurpose.DebtPayment)
+        if (purpose is VoucherPurpose.StaffAdvance or VoucherPurpose.DebtPayment or VoucherPurpose.CreditPayback)
         {
             var advance = purpose == VoucherPurpose.StaffAdvance;
             db.DebtMovements.Add(new DebtMovement
@@ -186,7 +193,7 @@ public sealed class VoucherService(GymDbContext db, GymClock clock)
                 At = voucher.At,
                 Kind = advance ? AccountEntryKind.Advance : AccountEntryKind.Payment,
                 Currency = debtCurrency,
-                Amount = advance ? settled : -settled,
+                Amount = purpose == VoucherPurpose.DebtPayment ? -settled : settled,
                 VoucherId = voucher.Id,
                 SaleId = sale?.Id,
                 Number = voucher.Number,

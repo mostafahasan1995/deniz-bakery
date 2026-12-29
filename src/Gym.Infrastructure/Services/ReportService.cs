@@ -111,7 +111,7 @@ public sealed class ReportService(GymDbContext db, GymClock clock, SettingsServi
             .ToListAsync(ct);
         var lines = await db.SaleLines.AsNoTracking()
             .Where(l => l.Sale!.At >= start && l.Sale.At < end)
-            .Select(l => new { l.Id, l.SaleId, l.ProductId, l.Product!.NameEn, l.Product.NameAr, l.Quantity, l.LineTotal })
+            .Select(l => new { l.Id, l.SaleId, l.ProductId, l.Product!.NameEn, l.Product.NameAr, l.Product.Unit, Goods = l.Quantity * l.PackQuantity, l.LineTotal })
             .ToListAsync(ct);
         var values = sales.ToDictionary(s => s.Id, s => money.Payment(s.PriceCurrency, s.Total, s.Currency, s.PaidAmount, s.ExchangeRate, s.At));
         var sold = lines.Where(l => values.ContainsKey(l.SaleId)).GroupBy(l => l.SaleId).SelectMany(g =>
@@ -131,7 +131,7 @@ public sealed class ReportService(GymDbContext db, GymClock clock, SettingsServi
                 .Select(g => new DayAmount(g.Key, g.Count(), g.Sum(s => values[s.Id])))
                 .ToList(),
             sold.GroupBy(l => l.Line.ProductId)
-                .Select(g => new ProductSalesDto(g.Key, g.First().Line.NameEn, g.First().Line.NameAr, g.Sum(l => l.Line.Quantity), g.Sum(l => l.Value)))
+                .Select(g => new ProductSalesDto(g.Key, g.First().Line.NameEn, g.First().Line.NameAr, QuantityRules.Trim(g.Sum(l => l.Line.Goods)), g.Sum(l => l.Value), g.First().Line.Unit))
                 .OrderByDescending(p => p.Total).ThenBy(p => p.NameEn)
                 .ToList(),
             sales.GroupBy(s => (s.CashierId, s.CashierName))

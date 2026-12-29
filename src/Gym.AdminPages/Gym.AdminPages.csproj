@@ -20,6 +20,7 @@
     <!-- The two apps that show these pages and the unit tests use the internal page blocks and logic. -->
     <InternalsVisibleTo Include="Gym.Admin" />
     <InternalsVisibleTo Include="Gym.Reception" />
+    <InternalsVisibleTo Include="Gym.Cafeteria" />
     <InternalsVisibleTo Include="Gym.Tests" />
   </ItemGroup>
 

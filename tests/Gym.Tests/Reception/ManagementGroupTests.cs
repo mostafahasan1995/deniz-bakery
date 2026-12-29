@@ -35,7 +35,7 @@ public sealed class ManagementGroupTests
         Assert.All(pages.Take(OwnPages.Length), p => Assert.Null(p.Group));
 
         var management = pages.Skip(OwnPages.Length).ToList();
-        var admin = AdminPages.All.Where(p => p.Id is not ("members" or "unpaid-visits" or "staff-sign-in" or "reset-data")).ToList();
+        var admin = AdminPages.All.Where(p => p.Id is not ("members" or "unpaid-visits" or "staff-sign-in" or "reset-data" or "cake-orders")).ToList();
         Assert.Equal(admin.Select(p => p.Id), management.Select(p => p.Id));
         Assert.Equal(admin.Select(p => p.Label.En), management.Select(p => p.Label.En));
         Assert.Equal(admin.Select(p => p.Label.Ar), management.Select(p => p.Label.Ar));
@@ -134,14 +134,14 @@ public sealed class ManagementGroupTests
         foreach (var name in PermissionCatalog.Names)
         {
             var visible = StationManagement.Visible(PermissionRules.Effective(null, [name], []));
-            if (adminPageNames.Contains(name) && name is not (PermissionNames.MembersView or PermissionNames.StaffAttendance))
+            if (adminPageNames.Contains(name) && name is not (PermissionNames.MembersView or PermissionNames.StaffAttendance or PermissionNames.CafeteriaOrders))
             {
                 Assert.NotEmpty(visible);
             }
             else
             {
                 // The app permissions, the Reception and Cafeteria app permissions: their own apps (members.view and
-                // staff.attendance: the Reception app's own pages).
+                // staff.attendance: the Reception app's own pages; the cake orders: a page of the Cashier itself).
                 Assert.Empty(visible);
             }
         }

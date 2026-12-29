@@ -13,6 +13,8 @@
     <Resource Include="Fonts\*.ttf" />
     <!-- The logo cut-outs: the hat with the name, the hat alone, the black one for receipts (Themes/Logo.xaml). -->
     <Resource Include="Themes\*.png" />
+    <!-- The drawings of the bakery's items (ProductPictures.cs), 256 px. -->
+    <Resource Include="ProductPictures\*.png" />
   </ItemGroup>
 
   <ItemGroup>

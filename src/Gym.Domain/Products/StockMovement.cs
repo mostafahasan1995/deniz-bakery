@@ -84,6 +84,9 @@ public static class StockRules
 {
     public static bool IsLow(decimal currentStock, decimal minStock) => currentStock < minStock;
 
+    /// <summary>How much of <paramref name="sold"/> is above the recorded stock: 8 in stock, 10 sold: 2; at −2, 1 more sold: 1.</summary>
+    public static decimal Unrecorded(decimal currentStock, decimal sold) => QuantityRules.Trim(Math.Max(0, sold - Math.Max(0, currentStock)));
+
     /// <summary>Throws <see cref="InsufficientStockException"/> listing every line that asks for more than is in stock.</summary>
     public static void EnsureAvailable(IEnumerable<(Product Product, decimal Available, decimal Requested)> lines)
     {

@@ -27,14 +27,34 @@ public sealed record ProductDto(
     Currency PriceCurrency = Currency.Usd,
     ProductUnit Unit = ProductUnit.Piece,
     bool IsForSale = true,
-    bool TracksStock = true)
+    bool TracksStock = true,
+    decimal? WholesalePrice = null,
+    string? Icon = null,
+    IReadOnlyList<ProductOptionDto>? Options = null,
+    bool HasQuantity = true)
 {
-    /// <summary>What the till may sell: the stock, or no limit for an item that does not track stock.</summary>
+    /// <summary>
+    /// How much was sold that nobody entered yet (the stock is below zero): clears when the goods are entered or counted. 0 for
+    /// an item that never had a quantity (<see cref="HasQuantity"/>): there nothing was entered yet at all.
+    /// </summary>
     [JsonIgnore]
-    public decimal SellableStock => TracksStock ? Stock : QuantityRules.Max;
+    public decimal NotEntered => TracksStock && HasQuantity && Stock < 0 ? -Stock : 0;
+
+    /// <summary>What the till may sell: everything. Goods that were not entered yet never stop a sale; the stock goes below zero.</summary>
+    [JsonIgnore]
+    public decimal SellableStock => QuantityRules.Max;
+
+    /// <summary>The ways it is sold now (none: by the piece at <see cref="Price"/>).</summary>
+    [JsonIgnore]
+    public IReadOnlyList<ProductOptionDto> ActiveOptions => Options?.Where(o => o.IsActive).OrderBy(o => o.SortOrder).ThenBy(o => o.Id).ToList() ?? [];
 }
 
-/// <summary>A new or edited item. A1: a null <see cref="Unit"/>, <see cref="IsForSale"/> or <see cref="TracksStock"/> keeps the item's (new: piece, for sale, tracked).</summary>
+/// <summary>
+/// A new or edited item. A1: a null <see cref="Unit"/>, <see cref="IsForSale"/> or <see cref="TracksStock"/> keeps the item's (new:
+/// piece, for sale, tracked). <see cref="Options"/> null: from an app that does not know the ways of selling: they stay, and so do
+/// <see cref="WholesalePrice"/> and <see cref="Icon"/>. A way that is left out is switched off. With ways of selling, <see cref="Price"/>
+/// is worked out from them (<see cref="SellingRules.UnitPriceOf"/>).
+/// </summary>
 public sealed record SaveProductRequest(
     string NameEn,
     string NameAr,
@@ -45,7 +65,10 @@ public sealed record SaveProductRequest(
     bool IsActive = true,
     ProductUnit? Unit = null,
     bool? IsForSale = null,
-    bool? TracksStock = null);
+    bool? TracksStock = null,
+    decimal? WholesalePrice = null,
+    string? Icon = null,
+    IReadOnlyList<SaveProductOptionRequest>? Options = null);
 
 /// <summary>Stock in. <see cref="WarehouseId"/> (A1): null = the station's warehouse, else the cafeteria's.</summary>
 public sealed record StockInRequest(int ProductId, [property: JsonConverter(typeof(QuantityJsonConverter))] decimal Quantity, string? Note = null, int? WarehouseId = null);
@@ -65,7 +88,13 @@ public sealed record StockLevelDto(
     [property: JsonConverter(typeof(QuantityJsonConverter))] decimal Stock,
     [property: JsonConverter(typeof(QuantityJsonConverter))] decimal MinStock,
     bool IsLow,
-    int? WarehouseId = null);
+    int? WarehouseId = null,
+    bool HasQuantity = true)
+{
+    /// <summary>Like <see cref="ProductDto.NotEntered"/>.</summary>
+    [JsonIgnore]
+    public decimal NotEntered => HasQuantity && Stock < 0 ? -Stock : 0;
+}
 
 public sealed record StockMovementDto(
     long Id,
@@ -80,12 +109,25 @@ public sealed record StockMovementDto(
     DateTime At,
     int? WarehouseId = null);
 
-public sealed record SaleLineRequest(int ProductId, int Quantity);
+/// <summary>
+/// One line of a sale: <see cref="Quantity"/> counts of the item, by the piece or in the way <see cref="OptionId"/>.
+/// <see cref="Weight"/>: what the scale shows, in the item's unit (sold by weight). <see cref="Text"/>: what a custom one is.
+/// <see cref="UnitPrice"/>: the typed price of one count (always for a custom one; on the others a changed price, which needs
+/// <c>cafeteria.price</c>); null: the item's own, the wholesale one for a trader.
+/// </summary>
+public sealed record SaleLineRequest(
+    int ProductId,
+    int Quantity,
+    int? OptionId = null,
+    [property: JsonConverter(typeof(QuantityJsonConverter))] decimal? Weight = null,
+    string? Text = null,
+    decimal? UnitPrice = null);
 
 /// <summary>
 /// A sale. <see cref="CashReceived"/> is in the currency of <see cref="Payment"/> (US dollars when it is null). A1:
 /// <see cref="SectionId"/> and <see cref="WarehouseId"/> are the PC's (null: the Cafeteria section and its warehouse); with
-/// <see cref="OnAccount"/> no cash enters: the amount due is a debt of that person.
+/// <see cref="OnAccount"/> no cash enters: the amount due is a debt of that person. <see cref="PaidNow"/> (only with
+/// <see cref="OnAccount"/>, in the currency of the payment): a part he pays at once, a receipt voucher saved with the sale.
 /// </summary>
 public sealed record CreateSaleRequest(
     string Station,
@@ -94,9 +136,23 @@ public sealed record CreateSaleRequest(
     PaymentRequest? Payment = null,
     int? SectionId = null,
     int? WarehouseId = null,
-    OnAccountRequest? OnAccount = null);
+    OnAccountRequest? OnAccount = null,
+    decimal? PaidNow = null);
 
-public sealed record ReceiptLineDto(int ProductId, string NameEn, string NameAr, int Quantity, decimal UnitPrice, decimal LineTotal);
+/// <summary>
+/// A sold line. The names say what was sold ("Barazek · Kilo box", "Bread · 0.75 kg"). <see cref="Quantity"/>: how many counts at
+/// <see cref="UnitPrice"/>; <see cref="PackQuantity"/>: the goods of one, in the item's <see cref="Unit"/>; <see cref="Unrecorded"/>: how
+/// much of the goods was above the recorded stock.
+/// </summary>
+public sealed record ReceiptLineDto(
+    int ProductId, string NameEn, string NameAr, int Quantity, decimal UnitPrice, decimal LineTotal, long LineId = 0, int? OptionId = null,
+    string? OptionName = null, [property: JsonConverter(typeof(QuantityJsonConverter))] decimal PackQuantity = 1, ProductUnit Unit = ProductUnit.Piece,
+    [property: JsonConverter(typeof(QuantityJsonConverter))] decimal Unrecorded = 0);
+
+/// <summary>Goods sold above the recorded stock: <see cref="Quantity"/> of the item, in its <see cref="Unit"/>.</summary>
+public sealed record UnrecordedSaleDto(
+    long SaleId, long Number, DateTime At, int CashierId, string CashierName, int ProductId, string NameEn, string NameAr,
+    [property: JsonConverter(typeof(QuantityJsonConverter))] decimal Quantity, ProductUnit Unit);
 
 public sealed record ReceiptDto(
     long Id,
@@ -121,12 +177,16 @@ public sealed record ReceiptDto(
     int? WarehouseId = null,
     int? DebtorStaffId = null,
     int? DebtorPersonId = null,
-    string? DebtorName = null)
+    string? DebtorName = null,
+    decimal? PaidNow = null)
 {
     /// <summary>True while the official receipt number is not known yet (a sale made offline on this station).</summary>
     public bool IsProvisional => Number <= 0;
 
-    /// <summary>A1: sold on account: nothing was paid, <see cref="PaidAmount"/> is what <see cref="DebtorName"/> owes for it.</summary>
+    /// <summary>
+    /// A1: sold on account: <see cref="PaidAmount"/> is what <see cref="DebtorName"/> owes for it, less <see cref="PaidNow"/>, which he
+    /// paid at once.
+    /// </summary>
     public bool IsOnAccount => DebtorName is not null;
 }
 
@@ -144,7 +204,8 @@ public sealed record SaleSummaryDto(
     Currency PriceCurrency = Currency.Usd,
     string? LocalNumber = null,
     int? PaymentMethodId = null,
-    string? DebtorName = null)
+    string? DebtorName = null,
+    bool HasUnrecorded = false)
 {
     /// <summary>True while the official receipt number is not known yet (a sale made offline on this station).</summary>
     public bool IsProvisional => Number <= 0;
@@ -188,7 +249,9 @@ public sealed record ShiftDto(
     string? HandedTo = null,
     int? StockCountId = null);
 
-public sealed record ProductSalesDto(int ProductId, string NameEn, string NameAr, int Quantity, decimal Total);
+/// <summary>What was sold of an item: its goods in its <see cref="Unit"/> (two half-kilo boxes are 1 kg) and their value.</summary>
+public sealed record ProductSalesDto(
+    int ProductId, string NameEn, string NameAr, [property: JsonConverter(typeof(QuantityJsonConverter))] decimal Quantity, decimal Total, ProductUnit Unit = ProductUnit.Piece);
 
 /// <summary>
 /// A shift's figures, all in the shift's <see cref="ShiftDto.CashCurrency"/> (sales recorded in another currency, from

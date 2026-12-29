@@ -16,6 +16,9 @@ public sealed class DatabaseInitializer(GymDbContext db, FingerprintCipher? ciph
     /// <summary>False (the product): a new database starts with the shop's positions, shifts, sections, boxes and warehouses.</summary>
     public bool SeedsGym { get; init; } = AppContext.TryGetSwitch(GymSeedsSwitch, out var on) && on;
 
+    /// <summary>Deniz: a new database starts with the bakery's items (<see cref="BakeryItems"/>) and prices in Syrian pounds. On in the server; the tests bring their own items.</summary>
+    public bool WithBakery { get; set; }
+
     public async Task InitializeAsync(CancellationToken ct = default)
     {
         await db.Database.MigrateAsync(ct);
@@ -32,7 +35,16 @@ public sealed class DatabaseInitializer(GymDbContext db, FingerprintCipher? ciph
 
         if (!await db.ProductCategories.AnyAsync(ct))
         {
-            db.ProductCategories.AddRange(ProductCategory.Defaults());
+            var categories = ProductCategory.Defaults();
+            db.ProductCategories.AddRange(categories);
+            if (WithBakery && !await db.Staff.AnyAsync(ct) && !await db.Products.AnyAsync(ct))
+            {
+                var settings = await db.Settings.FirstAsync(s => s.Id == GymSettings.SingletonId, ct);
+                settings.InputCurrency = Currency.Syp;
+                await db.SaveChangesAsync(ct);
+                db.Products.AddRange(BakeryItems.Create(categories, settings.InputCurrency, DateTime.UtcNow));
+                await db.SaveChangesAsync(ct);
+            }
         }
 
         await SeedHrAsync(ct);

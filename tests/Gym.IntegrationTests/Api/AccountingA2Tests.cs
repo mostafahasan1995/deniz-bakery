@@ -428,7 +428,8 @@ public sealed class AccountingA2Tests(ApiFactory fx) : IClassFixture<ApiFactory>
         Assert.Contains(summary.CashLines!, l => l is { Type: CashMovementType.Refund, Amount: -12m, Count: 2 });
 
         // Nothing else opens: no balances, no lists, no log.
-        Assert.Equal("not_allowed", await CodeAsync(() => cashier.GetCashBoxesAsync()));
+        // The names of the boxes are there for a payment voucher (Deniz: a cashier writes them).
+        Assert.All((await cashier.GetCashBoxesAsync()).Where(b => b.SectionId is null && b.Id != box), b => Assert.Equal((true, CurrencyAmounts.Zero), (b.BalanceHidden, b.Balance)));
         Assert.Equal("not_allowed", await CodeAsync(() => cashier.GetRefundsAsync(fx.Today, fx.Today)));
         Assert.Equal("not_allowed", await CodeAsync(() => cashier.GetCashLogAsync(fx.Today, fx.Today)));
         await cashier.CloseShiftAsync(shift.Id, new CloseShiftRequest(Counted: Usd(38m)));

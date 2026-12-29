@@ -174,6 +174,7 @@ public sealed class OverlayHost : Grid, IShellUi
         }
 
         primary.Click += async (_, _) => await PressPrimaryAsync().ConfigureAwait(true);
+        request.PressPrimary = () => _ = PressPrimaryAsync();
         if (secondary is not null)
         {
             secondary.Click += (_, _) => Close(false);

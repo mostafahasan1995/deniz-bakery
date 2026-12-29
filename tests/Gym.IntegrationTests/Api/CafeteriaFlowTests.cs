@@ -33,11 +33,6 @@ public sealed class CafeteriaFlowTests(ApiFactory fx) : IClassFixture<ApiFactory
         Assert.Equal(receipt.Number, (await cashier.GetSaleAsync(receipt.Id)).Number);
         Assert.Equal(7, (await cashier.GetProductAsync(shake.Id)).Stock);
 
-        var tooMany = await Assert.ThrowsAsync<GymApiException>(() =>
-            cashier.CreateSaleAsync(new CreateSaleRequest("Cafeteria 1", [new(shake.Id, 8)])));
-        Assert.Equal((HttpStatusCode.BadRequest, "insufficient_stock"), (tooMany.StatusCode, tooMany.Code));
-        Assert.Contains("shortages", tooMany.Body, StringComparison.Ordinal);
-        Assert.Equal(7, (await cashier.GetProductAsync(shake.Id)).Stock);
 
         var summary = await cashier.CloseShiftAsync(shift.Id, new CloseShiftRequest(ClosingCash: 26.50m, Note: "Short $1"));
         Assert.Equal(1, summary.SaleCount);

@@ -258,6 +258,15 @@ public static class PermissionHelp
 
     public static LocalText CafeteriaOnAccount { get; } = new("Sell on account: a staff member or another person pays later.", "البيع على الحساب: موظف أو شخص آخر يدفع لاحقًا.");
 
+    public static LocalText CafeteriaPrice { get; } = new(
+        "Another price for an item in one sale at the till. The item keeps its own price.", "تغيير سعر صنف في بيعة واحدة عند الكاشير. سعر الصنف نفسه لا يتغير.");
+
+    public static LocalText CafeteriaOrders { get; } = new(
+        "Cake orders: take one with its deposit, change it, mark it ready, deliver it.", "طلبيات الكيك: أخذها مع العربون وتعديلها وتجهيزها وتسليمها.");
+
+    public static LocalText CafeteriaOrdersCancel { get; } = new(
+        "Cancel a cake order, and give its deposit back or keep it.", "إلغاء طلبية كيك، وإرجاع العربون أو إبقاؤه للمحل.");
+
     /// <summary>The explanation of each catalog name.</summary>
     public static IReadOnlyDictionary<string, LocalText> ByName { get; } = new Dictionary<string, LocalText>(StringComparer.Ordinal)
     {
@@ -318,6 +327,9 @@ public static class PermissionHelp
         [PermissionNames.ReceptionShift] = ReceptionShift,
         [PermissionNames.CafeteriaOnAccount] = CafeteriaOnAccount,
         [PermissionNames.CafeteriaRefund] = CafeteriaRefund,
+        [PermissionNames.CafeteriaPrice] = CafeteriaPrice,
+        [PermissionNames.CafeteriaOrders] = CafeteriaOrders,
+        [PermissionNames.CafeteriaOrdersCancel] = CafeteriaOrdersCancel,
         [PermissionNames.Documents] = Documents,
         [PermissionNames.DocumentsContracts] = DocumentsContracts,
     };

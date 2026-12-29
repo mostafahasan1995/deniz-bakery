@@ -46,6 +46,9 @@ public sealed class DialogRequest
     public Func<Task<bool>>? OnPrimary { get; init; }
 
     public double Width { get; init; } = 520;
+
+    /// <summary>Presses the primary button from the content (a big choice button that needs no second tap). Set while the dialog shows.</summary>
+    public Action? PressPrimary { get; internal set; }
 }
 
 /// <summary>Shell services for the pages: <see cref="PageContext.Ui"/>.</summary>

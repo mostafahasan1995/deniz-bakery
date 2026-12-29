@@ -27,6 +27,7 @@ public static class SyncTables
         new SyncTable<CheckIn>("check_ins", ModelScope.Reception),
         new SyncTable<ProductCategory>("product_categories", ModelScope.Cafeteria),
         new SyncTable<Product>("products", ModelScope.Cafeteria),
+        new SyncTable<ProductOption>("product_options", ModelScope.Cafeteria),
         new SyncTable<Shift>("shifts", ModelScope.Reception, ModelScope.Cafeteria),
         new SyncTable<Sale>("sales", ModelScope.Cafeteria),
         new SyncTable<SaleLine>("sale_lines", ModelScope.Cafeteria),
