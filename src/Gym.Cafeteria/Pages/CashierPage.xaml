@@ -298,8 +298,8 @@
                                             <controls:Icon Data="{Binding Icon}" Size="24" Foreground="{DynamicResource Brush.Accent}"
                                                            HorizontalAlignment="Center" VerticalAlignment="Center" />
                                         </Border>
-                                        <!-- ×N in the cart: a bright aqua badge with a soft glow (it pops in and bumps on +1, code). -->
-                                        <Grid x:Name="Badge" Grid.Row="0" Grid.RowSpan="2" Grid.ColumnSpan="2" Margin="0,0,-5,-7" HorizontalAlignment="Right" VerticalAlignment="Bottom">
+                                        <!-- ×N in the cart, on the picture's corner, never on a text: a bright badge with a soft glow (it pops in and bumps on +1, code). -->
+                                        <Grid x:Name="Badge" Grid.Row="0" Margin="-6,-5,0,0" HorizontalAlignment="Left" VerticalAlignment="Top">
                                             <Grid.Style>
                                                 <Style TargetType="Grid">
                                                     <Setter Property="Visibility" Value="Collapsed" />
@@ -322,24 +322,25 @@
                                                    LineStackingStrategy="BlockLineHeight" Foreground="{DynamicResource Brush.Text}"
                                                    Style="{StaticResource Dimmed}" />
                                         <StackPanel Grid.Row="1" Grid.ColumnSpan="2" Margin="0,4,0,0">
-                                            <DockPanel Style="{StaticResource Dimmed}">
-                                                <controls:SypText DockPanel.Dock="Right" Amount="{Binding Price}" FontSize="11" Margin="6,0,0,3"
-                                                                  VerticalAlignment="Bottom" />
-                                                <TextBlock DockPanel.Dock="Right" Text="{Binding PriceNote}" FontSize="12" FontWeight="SemiBold" Margin="6,0,0,3"
-                                                           VerticalAlignment="Bottom" Foreground="{DynamicResource Brush.TextSecondary}" />
-                                                <controls:MoneyText Amount="{Binding Price}" FontSize="20" FontWeight="Bold" VerticalAlignment="Bottom"
-                                                                    HorizontalAlignment="Left">
-                                                    <controls:MoneyText.Style>
-                                                        <Style TargetType="controls:MoneyText" BasedOn="{StaticResource {x:Type controls:MoneyText}}">
-                                                            <Style.Triggers>
-                                                                <DataTrigger Binding="{Binding HasPrice}" Value="False">
-                                                                    <Setter Property="Visibility" Value="Collapsed" />
-                                                                </DataTrigger>
-                                                            </Style.Triggers>
-                                                        </Style>
-                                                    </controls:MoneyText.Style>
-                                                </controls:MoneyText>
-                                            </DockPanel>
+                                            <!-- The whole price, always: a long line gets a little smaller on a narrow card, it is never cut. -->
+                                            <Viewbox Stretch="Uniform" StretchDirection="DownOnly" HorizontalAlignment="Left" Style="{StaticResource Dimmed}">
+                                                <StackPanel Orientation="Horizontal">
+                                                    <controls:MoneyText Amount="{Binding Price}" FontSize="20" FontWeight="Bold" VerticalAlignment="Bottom">
+                                                        <controls:MoneyText.Style>
+                                                            <Style TargetType="controls:MoneyText" BasedOn="{StaticResource {x:Type controls:MoneyText}}">
+                                                                <Style.Triggers>
+                                                                    <DataTrigger Binding="{Binding HasPrice}" Value="False">
+                                                                        <Setter Property="Visibility" Value="Collapsed" />
+                                                                    </DataTrigger>
+                                                                </Style.Triggers>
+                                                            </Style>
+                                                        </controls:MoneyText.Style>
+                                                    </controls:MoneyText>
+                                                    <TextBlock Text="{Binding PriceNote}" FontSize="12" FontWeight="SemiBold" Margin="6,0,0,3"
+                                                               VerticalAlignment="Bottom" Foreground="{DynamicResource Brush.TextSecondary}" />
+                                                    <controls:SypText Amount="{Binding Price}" FontSize="11" Margin="6,0,0,3" VerticalAlignment="Bottom" />
+                                                </StackPanel>
+                                            </Viewbox>
                                             <StackPanel Orientation="Horizontal" Margin="0,2,0,0">
                                                 <StackPanel.Style>
                                                     <Style TargetType="StackPanel">
@@ -578,7 +579,7 @@
                                                                     IsEnabled="{Binding CanIncrease}" Click="OnIncreaseClick" AutomationProperties.Name="{Binding IncreaseName}" />
                                                         </StackPanel>
                                                     </Border>
-                                                    <controls:MoneyText Grid.Column="2" Amount="{Binding LineTotal}" FontSize="17" FontWeight="Bold"
+                                                    <controls:MoneyText Grid.Column="2" Amount="{Binding LineTotal}" FontSize="17" FontWeight="Bold" Margin="8,0,0,0"
                                                                         HorizontalAlignment="Right" VerticalAlignment="Center" FlowDirection="LeftToRight"
                                                                         Foreground="{DynamicResource Brush.Text}" />
                                                 </Grid>
