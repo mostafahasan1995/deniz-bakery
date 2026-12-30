@@ -492,7 +492,12 @@
                                 <TextBlock Text="{ui:Loc {x:Static local:CafeteriaStationText.OnAccount}}" TextWrapping="Wrap" TextAlignment="Center" />
                             </Button>
                             <Button x:Name="ChargeButton" Style="{DynamicResource Button.Gold}" MinHeight="64" FontSize="20"
-                                    ui:ThemeAssist.CornerRadius="16" ui:ThemeAssist.Icon="{x:Static ui:UiIcons.Cash}" Click="OnChargeClick" />
+                                    ui:ThemeAssist.CornerRadius="16" ui:ThemeAssist.Icon="{x:Static ui:UiIcons.Cash}" Click="OnChargeClick">
+                                <!-- The whole amount, always: a long one gets a little smaller, it is never cut. -->
+                                <Viewbox Stretch="Uniform" StretchDirection="DownOnly">
+                                    <TextBlock x:Name="ChargeText" />
+                                </Viewbox>
+                            </Button>
                         </DockPanel>
                     </StackPanel>
 
@@ -516,15 +521,17 @@
                                                         <TextBlock Text="{Binding Name}" FontSize="16" FontWeight="Bold" HorizontalAlignment="Left"
                                                                    TextWrapping="Wrap" LineHeight="20" LineStackingStrategy="BlockLineHeight" MaxHeight="40"
                                                                    TextTrimming="CharacterEllipsis" Foreground="{DynamicResource Brush.Text}" />
-                                                        <StackPanel Orientation="Horizontal" Margin="0,2,0,0">
-                                                            <controls:MoneyText Amount="{Binding UnitPrice}" FontSize="12" FontWeight="SemiBold"
-                                                                                Foreground="{DynamicResource Brush.TextSecondary}" />
-                                                            <TextBlock Text="{ui:Loc {x:Static local:CafeteriaText.Each}}" FontSize="12" Margin="4,0,0,0"
-                                                                       Foreground="{DynamicResource Brush.TextSecondary}" />
-                                                            <TextBlock Text="{ui:Loc {x:Static local:CafeteriaStationText.PriceChanged}}" FontSize="12" FontWeight="Bold" Margin="6,0,0,0"
-                                                                       Foreground="{DynamicResource Brush.Accent}"
-                                                                       Visibility="{Binding IsPriceChanged, Converter={StaticResource PriceChangedVisibility}}" />
-                                                        </StackPanel>
+                                                        <Viewbox Stretch="Uniform" StretchDirection="DownOnly" HorizontalAlignment="Left" Margin="0,2,0,0">
+                                                            <StackPanel Orientation="Horizontal">
+                                                                <controls:MoneyText Amount="{Binding UnitPrice}" FontSize="12" FontWeight="SemiBold"
+                                                                                    Foreground="{DynamicResource Brush.TextSecondary}" />
+                                                                <TextBlock Text="{ui:Loc {x:Static local:CafeteriaText.Each}}" FontSize="12" Margin="4,0,0,0"
+                                                                           Foreground="{DynamicResource Brush.TextSecondary}" />
+                                                                <TextBlock Text="{ui:Loc {x:Static local:CafeteriaStationText.PriceChanged}}" FontSize="12" FontWeight="Bold" Margin="6,0,0,0"
+                                                                           Foreground="{DynamicResource Brush.Accent}"
+                                                                           Visibility="{Binding IsPriceChanged, Converter={StaticResource PriceChangedVisibility}}" />
+                                                            </StackPanel>
+                                                        </Viewbox>
                                                         <!-- Another price in this sale: only with the permission cafeteria.price. -->
                                                         <Button Style="{DynamicResource Button.Ghost}" MinHeight="30" MinWidth="0" Padding="6,0" Margin="-6,2,0,0" FontSize="12" HorizontalAlignment="Left"
                                                                 Content="{ui:Loc {x:Static local:CafeteriaStationText.ChangePrice}}" Click="OnChangePriceClick"

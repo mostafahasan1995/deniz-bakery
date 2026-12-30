@@ -367,8 +367,9 @@ public partial class CashierPage : PageView, IUnfinishedWork
         TotalSypText.Amount = cart.Total;
         DueSypText.Text = BidiText.FixNumbers(CafeteriaText.DueInSyp.Format(language, Money.FormatSyp(due.Amount, language)), language);
         DueSypText.Visibility = due.Currency == Currency.Syp && due.PriceCurrency == Currency.Usd && !cart.IsEmpty ? Visibility.Visible : Visibility.Collapsed;
-        ChargeButton.Content = BidiText.FixNumbers(CafeteriaText.ChargeAmount.Format(language, Money.Format(due.Currency, due.Amount, language)), language);
+        ChargeText.Text = BidiText.FixNumbers(CafeteriaText.ChargeAmount.Format(language, Money.Format(due.Currency, due.Amount, language)), language);
         ThemeAssist.SetPlaceholder(CashInput, (due.Currency == Currency.Syp ? CafeteriaText.CashPlaceholderSyp : CafeteriaText.CashPlaceholder).For(language));
+        AutomationProperties.SetName(ChargeButton, ChargeText.Text);
         ChargeButton.IsEnabled = !cart.IsEmpty;
         OnAccountButton.IsEnabled = !cart.IsEmpty;
         ClearButton.IsEnabled = !cart.IsEmpty;

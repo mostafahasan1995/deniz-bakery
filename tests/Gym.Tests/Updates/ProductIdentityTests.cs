@@ -39,7 +39,10 @@ public sealed class ProductIdentityTests
         Assert.Equal(2, ids.Distinct(StringComparer.OrdinalIgnoreCase).Count());
         Assert.Empty(ids.Intersect(TitanFitAppIds, StringComparer.OrdinalIgnoreCase));
         Assert.All(product.UpdateAddresses, address => Assert.Contains("/deniz-bakery/", address, StringComparison.Ordinal));
-        Assert.Empty(product.PublicKeys); // the owner's key comes with the first release
+
+        // A key of its own: a release signed for the gym is never taken here.
+        const string titanFitKey = "MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAEdg88w/RWJb6U6L9saJqCsBRmPb+iflquNwS+xwOygQ0wIGt9QycG9JUJj0ae4rU1vuN++qWnuiTqSj8Oi/KhTQ==";
+        Assert.NotEqual(titanFitKey, Assert.Single(product.PublicKeys));
     }
 
     [Fact]

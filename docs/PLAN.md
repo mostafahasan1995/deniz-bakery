@@ -1290,6 +1290,8 @@ The service asks the server every 30 seconds which release the gym runs (`/api/u
 
 Without these steps a build works, but updates are off (no public key), and a `v*` tag publishes nothing.
 
+**Deniz (2026-12-30):** done. Its own key (not the gym's), the environment `release`, the secret `UPDATE_ADDRESS` with a folder of its own. On from 0.2.0; 0.1.0 has no key and is replaced by hand once.
+
 1. Make the key on your own PC:
    ```
    openssl genpkey -algorithm EC -pkeyopt ec_paramgen_curve:P-256 -out update-key.pem
